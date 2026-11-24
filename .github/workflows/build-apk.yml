@@ -1,0 +1,161 @@
+name: Build Vinylisen APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "incoming/**/*.zip"
+      - "incoming/*.zip"
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Path to the Vinylisen source ZIP in the repository"
+        required: true
+        default: "incoming/Vinylisen_01_Alpha.zip"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vinylisen-apk-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select source ZIP
+        id: source
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            ZIP_PATH="${{ inputs.zip_path }}"
+          else
+            BEFORE="${{ github.event.before }}"
+            AFTER="${{ github.sha }}"
+            if [[ "$BEFORE" =~ ^0+$ ]]; then
+              CHANGED="$(git diff-tree --no-commit-id --name-only -r "$AFTER" -- 'incoming/*.zip' 'incoming/**/*.zip')"
+            else
+              CHANGED="$(git diff --name-only "$BEFORE" "$AFTER" -- 'incoming/*.zip' 'incoming/**/*.zip')"
+            fi
+            COUNT="$(printf '%s\n' "$CHANGED" | sed '/^$/d' | wc -l)"
+            if [[ "$COUNT" -ne 1 ]]; then
+              echo "::error::Push must add or update exactly one ZIP under incoming/. Found $COUNT."
+              exit 1
+            fi
+            ZIP_PATH="$CHANGED"
+          fi
+
+          if [[ "$ZIP_PATH" != incoming/*.zip && "$ZIP_PATH" != incoming/**/*.zip ]]; then
+            echo "::error::ZIP must be stored inside incoming/."
+            exit 1
+          fi
+          if [[ ! -f "$ZIP_PATH" ]]; then
+            echo "::error::ZIP not found: $ZIP_PATH"
+            exit 1
+          fi
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "Selected source: $ZIP_PATH"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Extract source and locate Android project
+        id: project
+        shell: bash
+        run: |
+          mkdir -p source
+          unzip -q "${{ steps.source.outputs.zip_path }}" -d source
+          mapfile -t SETTINGS < <(find source -type f -name settings.gradle.kts -not -path '*/.gradle/*')
+          if [[ "${#SETTINGS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one settings.gradle.kts; found ${#SETTINGS[@]}."
+            exit 1
+          fi
+          ROOT="$(dirname "${SETTINGS[0]}")"
+          if [[ ! -f "$ROOT/app/build.gradle.kts" ]]; then
+            echo "::error::Expected app/build.gradle.kts beside settings.gradle.kts."
+            exit 1
+          fi
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+
+      - name: Read and validate Vinylisen version
+        id: version
+        shell: bash
+        run: |
+          python3 - "${{ steps.project.outputs.root }}/app/build.gradle.kts" >> "$GITHUB_OUTPUT" <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8").read()
+          code = re.search(r'\bversionCode\s*=\s*(\d+)', text)
+          name = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
+          if not code or not name:
+              raise SystemExit("Could not read versionCode and versionName from app/build.gradle.kts")
+          print("version_code=" + code.group(1))
+          print("version_name=" + name.group(1))
+          PY
+          echo "Building Vinylisen v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+
+      - name: Reject older or duplicate builds
+        shell: bash
+        run: |
+          CURRENT="${{ steps.version.outputs.version_code }}"
+          TAGS="$(git tag -l 'vinylisen-build-*' | sed 's/^vinylisen-build-//' | grep -E '^[0-9]+$' || true)"
+          HIGHEST="$(printf '%s\n' "$TAGS" | sort -n | tail -1)"
+          if [[ -n "$HIGHEST" && "$CURRENT" -le "$HIGHEST" ]]; then
+            echo "::error::This build is old or already built. Incoming versionCode=$CURRENT; latest successful versionCode=$HIGHEST. Increase versionCode for every newer build."
+            exit 1
+          fi
+
+      - name: Build debug and unsigned release APKs
+        working-directory: ${{ steps.project.outputs.root }}
+        shell: bash
+        run: |
+          gradle --no-daemon --stacktrace assembleDebug assembleRelease
+
+      - name: Collect APKs
+        id: apk
+        shell: bash
+        run: |
+          mkdir -p output
+          find "${{ steps.project.outputs.root }}/app/build/outputs/apk" -type f -name '*.apk' -exec cp {} output/ \;
+          if ! find output -type f -name '*.apk' | grep -q .; then
+            echo "::error::Gradle finished but no APK files were found."
+            exit 1
+          fi
+          for f in output/*.apk; do
+            mv "$f" "output/Vinylisen-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-$(basename "$f")"
+          done
+          ls -lh output
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vinylisen-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
+          path: output/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Mark this version as successfully built
+        shell: bash
+        run: |
+          TAG="vinylisen-build-${{ steps.version.outputs.version_code }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Vinylisen ${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+          git push origin "$TAG"
