@@ -1,4 +1,4 @@
-name: Build Vinylisen APK
+name: Build VinChord APK
 
 on:
   push:
@@ -9,16 +9,16 @@ on:
   workflow_dispatch:
     inputs:
       zip_path:
-        description: "Path to the Vinylisen source ZIP in the repository"
+        description: "Path to the VinChord source ZIP in the repository"
         required: true
-        default: "incoming/Vinylisen_01_Alpha.zip"
+        default: "incoming/VinChord_184.zip"
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: vinylisen-apk-build
+  group: vinchord-apk-build
   cancel-in-progress: false
 
 jobs:
@@ -94,7 +94,7 @@ jobs:
           fi
           echo "root=$ROOT" >> "$GITHUB_OUTPUT"
 
-      - name: Read and validate Vinylisen version
+      - name: Read and validate VinChord version
         id: version
         shell: bash
         run: |
@@ -108,13 +108,13 @@ jobs:
           print("version_code=" + code.group(1))
           print("version_name=" + name.group(1))
           PY
-          echo "Building Vinylisen v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+          echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
 
       - name: Reject older or duplicate builds
         shell: bash
         run: |
           CURRENT="${{ steps.version.outputs.version_code }}"
-          TAGS="$(git tag -l 'vinylisen-build-*' | sed 's/^vinylisen-build-//' | grep -E '^[0-9]+$' || true)"
+          TAGS="$({ git tag -l 'vinylisen-build-*'; git tag -l 'vinchord-build-*'; } | sed -E 's/^(vinylisen|vinchord)-build-//' | grep -E '^[0-9]+
           HIGHEST="$(printf '%s\n' "$TAGS" | sort -n | tail -1)"
           if [[ -n "$HIGHEST" && "$CURRENT" -le "$HIGHEST" ]]; then
             echo "::error::This build is old or already built. Incoming versionCode=$CURRENT; latest successful versionCode=$HIGHEST. Increase versionCode for every newer build."
@@ -126,8 +126,8 @@ jobs:
         working-directory: ${{ steps.project.outputs.root }}
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/vinylisen-diagnostics"
-          LOG="$RUNNER_TEMP/vinylisen-diagnostics/gradle-build.log"
+          mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
+          LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
           set +e
           gradle --no-daemon --stacktrace --warning-mode all --console=plain assembleDebug assembleRelease 2>&1 | tee "$LOG"
           BUILD_STATUS=${PIPESTATUS[0]}
@@ -146,14 +146,14 @@ jobs:
             exit 1
           fi
           for f in output/*.apk; do
-            mv "$f" "output/Vinylisen-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-$(basename "$f")"
+            mv "$f" "output/VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-$(basename "$f")"
           done
           ls -lh output
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Vinylisen-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
+          name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
           path: output/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -161,10 +161,10 @@ jobs:
       - name: Mark this version as successfully built
         shell: bash
         run: |
-          TAG="vinylisen-build-${{ steps.version.outputs.version_code }}"
+          TAG="vinchord-build-${{ steps.version.outputs.version_code }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "Vinylisen ${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+          git tag -a "$TAG" -m "VinChord ${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
           git push origin "$TAG"
 
       - name: Generate build diagnostics
@@ -178,11 +178,11 @@ jobs:
           GRADLE_EXIT_CODE: ${{ steps.gradle.outputs.exit_code }}
         run: |
           set +e
-          DIAG="$RUNNER_TEMP/vinylisen-diagnostics"
+          DIAG="$RUNNER_TEMP/vinchord-diagnostics"
           mkdir -p "$DIAG"
           REPORT="$DIAG/BUILD-DIAGNOSTICS.txt"
           {
-            echo "VINYLISEN ANDROID BUILD DIAGNOSTICS"
+            echo "VINCHORD ANDROID BUILD DIAGNOSTICS"
             echo "==================================="
             echo "Workflow result: ${{ job.status }}"
             echo "Run URL: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
@@ -250,7 +250,7 @@ jobs:
           } > "$REPORT" 2>&1
 
           {
-            echo "## Vinylisen build diagnostics"
+            echo "## VinChord build diagnostics"
             echo
             echo "- **Result:** ${{ job.status }}"
             echo "- **Source ZIP:** ${SOURCE_ZIP:-not selected}"
@@ -258,14 +258,169 @@ jobs:
             echo "- **Gradle exit code:** ${GRADLE_EXIT_CODE:-not reached}"
             echo "- **Run:** https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo
-            echo "Download the `Vinylisen-build-diagnostics` artifact from this run. It contains this report and the complete Gradle console log when Gradle started."
+            echo "Download the `VinChord-build-diagnostics` artifact from this run. It contains this report and the complete Gradle console log when Gradle started."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build diagnostics (always)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Vinylisen-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/vinylisen-diagnostics/
+          name: VinChord-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vinchord-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+ || true)"
+          HIGHEST="$(printf '%s\n' "$TAGS" | sort -n | tail -1)"
+          if [[ -n "$HIGHEST" && "$CURRENT" -le "$HIGHEST" ]]; then
+            echo "::error::This build is old or already built. Incoming versionCode=$CURRENT; latest successful versionCode=$HIGHEST. Increase versionCode for every newer build."
+            exit 1
+          fi
+
+      - name: Build debug and unsigned release APKs
+        id: gradle
+        working-directory: ${{ steps.project.outputs.root }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
+          LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
+          set +e
+          gradle --no-daemon --stacktrace --warning-mode all --console=plain assembleDebug assembleRelease 2>&1 | tee "$LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          echo "exit_code=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
+          echo "Gradle exit code: $BUILD_STATUS"
+          exit "$BUILD_STATUS"
+
+      - name: Collect APKs
+        id: apk
+        shell: bash
+        run: |
+          mkdir -p output
+          find "${{ steps.project.outputs.root }}/app/build/outputs/apk" -type f -name '*.apk' -exec cp {} output/ \;
+          if ! find output -type f -name '*.apk' | grep -q .; then
+            echo "::error::Gradle finished but no APK files were found."
+            exit 1
+          fi
+          for f in output/*.apk; do
+            mv "$f" "output/VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-$(basename "$f")"
+          done
+          ls -lh output
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
+          path: output/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Mark this version as successfully built
+        shell: bash
+        run: |
+          TAG="vinylisen-build-${{ steps.version.outputs.version_code }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "VinChord ${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+          git push origin "$TAG"
+
+      - name: Generate build diagnostics
+        if: always()
+        shell: bash
+        env:
+          SOURCE_ZIP: ${{ steps.source.outputs.zip_path }}
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          GRADLE_EXIT_CODE: ${{ steps.gradle.outputs.exit_code }}
+        run: |
+          set +e
+          DIAG="$RUNNER_TEMP/vinchord-diagnostics"
+          mkdir -p "$DIAG"
+          REPORT="$DIAG/BUILD-DIAGNOSTICS.txt"
+          {
+            echo "VINCHORD ANDROID BUILD DIAGNOSTICS"
+            echo "==================================="
+            echo "Workflow result: ${{ job.status }}"
+            echo "Run URL: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Event: $GITHUB_EVENT_NAME"
+            echo "Ref: $GITHUB_REF"
+            echo "Commit: $GITHUB_SHA"
+            echo "Source ZIP: ${SOURCE_ZIP:-NOT SELECTED}"
+            echo "Project root: ${PROJECT_ROOT:-NOT LOCATED}"
+            echo "App version: ${APP_VERSION_NAME:-UNKNOWN}"
+            echo "Version code: ${APP_VERSION_CODE:-UNKNOWN}"
+            echo "Gradle exit code: ${GRADLE_EXIT_CODE:-NOT REACHED}"
+            echo "Runner OS: $RUNNER_OS"
+            echo "Architecture: $(uname -m)"
+            echo
+            echo "JAVA VERSION"
+            java -version 2>&1
+            echo
+            echo "GRADLE VERSION"
+            gradle --version 2>&1
+            echo
+            echo "DISK SPACE"
+            df -h
+            echo
+            echo "MEMORY"
+            free -h 2>&1
+            echo
+            echo "GIT STATUS"
+            git status --short 2>&1
+            echo
+            echo "SOURCE ZIP CONTENTS"
+            if [[ -n "$SOURCE_ZIP" && -f "$SOURCE_ZIP" ]]; then
+              unzip -l "$SOURCE_ZIP" 2>&1 | tail -n 100
+            else
+              echo "ZIP unavailable or not selected."
+            fi
+            echo
+            echo "PROJECT BUILD FILES"
+            if [[ -n "$PROJECT_ROOT" && -d "$PROJECT_ROOT" ]]; then
+              find "$PROJECT_ROOT" -maxdepth 4 -type f \( -name '*.gradle' -o -name '*.gradle.kts' -o -name 'gradle.properties' -o -name 'gradle-wrapper.properties' -o -name 'AndroidManifest.xml' \) -print | sort | head -n 250
+            else
+              echo "Project root unavailable."
+            fi
+            echo
+            echo "GRADLE ERROR HIGHLIGHTS"
+            if [[ -f "$DIAG/gradle-build.log" ]]; then
+              grep -n -E '(^FAILURE:|^\* What went wrong:|^\* Exception is:|^Execution failed for task|^e: |^w: |error:|Could not resolve|Could not find|Caused by:|BUILD FAILED|BUILD SUCCESSFUL)' "$DIAG/gradle-build.log" | tail -n 160 || true
+              echo
+              echo "LAST 250 GRADLE LOG LINES"
+              tail -n 250 "$DIAG/gradle-build.log"
+            else
+              echo "Gradle did not start; no Gradle console log exists."
+            fi
+            echo
+            echo "APK OUTPUT FILES"
+            if [[ -d output ]]; then
+              find output -maxdepth 2 -type f -printf '%p (%s bytes)\n' | sort
+            else
+              echo "No output directory."
+            fi
+            echo
+            echo "This report excludes environment variables and secrets."
+            echo "Review logs for accidental sensitive values before sharing publicly."
+          } > "$REPORT" 2>&1
+
+          {
+            echo "## VinChord build diagnostics"
+            echo
+            echo "- **Result:** ${{ job.status }}"
+            echo "- **Source ZIP:** ${SOURCE_ZIP:-not selected}"
+            echo "- **App version:** ${APP_VERSION_NAME:-unknown} (code ${APP_VERSION_CODE:-unknown})"
+            echo "- **Gradle exit code:** ${GRADLE_EXIT_CODE:-not reached}"
+            echo "- **Run:** https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo
+            echo "Download the `VinChord-build-diagnostics` artifact from this run. It contains this report and the complete Gradle console log when Gradle started."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build diagnostics (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VinChord-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vinchord-diagnostics/
           if-no-files-found: warn
           retention-days: 14
