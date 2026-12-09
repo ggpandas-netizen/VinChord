@@ -1,5 +1,11 @@
 <div align="center">
 
+<img src="assets/vinchord-showcase.png" alt="VinChord app showcase" width="100%" />
+
+</div>
+
+<div align="center">
+
 # VinChord
 
 ### A music player built around the listening experience.
