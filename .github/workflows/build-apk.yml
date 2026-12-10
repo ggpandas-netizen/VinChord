@@ -11,31 +11,45 @@ on:
       zip_path:
         description: "Path to the VinChord source ZIP in the repository"
         required: true
-        default: "incoming/VinChord_184.zip"
+        default: "incoming/VinChord_230_UiEngine2026.zip"
         type: string
+      build_variants:
+        description: "APK variants to build"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - debug
+          - release
+      allow_rebuild:
+        description: "Allow rebuilding an already-tagged versionCode"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: vinchord-apk-build
+  group: vinchord-apk-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
 
     steps:
+      # Shallow checkout: avoids downloading every historical ZIP blob in git history.
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
-      # Deleting an old ZIP still triggers this workflow because GitHub's
-      # paths filter matches both additions/updates and deletions. In that
-      # case, mark the build as skipped instead of trying to unzip a missing file.
+      # Handles additions, replacements (delete old + add new in one commit),
+      # and deletion-only commits cleanly without failing.
       - name: Select source ZIP
         id: source
         shell: bash
@@ -51,26 +65,47 @@ jobs:
             ZIP_PATH="$INPUT_ZIP_PATH"
           else
             if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
-              CHANGED="$(git diff-tree --no-commit-id --name-only --diff-filter=AMR -r "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip')"
+              mapfile -t CHANGED_FILES < <(
+                git -c core.quotepath=false diff-tree --no-commit-id --name-only --diff-filter=AMR -r "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip'
+              )
             else
-              CHANGED="$(git diff --name-only --diff-filter=AMR "$BEFORE_SHA" "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip')"
+              # Ensure BEFORE_SHA is available for multi-commit pushes without full history download
+              if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=20 origin "$BEFORE_SHA" || git fetch --no-tags --unshallow
+              fi
+              mapfile -t CHANGED_FILES < <(
+                git -c core.quotepath=false diff --name-only --diff-filter=AMR "$BEFORE_SHA" "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip'
+              )
             fi
 
-            COUNT="$(printf '%s\n' "$CHANGED" | sed '/^$/d' | wc -l | tr -d ' ')"
+            # Filter out any empty lines
+            VALID_FILES=()
+            for f in "${CHANGED_FILES[@]}"; do
+              [[ -n "$f" ]] && VALID_FILES+=("$f")
+            done
+
+            COUNT="${#VALID_FILES[@]}"
             if [[ "$COUNT" -eq 0 ]]; then
               echo "build=false" >> "$GITHUB_OUTPUT"
-              echo "No ZIP was added or modified (deletion-only change). Skipping APK build."
+              echo "skip_reason=deletion_only" >> "$GITHUB_OUTPUT"
+              echo "No ZIP was added or modified (deletion-only commit). Skipping APK build cleanly."
+              {
+                echo "## VinChord APK Build"
+                echo
+                echo "- **Status:** Skipped (deletion-only commit under \`incoming/\`)"
+              } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
+
             if [[ "$COUNT" -ne 1 ]]; then
-              echo "::error::Push must add or update exactly one ZIP under incoming/. Found $COUNT."
+              echo "::error::Push must add or update exactly one ZIP under incoming/. Found $COUNT: ${VALID_FILES[*]}"
               exit 1
             fi
-            ZIP_PATH="$CHANGED"
+            ZIP_PATH="${VALID_FILES[0]}"
           fi
 
           if [[ "$ZIP_PATH" != incoming/*.zip && "$ZIP_PATH" != incoming/**/*.zip ]]; then
-            echo "::error::ZIP must be stored inside incoming/."
+            echo "::error::ZIP must be stored inside incoming/. Got: $ZIP_PATH"
             exit 1
           fi
           if [[ ! -f "$ZIP_PATH" ]]; then
@@ -78,24 +113,17 @@ jobs:
             exit 1
           fi
 
+          # Fail fast if the uploaded ZIP is truncated or corrupt
+          if ! unzip -tq "$ZIP_PATH"; then
+            echo "::error::ZIP integrity check failed for $ZIP_PATH"
+            exit 1
+          fi
+
           echo "build=true" >> "$GITHUB_OUTPUT"
           echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
           echo "Selected source: $ZIP_PATH"
 
-      - name: Set up Java 17
-        if: steps.source.outputs.build == 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle 9.6.0
-        if: steps.source.outputs.build == 'true'
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.6.0"
-
-      - name: Extract source and locate Android project
+      - name: Extract source, locate project, and detect Gradle version
         if: steps.source.outputs.build == 'true'
         id: project
         shell: bash
@@ -103,6 +131,7 @@ jobs:
           ZIP_PATH: ${{ steps.source.outputs.zip_path }}
         run: |
           set -euo pipefail
+          rm -rf source output
           mkdir -p source
           unzip -q "$ZIP_PATH" -d source
 
@@ -117,7 +146,20 @@ jobs:
             echo "::error::Expected app/build.gradle.kts beside settings.gradle.kts."
             exit 1
           fi
+
+          # Auto-detect Gradle version from gradle-wrapper.properties inside the ZIP (fallback 9.6.0)
+          GRADLE_VER="9.6.0"
+          WRAPPER_PROPS="$ROOT/gradle/wrapper/gradle-wrapper.properties"
+          if [[ -f "$WRAPPER_PROPS" ]]; then
+            DETECTED="$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' "$WRAPPER_PROPS" | head -n 1 | sed 's/^gradle-//' || true)"
+            if [[ -n "$DETECTED" ]]; then
+              GRADLE_VER="$DETECTED"
+            fi
+          fi
+
           echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "gradle_version=$GRADLE_VER" >> "$GITHUB_OUTPUT"
+          echo "Project root: $ROOT (Gradle $GRADLE_VER)"
 
       - name: Read and validate VinChord version
         if: steps.source.outputs.build == 'true'
@@ -139,36 +181,63 @@ jobs:
           PY
           echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
 
+      # Fast remote tag check: avoids fetching full git history just to inspect tags.
       - name: Reject older or duplicate builds
-        if: steps.source.outputs.build == 'true'
+        if: steps.source.outputs.build == 'true' && inputs.allow_rebuild != true
         shell: bash
         env:
           CURRENT_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          TAGS="$(
-            {
-              git tag -l 'vinylisen-build-*'
-              git tag -l 'vinchord-build-*'
-            } | sed -E 's/^(vinylisen|vinchord)-build-//' | grep -E '^[0-9]+$' || true
+          HIGHEST="$(
+            git ls-remote --tags origin 'refs/tags/vinylisen-build-*' 'refs/tags/vinchord-build-*' \
+              | awk '{print $2}' \
+              | sed -E 's@^refs/tags/(vinylisen|vinchord)-build-@@; s@\^\{\}$@@' \
+              | grep -E '^[0-9]+$' \
+              | sort -n \
+              | tail -n 1 || true
           )"
-          HIGHEST="$(printf '%s\n' "$TAGS" | sort -n | tail -1)"
 
           if [[ -n "$HIGHEST" && "$CURRENT_VERSION_CODE" -le "$HIGHEST" ]]; then
-            echo "::error::This build is old or already built. Incoming versionCode=$CURRENT_VERSION_CODE; latest successful versionCode=$HIGHEST. Increase versionCode for every newer build."
+            echo "::error::This build is old or already built. Incoming versionCode=$CURRENT_VERSION_CODE; latest built versionCode=$HIGHEST. Bump versionCode or run manually with allow_rebuild=true."
             exit 1
           fi
+          echo "Version check passed (incoming=$CURRENT_VERSION_CODE > highest=${HIGHEST:-none})"
 
-      - name: Build debug and unsigned release APKs
+      - name: Set up Java 17
+        if: steps.source.outputs.build == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle ${{ steps.project.outputs.gradle_version }}
+        if: steps.source.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ steps.project.outputs.gradle_version }}
+
+      - name: Build APKs
         if: steps.source.outputs.build == 'true'
         id: gradle
         working-directory: ${{ steps.project.outputs.root }}
         shell: bash
+        env:
+          BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
         run: |
           mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
           LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
+
+          case "$BUILD_VARIANTS" in
+            debug)   TASKS=(assembleDebug) ;;
+            release) TASKS=(assembleRelease) ;;
+            *)       TASKS=(assembleDebug assembleRelease) ;;
+          esac
+
           set +e
-          gradle --no-daemon --stacktrace --warning-mode all --console=plain assembleDebug assembleRelease 2>&1 | tee "$LOG"
+          gradle --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain \
+            -Dorg.gradle.vfs.watch=false \
+            "${TASKS[@]}" 2>&1 | tee "$LOG"
           BUILD_STATUS=${PIPESTATUS[0]}
           echo "exit_code=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
           echo "Gradle exit code: $BUILD_STATUS"
@@ -185,19 +254,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output
-          find "$PROJECT_ROOT/app/build/outputs/apk" -type f -name '*.apk' -exec cp {} output/ \;
-          if ! find output -type f -name '*.apk' | grep -q .; then
+          mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk" -type f -name '*.apk' | sort)
+          if [[ "${#APKS[@]}" -eq 0 ]]; then
             echo "::error::Gradle finished but no APK files were found."
             exit 1
           fi
-          for f in output/*.apk; do
-            mv "$f" "output/VinChord-v${VERSION_NAME}-code${VERSION_CODE}-$(basename "$f")"
+          for apk_path in "${APKS[@]}"; do
+            base="$(basename "$apk_path")"
+            cp "$apk_path" "output/VinChord-v${VERSION_NAME}-code${VERSION_CODE}-${base}"
           done
           ls -lh output
 
       - name: Upload APK artifacts
         if: steps.source.outputs.build == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
           path: output/*.apk
@@ -210,21 +280,33 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ALLOW_REBUILD: ${{ inputs.allow_rebuild == true }}
         run: |
           set -euo pipefail
           TAG="vinchord-build-${VERSION_CODE}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
-          git push origin "$TAG"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            if [[ "$ALLOW_REBUILD" == "true" ]]; then
+              git tag -fa "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE} rebuild)"
+              git push --force origin "refs/tags/$TAG"
+            else
+              echo "Tag $TAG already exists on origin; skipping tag push."
+            fi
+          else
+            git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+            git push origin "refs/tags/$TAG"
+          fi
 
       - name: Generate build diagnostics
-        if: always()
+        if: always() && (steps.source.outputs.build == 'true' || failure())
         shell: bash
         env:
           SOURCE_ZIP: ${{ steps.source.outputs.zip_path }}
           BUILD_SELECTED: ${{ steps.source.outputs.build }}
           PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          GRADLE_VERSION: ${{ steps.project.outputs.gradle_version }}
           APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           GRADLE_EXIT_CODE: ${{ steps.gradle.outputs.exit_code }}
@@ -238,55 +320,25 @@ jobs:
             echo "==================================="
             echo "Workflow result: ${{ job.status }}"
             echo "Run URL: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo "Run ID: $GITHUB_RUN_ID"
-            echo "Attempt: $GITHUB_RUN_ATTEMPT"
-            echo "Event: $GITHUB_EVENT_NAME"
-            echo "Ref: $GITHUB_REF"
-            echo "Commit: $GITHUB_SHA"
+            echo "Run ID: $GITHUB_RUN_ID (Attempt $GITHUB_RUN_ATTEMPT)"
+            echo "Event: $GITHUB_EVENT_NAME | Ref: $GITHUB_REF | Commit: $GITHUB_SHA"
             echo "Build selected: ${BUILD_SELECTED:-false}"
             echo "Source ZIP: ${SOURCE_ZIP:-NOT SELECTED}"
             echo "Project root: ${PROJECT_ROOT:-NOT LOCATED}"
-            echo "App version: ${APP_VERSION_NAME:-UNKNOWN}"
-            echo "Version code: ${APP_VERSION_CODE:-UNKNOWN}"
+            echo "Gradle version: ${GRADLE_VERSION:-UNKNOWN}"
+            echo "App version: ${APP_VERSION_NAME:-UNKNOWN} (versionCode ${APP_VERSION_CODE:-UNKNOWN})"
             echo "Gradle exit code: ${GRADLE_EXIT_CODE:-NOT REACHED}"
-            echo "Runner OS: $RUNNER_OS"
-            echo "Architecture: $(uname -m)"
             echo
-            echo "JAVA VERSION"
+            echo "JAVA & GRADLE"
             java -version 2>&1
-            echo
-            echo "GRADLE VERSION"
-            gradle --version 2>&1
-            echo
-            echo "DISK SPACE"
-            df -h
-            echo
-            echo "MEMORY"
-            free -h 2>&1
-            echo
-            echo "GIT STATUS"
-            git status --short 2>&1
-            echo
-            echo "SOURCE ZIP CONTENTS"
-            if [[ -n "$SOURCE_ZIP" && -f "$SOURCE_ZIP" ]]; then
-              unzip -l "$SOURCE_ZIP" 2>&1 | tail -n 100
-            else
-              echo "ZIP unavailable, not selected, or deletion-only change."
-            fi
-            echo
-            echo "PROJECT BUILD FILES"
-            if [[ -n "$PROJECT_ROOT" && -d "$PROJECT_ROOT" ]]; then
-              find "$PROJECT_ROOT" -maxdepth 4 -type f \( -name '*.gradle' -o -name '*.gradle.kts' -o -name 'gradle.properties' -o -name 'gradle-wrapper.properties' -o -name 'AndroidManifest.xml' \) -print | sort | head -n 250
-            else
-              echo "Project root unavailable."
-            fi
+            gradle --version 2>&1 | head -n 15
             echo
             echo "GRADLE ERROR HIGHLIGHTS"
             if [[ -f "$DIAG/gradle-build.log" ]]; then
-              grep -n -E '(^FAILURE:|^\* What went wrong:|^\* Exception is:|^Execution failed for task|^e: |^w: |error:|Could not resolve|Could not find|Caused by:|BUILD FAILED|BUILD SUCCESSFUL)' "$DIAG/gradle-build.log" | tail -n 160 || true
+              grep -n -E '(^FAILURE:|^\* What went wrong:|^\* Exception is:|^Execution failed for task|^e: |error:|Could not resolve|Could not find|Caused by:|BUILD FAILED|BUILD SUCCESSFUL)' "$DIAG/gradle-build.log" | tail -n 160 || true
               echo
-              echo "LAST 250 GRADLE LOG LINES"
-              tail -n 250 "$DIAG/gradle-build.log"
+              echo "LAST 200 GRADLE LOG LINES"
+              tail -n 200 "$DIAG/gradle-build.log"
             else
               echo "Gradle did not start; no Gradle console log exists."
             fi
@@ -297,27 +349,21 @@ jobs:
             else
               echo "No output directory."
             fi
-            echo
-            echo "This report excludes environment variables and secrets."
-            echo "Review logs for accidental sensitive values before sharing publicly."
           } > "$REPORT" 2>&1
 
           {
-            echo "## VinChord build diagnostics"
+            echo "## VinChord Build Summary"
             echo
             echo "- **Result:** ${{ job.status }}"
-            echo "- **Build selected:** ${BUILD_SELECTED:-false}"
-            echo "- **Source ZIP:** ${SOURCE_ZIP:-not selected}"
-            echo "- **App version:** ${APP_VERSION_NAME:-unknown} (code ${APP_VERSION_CODE:-unknown})"
-            echo "- **Gradle exit code:** ${GRADLE_EXIT_CODE:-not reached}"
+            echo "- **Source ZIP:** \`${SOURCE_ZIP:-not selected}\`"
+            echo "- **App version:** \`${APP_VERSION_NAME:-unknown}\` (code \`${APP_VERSION_CODE:-unknown}\`)"
+            echo "- **Gradle:** \`${GRADLE_VERSION:-unknown}\` (exit \`${GRADLE_EXIT_CODE:-not reached}\`)"
             echo "- **Run:** https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo
-            echo "Download the diagnostics artifact from this run. It contains this report and the complete Gradle console log when Gradle started."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload build diagnostics (always)
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Upload build diagnostics
+        if: always() && (steps.source.outputs.build == 'true' || failure())
+        uses: actions/upload-artifact@v7
         with:
           name: VinChord-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vinchord-diagnostics/
