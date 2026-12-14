@@ -147,7 +147,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f \( -name aapt -o -name aapt2 \) | sort -V | tail -n 1)"
           [[ -x "$APKSIGNER" && -x "$AAPT" ]] || { echo "::error::Android SDK verification tools are unavailable."; exit 1; }
-          ACTUAL="$( "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$( "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           [[ -n "$EXPECTED" && "$ACTUAL" == "$EXPECTED" ]] || { echo "::error::APK was not signed with the configured VinChord release certificate."; exit 1; }
           PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::APK package ID does not match build metadata."; exit 1; }
