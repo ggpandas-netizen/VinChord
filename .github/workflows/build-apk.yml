@@ -217,6 +217,37 @@ jobs:
         with:
           gradle-version: ${{ steps.project.outputs.gradle_version }}
 
+      - name: Prepare release signing keystore
+        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
+        shell: bash
+        env:
+          VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
+          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
+          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
+          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required repository secret $name is missing or empty."
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/vinchord-release.jks"
+          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Decoded release keystore is missing or empty."
+            exit 1
+          fi
+
+          # Confirm the keystore can be opened and contains the configured alias.
+          keytool -list -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
+            -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
+          echo "VINCHORD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "Release keystore decoded and alias validated."
+
       - name: Build APKs
         if: steps.source.outputs.build == 'true'
         id: gradle
@@ -224,6 +255,11 @@ jobs:
         shell: bash
         env:
           BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
+          VINCHORD_KEYSTORE_PATH: ${{ runner.temp }}/vinchord-release.jks
+          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
+          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
+          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+          VINCHORD_REQUIRE_RELEASE_SIGNING: ${{ inputs.build_variants != 'debug' }}
         run: |
           mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
           LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
@@ -242,6 +278,34 @@ jobs:
           echo "exit_code=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
           echo "Gradle exit code: $BUILD_STATUS"
           exit "$BUILD_STATUS"
+
+      - name: Verify release APK signature
+        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk/release" -type f -name '*.apk' | sort)
+          if [[ "${#APKS[@]}" -eq 0 ]]; then
+            echo "::error::Release build completed but no release APK was found."
+            exit 1
+          fi
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK location is unavailable; cannot verify release signature."
+            exit 1
+          fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner was not found in Android SDK Build Tools."
+            exit 1
+          fi
+
+          for apk in "${APKS[@]}"; do
+            "$APKSIGNER" verify --verbose --print-certs "$apk"
+          done
 
       - name: Collect APKs
         if: steps.source.outputs.build == 'true'
