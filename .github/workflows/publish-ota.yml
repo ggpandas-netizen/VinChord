@@ -126,6 +126,8 @@ jobs:
 
       - name: Set up Android SDK verification tools
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android Build Tools
         shell: bash
         run: sdkmanager "build-tools;35.0.0"
