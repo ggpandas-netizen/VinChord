@@ -11,7 +11,7 @@ on:
       zip_path:
         description: "Path to the VinChord source ZIP in the repository"
         required: true
-        default: "incoming/VinChord_230_UiEngine2026.zip"
+        default: "incoming/VinChord_294_OtaUpdateSystem.zip"
         type: string
       build_variants:
         description: "APK variants to build"
@@ -176,12 +176,12 @@ jobs:
           name = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
           app_id = re.search(r'\bapplicationId\s*=\s*"([^"]+)"', text)
           if not code or not name or not app_id:
-              raise SystemExit("Could not read literal versionCode, versionName, and applicationId from app/build.gradle.kts")
+              raise SystemExit("Could not read applicationId, versionCode, and versionName from app/build.gradle.kts")
           print("version_code=" + code.group(1))
           print("version_name=" + name.group(1))
           print("application_id=" + app_id.group(1))
           PY
-          echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
+          echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }}, appId ${{ steps.version.outputs.application_id }})"
 
       # Fast remote tag check: avoids fetching full git history just to inspect tags.
       - name: Reject older or duplicate builds
@@ -247,15 +247,20 @@ jobs:
           # Confirm the keystore can be opened and contains the configured alias.
           keytool -list -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
             -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
-          EXPECTED_CERT="$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
-            -storepass:env VINCHORD_KEYSTORE_PASSWORD | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          if [[ -z "$EXPECTED_CERT" ]]; then
-            echo "::error::Could not read SHA-256 certificate fingerprint from release keystore."
+
+          EXPECTED_CERT_SHA256="$(
+            keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
+              -storepass:env VINCHORD_KEYSTORE_PASSWORD \
+              | sha256sum | awk '{print tolower($1)}'
+          )"
+          if [[ ! "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not calculate the release certificate SHA-256 fingerprint."
             exit 1
           fi
-          echo "VINCHORD_EXPECTED_CERT_SHA256=$EXPECTED_CERT" >> "$GITHUB_ENV"
+
           echo "VINCHORD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "Release keystore decoded and alias validated."
+          echo "VINCHORD_EXPECTED_CERT_SHA256=$EXPECTED_CERT_SHA256" >> "$GITHUB_ENV"
+          echo "Release keystore decoded, alias validated, and certificate fingerprint recorded."
 
       - name: Build APKs
         if: steps.source.outputs.build == 'true'
@@ -290,9 +295,12 @@ jobs:
 
       - name: Verify release APK signature
         if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
+        id: verify_sig
         shell: bash
         env:
           PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          EXPECTED_APP_ID: ${{ steps.version.outputs.application_id }}
+          EXPECTED_CERT_SHA256: ${{ env.VINCHORD_EXPECTED_CERT_SHA256 }}
         run: |
           set -euo pipefail
           mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk/release" -type f -name '*.apk' | sort)
@@ -307,26 +315,41 @@ jobs:
             exit 1
           fi
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT2="$(find "$SDK_ROOT/build-tools" -type f -name aapt2 | sort -V | tail -n 1 || true)"
           if [[ -z "$APKSIGNER" ]]; then
             echo "::error::Android apksigner was not found in Android SDK Build Tools."
             exit 1
           fi
 
-          EXPECTED_CERT="${VINCHORD_EXPECTED_CERT_SHA256:-}"
-          if [[ -z "$EXPECTED_CERT" ]]; then
-            echo "::error::Expected signing certificate fingerprint is unavailable."
-            exit 1
-          fi
           for apk in "${APKS[@]}"; do
-            SIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
-            printf '%s\n' "$SIGNER_OUTPUT"
-            ACTUAL_CERT="$(printf '%s\n' "$SIGNER_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-            if [[ -z "$ACTUAL_CERT" || "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
-              echo "::error::APK signer certificate does not match the permanent VinChord release keystore: $apk"
+            CERT_OUT="$("$APKSIGNER" verify --verbose --print-certs "$apk")"
+            echo "$CERT_OUT"
+            ACTUAL_CERT_SHA256="$(
+              printf '%s\\n' "$CERT_OUT" \
+                | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' \
+                | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]'
+            )"
+            if [[ -z "$ACTUAL_CERT_SHA256" ]]; then
+              echo "::error::Could not read the APK signing certificate SHA-256 digest."
               exit 1
             fi
+            if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+              echo "::error::Release APK signing certificate does not match the permanent VinChord release keystore."
+              echo "::error::Expected: $EXPECTED_CERT_SHA256"
+              echo "::error::Actual:   $ACTUAL_CERT_SHA256"
+              exit 1
+            fi
+            echo "Verified permanent release signing certificate: $ACTUAL_CERT_SHA256"
+            if [[ -n "$AAPT2" ]]; then
+              ACTUAL_PKG="$("$AAPT2" dump packagename "$apk" 2>/dev/null | tr -d '\r\n' || true)"
+              if [[ -n "$ACTUAL_PKG" && "$ACTUAL_PKG" != "$EXPECTED_APP_ID" ]]; then
+                echo "::error::Release APK package name '${ACTUAL_PKG}' does not match expected '${EXPECTED_APP_ID}'."
+                exit 1
+              fi
+              echo "Verified APK package name: ${ACTUAL_PKG:-skipped (aapt2 unavailable for SDK 37)}"
+            fi
           done
-          echo "All release APKs match the configured VinChord signing certificate."
+          echo "verified=true" >> "$GITHUB_OUTPUT"
 
       - name: Collect APKs
         if: steps.source.outputs.build == 'true'
@@ -344,50 +367,62 @@ jobs:
             echo "::error::Gradle finished but no APK files were found."
             exit 1
           fi
+          RELEASE_APK_OUT=""
           for apk_path in "${APKS[@]}"; do
             base="$(basename "$apk_path")"
-            cp "$apk_path" "output/VinChord-v${VERSION_NAME}-code${VERSION_CODE}-${base}"
+            dest="output/VinChord-v${VERSION_NAME}-code${VERSION_CODE}-${base}"
+            cp "$apk_path" "$dest"
+            if [[ "$apk_path" == */release/* ]]; then
+              RELEASE_APK_OUT="$dest"
+            fi
           done
+          if [[ -n "$RELEASE_APK_OUT" ]]; then
+            echo "release_apk=$RELEASE_APK_OUT" >> "$GITHUB_OUTPUT"
+          fi
           ls -lh output
 
       - name: Generate build metadata
         if: steps.source.outputs.build == 'true'
         shell: bash
         env:
+          APP_ID: ${{ steps.version.outputs.application_id }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          APPLICATION_ID: ${{ steps.version.outputs.application_id }}
           BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
+          RELEASE_VERIFIED: ${{ steps.verify_sig.outputs.verified == 'true' }}
+          RELEASE_APK: ${{ steps.apk.outputs.release_apk }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import glob, hashlib, json, os
-          files = sorted(glob.glob("output/*.apk"))
-          release = next((p for p in files if "release" in os.path.basename(p).lower()), None)
-          payload = {
-              "appId": os.environ["APPLICATION_ID"],
+          import hashlib, json, os
+          from pathlib import Path
+
+          release_apk = os.environ.get("RELEASE_APK", "").strip()
+          release_verified = os.environ["RELEASE_VERIFIED"].lower() == "true"
+          release_sha256 = ""
+          release_size = 0
+
+          if release_apk:
+              path = Path(release_apk)
+              if not path.is_file():
+                  raise SystemExit(f"Release APK listed in build outputs does not exist: {path}")
+              release_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+              release_size = path.stat().st_size
+
+          metadata = {
+              "appId": os.environ["APP_ID"],
               "versionName": os.environ["VERSION_NAME"],
               "versionCode": int(os.environ["VERSION_CODE"]),
               "buildVariants": os.environ["BUILD_VARIANTS"],
-              "releaseVerified": bool(release),
-              "releaseApk": os.path.basename(release) if release else None,
-              "releaseSha256": None,
-              "releaseSize": None,
-              "artifacts": []
+              "releaseVerified": release_verified,
+              "releaseApk": release_apk,
+              "releaseSha256": release_sha256,
+              "releaseSize": release_size,
           }
-          for path in files:
-              digest = hashlib.sha256()
-              with open(path, "rb") as stream:
-                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                      digest.update(chunk)
-              item = {"file": os.path.basename(path), "sha256": digest.hexdigest(), "size": os.path.getsize(path)}
-              payload["artifacts"].append(item)
-              if release and path == release:
-                  payload["releaseSha256"] = item["sha256"]
-                  payload["releaseSize"] = item["size"]
-          with open("output/build-metadata.json", "w", encoding="utf-8") as stream:
-              json.dump(payload, stream, indent=2)
-              stream.write("\n")
+          Path("output/build-metadata.json").write_text(
+              json.dumps(metadata, indent=2) + "\\n", encoding="utf-8"
+          )
+          print(json.dumps(metadata, indent=2))
           PY
 
       - name: Upload APK artifacts
@@ -400,7 +435,7 @@ jobs:
           retention-days: 30
 
       - name: Mark this version as successfully built
-        if: steps.source.outputs.build == 'true' && inputs.build_variants != 'debug'
+        if: steps.source.outputs.build == 'true'
         shell: bash
         env:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
@@ -413,7 +448,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists on origin; immutable build tag will not be moved."
+            echo "Tag $TAG already exists on origin; preserving the existing immutable tag."
           else
             git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
             git push origin "refs/tags/$TAG"
