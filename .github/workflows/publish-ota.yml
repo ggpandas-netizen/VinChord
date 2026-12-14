@@ -63,7 +63,7 @@ jobs:
           [[ "$(jq -r '.status' <<<"$RUN_JSON")" == "completed" ]] || { echo "::error::Selected build run is not completed."; exit 1; }
           [[ "$(jq -r '.conclusion' <<<"$RUN_JSON")" == "success" ]] || { echo "::error::Selected build run did not succeed."; exit 1; }
           [[ "$(jq -r '.head_branch' <<<"$RUN_JSON")" == "main" ]] || { echo "::error::Only builds from main can be published."; exit 1; }
-          [[ "$(jq -r '.path' <<<"$RUN_JSON")" == ".github/workflows/build-apk.yml" ]] || { echo "::error::Run did not originate from the VinChord APK build workflow."; exit 1; }
+          [[ "$(jq -r '.path' <<<"$RUN_JSON")" == .github/workflows/build-apk.yml* ]] || { echo "::error::Run did not originate from the VinChord APK build workflow."; exit 1; }
           RUN_REPO="$(jq -r '.repository.full_name' <<<"$RUN_JSON")"
           [[ "$RUN_REPO" == "$REPOSITORY" ]] || { echo "::error::Build run repository mismatch."; exit 1; }
           ARTIFACTS="$(gh api "repos/$REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts")"
@@ -118,6 +118,12 @@ jobs:
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
           echo "min_supported=$MIN_SUPPORTED" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Android SDK verification tools
+        uses: android-actions/setup-android@v3
+      - name: Install Android Build Tools
+        shell: bash
+        run: sdkmanager "build-tools;35.0.0"
 
       - name: Verify APK package and permanent signing certificate
         shell: bash
