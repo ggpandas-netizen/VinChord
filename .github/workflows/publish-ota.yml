@@ -35,7 +35,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
@@ -128,6 +128,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+
       - name: Install Android Build Tools
         shell: bash
         run: sdkmanager "build-tools;35.0.0"
@@ -164,8 +165,8 @@ jobs:
         id: release
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.OTA_PUBLISH_TOKEN }}
+          REPOSITORY: ggpandas-netizen/VinChordOTAUpdate
           CHANNEL: ${{ inputs.channel }}
           APK: ${{ steps.metadata.outputs.apk }}
           APK_NAME: ${{ steps.metadata.outputs.apk_name }}
@@ -174,6 +175,7 @@ jobs:
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           set -euo pipefail
+          [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
           TAG="${CHANNEL}-v${VERSION_NAME}-b${VERSION_CODE}"
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release tag $TAG already exists. Version releases are immutable; increment versionCode for a new release."
@@ -232,11 +234,12 @@ jobs:
       - name: Update rolling channel manifest
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.OTA_PUBLISH_TOKEN }}
+          REPOSITORY: ggpandas-netizen/VinChordOTAUpdate
           CHANNEL: ${{ inputs.channel }}
         run: |
           set -euo pipefail
+          [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
           if [[ "$CHANNEL" == "stable" ]]; then
             POINTER_TAG="ota-stable"
             MANIFEST="stable.json"
