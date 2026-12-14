@@ -174,10 +174,12 @@ jobs:
           text = open(sys.argv[1], encoding="utf-8").read()
           code = re.search(r'\bversionCode\s*=\s*(\d+)', text)
           name = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
-          if not code or not name:
-              raise SystemExit("Could not read versionCode and versionName from app/build.gradle.kts")
+          app_id = re.search(r'\bapplicationId\s*=\s*"([^"]+)"', text)
+          if not code or not name or not app_id:
+              raise SystemExit("Could not read literal versionCode, versionName, and applicationId from app/build.gradle.kts")
           print("version_code=" + code.group(1))
           print("version_name=" + name.group(1))
+          print("application_id=" + app_id.group(1))
           PY
           echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})"
 
@@ -245,6 +247,13 @@ jobs:
           # Confirm the keystore can be opened and contains the configured alias.
           keytool -list -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
             -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
+          EXPECTED_CERT="$(keytool -list -v -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
+            -storepass:env VINCHORD_KEYSTORE_PASSWORD | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$EXPECTED_CERT" ]]; then
+            echo "::error::Could not read SHA-256 certificate fingerprint from release keystore."
+            exit 1
+          fi
+          echo "VINCHORD_EXPECTED_CERT_SHA256=$EXPECTED_CERT" >> "$GITHUB_ENV"
           echo "VINCHORD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "Release keystore decoded and alias validated."
 
@@ -303,9 +312,21 @@ jobs:
             exit 1
           fi
 
+          EXPECTED_CERT="${VINCHORD_EXPECTED_CERT_SHA256:-}"
+          if [[ -z "$EXPECTED_CERT" ]]; then
+            echo "::error::Expected signing certificate fingerprint is unavailable."
+            exit 1
+          fi
           for apk in "${APKS[@]}"; do
-            "$APKSIGNER" verify --verbose --print-certs "$apk"
+            SIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
+            printf '%s\n' "$SIGNER_OUTPUT"
+            ACTUAL_CERT="$(printf '%s\n' "$SIGNER_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$ACTUAL_CERT" || "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
+              echo "::error::APK signer certificate does not match the permanent VinChord release keystore: $apk"
+              exit 1
+            fi
           done
+          echo "All release APKs match the configured VinChord signing certificate."
 
       - name: Collect APKs
         if: steps.source.outputs.build == 'true'
@@ -329,17 +350,57 @@ jobs:
           done
           ls -lh output
 
+      - name: Generate build metadata
+        if: steps.source.outputs.build == 'true'
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APPLICATION_ID: ${{ steps.version.outputs.application_id }}
+          BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob, hashlib, json, os
+          files = sorted(glob.glob("output/*.apk"))
+          release = next((p for p in files if "release" in os.path.basename(p).lower()), None)
+          payload = {
+              "appId": os.environ["APPLICATION_ID"],
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "buildVariants": os.environ["BUILD_VARIANTS"],
+              "releaseVerified": bool(release),
+              "releaseApk": os.path.basename(release) if release else None,
+              "releaseSha256": None,
+              "releaseSize": None,
+              "artifacts": []
+          }
+          for path in files:
+              digest = hashlib.sha256()
+              with open(path, "rb") as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              item = {"file": os.path.basename(path), "sha256": digest.hexdigest(), "size": os.path.getsize(path)}
+              payload["artifacts"].append(item)
+              if release and path == release:
+                  payload["releaseSha256"] = item["sha256"]
+                  payload["releaseSize"] = item["size"]
+          with open("output/build-metadata.json", "w", encoding="utf-8") as stream:
+              json.dump(payload, stream, indent=2)
+              stream.write("\n")
+          PY
+
       - name: Upload APK artifacts
         if: steps.source.outputs.build == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
-          path: output/*.apk
+          path: output/*
           if-no-files-found: error
           retention-days: 30
 
       - name: Mark this version as successfully built
-        if: steps.source.outputs.build == 'true'
+        if: steps.source.outputs.build == 'true' && inputs.build_variants != 'debug'
         shell: bash
         env:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
@@ -352,12 +413,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            if [[ "$ALLOW_REBUILD" == "true" ]]; then
-              git tag -fa "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE} rebuild)"
-              git push --force origin "refs/tags/$TAG"
-            else
-              echo "Tag $TAG already exists on origin; skipping tag push."
-            fi
+            echo "Tag $TAG already exists on origin; immutable build tag will not be moved."
           else
             git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
             git push origin "refs/tags/$TAG"
