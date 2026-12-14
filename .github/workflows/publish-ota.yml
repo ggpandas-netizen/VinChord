@@ -96,7 +96,12 @@ jobs:
             echo "::error::Artifact metadata does not identify a verified release APK."
             exit 1
           }
-          APK_NAME="$(jq -r '.releaseApk' "$META")"
+          APK_PATH_IN_METADATA="$(jq -r '.releaseApk' "$META")"
+          APK_NAME="$(basename "$APK_PATH_IN_METADATA")"
+          if [[ -z "$APK_NAME" || "$APK_NAME" == "." || "$APK_NAME" == "/" ]]; then
+            echo "::error::Metadata contains an invalid release APK path."
+            exit 1
+          fi
           APK="downloaded/$APK_NAME"
           [[ -s "$APK" ]] || { echo "::error::Release APK named in metadata is missing."; exit 1; }
           ACTUAL_SHA="$(sha256sum "$APK" | awk '{print $1}')"
