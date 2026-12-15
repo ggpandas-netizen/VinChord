@@ -124,6 +124,39 @@ jobs:
           echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
           echo "min_supported=$MIN_SUPPORTED" >> "$GITHUB_OUTPUT"
 
+      - name: Normalize release notes formatting
+        id: notes
+        shell: bash
+        env:
+          RAW_RELEASE_NOTES: \${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/vinchord-release-notes.md"
+          python3 - "$NOTES_FILE" <<'PY'
+          import os, sys
+
+          raw = os.environ.get("RAW_RELEASE_NOTES", "")
+          # Interpret typed escape sequences from the single-line workflow input.
+          # Real newlines, Markdown, spaces, punctuation, and Unicode are preserved.
+          escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}
+          decoded = []
+          i = 0
+          while i < len(raw):
+              if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
+                  decoded.append(escapes[raw[i + 1]])
+                  i += 2
+              else:
+                  decoded.append(raw[i])
+                  i += 1
+
+          notes = "".join(decoded).strip()
+          with open(sys.argv[1], "w", encoding="utf-8", newline="") as stream:
+              stream.write(notes)
+              stream.write("\n")
+          print(f"Release notes normalized ({len(notes)} characters).")
+          PY
+          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Set up Android SDK verification tools
         uses: android-actions/setup-android@v3
         with:
@@ -172,17 +205,16 @@ jobs:
           APK_NAME: ${{ steps.metadata.outputs.apk_name }}
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
+          [[ -s "$NOTES_FILE" ]] || { echo "::error::Normalized release notes file is missing."; exit 1; }
           TAG="${CHANNEL}-v${VERSION_NAME}-b${VERSION_CODE}"
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release tag $TAG already exists. Version releases are immutable; increment versionCode for a new release."
             exit 1
           fi
-          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
-          printf '%s\n' "$RELEASE_NOTES" > "$NOTES_FILE"
           ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
           if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
           gh release create "${ARGS[@]}"
@@ -204,7 +236,7 @@ jobs:
           APK_SIZE: ${{ steps.metadata.outputs.size }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_URL: ${{ steps.release.outputs.release_url }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
           MANDATORY: ${{ inputs.mandatory_update }}
           MIN_SUPPORTED: ${{ steps.metadata.outputs.min_supported }}
         run: |
@@ -220,7 +252,7 @@ jobs:
               "apkUrl": os.environ["APK_URL"],
               "sha256": os.environ["SHA256"],
               "size": int(os.environ["APK_SIZE"]),
-              "releaseNotes": os.environ["RELEASE_NOTES"],
+              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\n"),
               "mandatory": os.environ["MANDATORY"].lower() == "true",
               "releaseTag": os.environ["RELEASE_TAG"],
               "releaseUrl": os.environ["RELEASE_URL"]
