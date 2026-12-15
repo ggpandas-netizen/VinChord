@@ -128,7 +128,7 @@ jobs:
         id: notes
         shell: bash
         env:
-          RAW_RELEASE_NOTES: \${{ inputs.release_notes }}
+          RAW_RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           set -euo pipefail
           NOTES_FILE="$RUNNER_TEMP/vinchord-release-notes.md"
