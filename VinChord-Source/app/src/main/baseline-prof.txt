@@ -1,0 +1,63 @@
+# VinChord (com.vinchord.player) Baseline Profile — Phase 6 AOT Hot Paths
+# Compiled by AGP/R8 into assets/dexopt/baseline.prof and installed via androidx.profileinstaller.
+# Eliminates first-run JIT jank on cold start, Home/Library scrolling, vinyl spin, and Player gestures.
+
+# App Startup & DI
+HSPLcom/vinchord/player/MainActivity;->**(**)**
+Lcom/vinchord/player/MainActivity;
+HSPLcom/vinchord/player/VinChordApplication;->**(**)**
+Lcom/vinchord/player/VinChordApplication;
+HSPLcom/vinchord/player/AppContainer;->**(**)**
+Lcom/vinchord/player/AppContainer;
+
+# Playback & Audio Engine Hot Paths
+HSPLcom/vinchord/player/playback/PlaybackController;->**(**)**
+Lcom/vinchord/player/playback/PlaybackController;
+Lcom/vinchord/player/playback/PlaybackUiState;
+Lcom/vinchord/player/playback/PlaybackClockTick;
+HSPLcom/vinchord/player/playback/VinChordPlaybackService;->**(**)**
+Lcom/vinchord/player/playback/VinChordPlaybackService;
+
+# Root Navigation & Adaptive Chrome
+HSPLcom/vinchord/player/ui/VinChordAppKt;->**(**)**
+Lcom/vinchord/player/ui/VinChordAppKt;
+HSPLcom/vinchord/player/ui/components/BouncyNavBarKt;->**(**)**
+Lcom/vinchord/player/ui/components/BouncyNavBarKt;
+HSPLcom/vinchord/player/ui/components/QuietGlassSurfaceKt;->**(**)**
+Lcom/vinchord/player/ui/components/QuietGlassSurfaceKt;
+HSPLcom/vinchord/player/ui/components/VinylPageHeaderKt;->**(**)**
+Lcom/vinchord/player/ui/components/VinylPageHeaderKt;
+HSPLcom/vinchord/player/ui/components/VinylArtLoaderKt;->**(**)**
+Lcom/vinchord/player/ui/components/VinylArtLoaderKt;
+HSPLcom/vinchord/player/ui/components/MinimalGlowProgressBarKt;->**(**)**
+Lcom/vinchord/player/ui/components/MinimalGlowProgressBarKt;
+
+# Player, Mini-Player, Vinyl Stage & Spring Transitions
+HSPLcom/vinchord/player/ui/player/PlayerScreenKt;->**(**)**
+Lcom/vinchord/player/ui/player/PlayerScreenKt;
+HSPLcom/vinchord/player/ui/player/MiniPlayerBarKt;->**(**)**
+Lcom/vinchord/player/ui/player/MiniPlayerBarKt;
+HSPLcom/vinchord/player/ui/player/PhysicalVinylStageKt;->**(**)**
+Lcom/vinchord/player/ui/player/PhysicalVinylStageKt;
+HSPLcom/vinchord/player/ui/player/SongToPlayerBridgeKt;->**(**)**
+Lcom/vinchord/player/ui/player/SongToPlayerBridgeKt;
+HSPLcom/vinchord/player/ui/player/SongBridgeController;->**(**)**
+Lcom/vinchord/player/ui/player/SongBridgeController;
+HSPLcom/vinchord/player/ui/player/PlayerTransition;->**(**)**
+Lcom/vinchord/player/ui/player/PlayerTransition;
+HSPLcom/vinchord/player/ui/player/DiscSpinStateKt;->**(**)**
+Lcom/vinchord/player/ui/player/DiscSpinStateKt;
+HSPLcom/vinchord/player/ui/theme/Motion;->**(**)**
+Lcom/vinchord/player/ui/theme/Motion;
+
+# Primary Browsing & Lyrics Surfaces
+HSPLcom/vinchord/player/ui/home/HomeScreenKt;->**(**)**
+Lcom/vinchord/player/ui/home/HomeScreenKt;
+HSPLcom/vinchord/player/ui/home/HomeTopPicksSectionKt;->**(**)**
+Lcom/vinchord/player/ui/home/HomeTopPicksSectionKt;
+HSPLcom/vinchord/player/ui/library/LibraryScreenKt;->**(**)**
+Lcom/vinchord/player/ui/library/LibraryScreenKt;
+HSPLcom/vinchord/player/ui/lyrics/LyricsScreenKt;->**(**)**
+Lcom/vinchord/player/ui/lyrics/LyricsScreenKt;
+HSPLcom/vinchord/player/ui/onboarding/InteractiveVinylOnboardingKt;->**(**)**
+Lcom/vinchord/player/ui/onboarding/InteractiveVinylOnboardingKt;

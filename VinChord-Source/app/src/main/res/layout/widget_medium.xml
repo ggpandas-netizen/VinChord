@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_card_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_medium_label"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="18dp">
+
+        <!-- Left embossed paper editorial column (strictly bounded left of peeking vinyl) -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.96"
+            android:layout_marginEnd="6dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_format"
+                android:layout_width="match_parent"
+                android:layout_height="14dp"
+                android:autoSizeMaxTextSize="9.5sp"
+                android:autoSizeMinTextSize="7sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:fontFamily="monospace"
+                android:gravity="center_vertical|start"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.14"
+                android:maxLines="1"
+                android:text="LOSSLESS"
+                android:textColor="#80161514"
+                android:typeface="monospace" />
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="4dp"
+                android:autoSizeMaxTextSize="20sp"
+                android:autoSizeMinTextSize="10.5sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:breakStrategy="balanced"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical|start"
+                android:hyphenationFrequency="none"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="1.05"
+                android:maxLines="2"
+                android:text="@string/widget_empty_title"
+                android:textColor="#FF161514"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                android:layout_width="match_parent"
+                android:layout_height="24dp"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="6dp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMinTextSize="7.5sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
+                android:breakStrategy="balanced"
+                android:fontFamily="sans-serif"
+                android:gravity="center_vertical|start"
+                android:hyphenationFrequency="none"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="1.04"
+                android:maxLines="2"
+                android:text="@string/widget_empty_artist"
+                android:textColor="#8F161514" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp">
+
+                    <ImageView
+                        android:id="@+id/widget_play_pill_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/widget_play_bg" />
+
+                    <ImageButton
+                        android:id="@+id/widget_play_pause"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="@string/cd_play_pause"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_play" />
+                </FrameLayout>
+
+                <ImageButton
+                    android:id="@+id/widget_next"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/cd_next"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_next" />
+
+                <ImageButton
+                    android:id="@+id/widget_fav"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/cd_favourite"
+                    android:padding="5dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_fav_outline" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Right transparent stage revealing the composited peeking 180g vinyl + full-bleed sleeve -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.12" />
+    </LinearLayout>
+</FrameLayout>

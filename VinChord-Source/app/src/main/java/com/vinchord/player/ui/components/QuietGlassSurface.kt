@@ -1,0 +1,532 @@
+package com.vinchord.player.ui.components
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+import kotlin.math.roundToInt
+import androidx.compose.runtime.compositionLocalOf
+
+/**
+ * Shared backdrop source state provided by [com.vinchord.player.ui.VinChordApp]
+ * so floating sibling surfaces (navbar, orbs, miniplayer, in-window overlays)
+ * sample one single backdrop capture with zero nested blur passes.
+ */
+val LocalQuietGlassHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * True while a full-screen interactive gesture/transition (Mini-Player ↔ Player drag,
+ * song bridge flight, or lyrics sheet drag) is actively in motion. Switches Haze 2.2.0
+ * to [HazePerformanceMode.Performance] (downsampled fewer-pass blur, zero visual pop).
+ */
+val LocalQuietGlassInteractiveMotion = compositionLocalOf { false }
+
+/**
+ * In-window overlay host rendered as a true sibling of `Modifier.hazeSource(...)`.
+ * Keeps the entire background UI 100% sharp while frosting ONLY the floating card
+ * or dropdown menu bounds.
+ */
+@Stable
+class FrostedOverlayHost {
+    internal class OverlayEntry(
+        val id: Any,
+        content: @Composable () -> Unit
+    ) {
+        var content by mutableStateOf(content)
+    }
+
+    internal val entries = mutableStateListOf<OverlayEntry>()
+
+    fun upsert(id: Any, content: @Composable () -> Unit) {
+        val existing = entries.firstOrNull { it.id == id }
+        if (existing != null) {
+            existing.content = content
+        } else {
+            entries.add(OverlayEntry(id, content))
+        }
+    }
+
+    fun remove(id: Any) {
+        entries.removeAll { it.id == id }
+    }
+}
+
+val LocalFrostedOverlayHost = staticCompositionLocalOf<FrostedOverlayHost?> { null }
+
+@Composable
+fun FrostedOverlayHostLayer(
+    host: FrostedOverlayHost,
+    hazeState: HazeState,
+    modifier: Modifier = Modifier
+) {
+    if (host.entries.isNotEmpty()) {
+        CompositionLocalProvider(LocalQuietGlassHazeState provides hazeState) {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .zIndex(900f)
+            ) {
+                host.entries.forEach { entry ->
+                    key(entry.id) {
+                        entry.content()
+                    }
+                }
+            }
+        }
+    }
+}
+
+enum class QuietGlassMode {
+    /** Calm frosted backdrop blur (dialogs, sheets, menus, panels). */
+    FROSTED_BLUR,
+    /** Haze 2.2.0 refraction-driven Liquid Glass (floating nav pills, Mini-Player, orbs). */
+    LIQUID_GLASS
+}
+
+@Immutable
+data class QuietGlassTokens(
+    val blurRadius: Dp,
+    val tintColor: Color,
+    val liquidTintColor: Color,
+    val fallbackColor: Color,
+    val borderColor: Color,
+    val ambientShadowColor: Color,
+    val spotShadowColor: Color,
+    val noiseFactor: Float = 0.03f
+)
+
+object QuietGlassDefaults {
+    // 2026 Haze 2.2.0 frosted + Liquid Glass tokens with subtle OLED anti-banding micro-grain
+    val Light = QuietGlassTokens(
+        blurRadius = 22.dp,
+        tintColor = Color(0xFFF3EFE6).copy(alpha = 0.60f),
+        liquidTintColor = Color(0xFFF3EFE6).copy(alpha = 0.16f),
+        fallbackColor = Color(0xFFEBE7DE).copy(alpha = 0.92f),
+        borderColor = Color(0xFF161513).copy(alpha = 0.09f),
+        ambientShadowColor = Color(0xFF161513).copy(alpha = 0.09f),
+        spotShadowColor = Color(0xFF161513).copy(alpha = 0.12f),
+        noiseFactor = 0.025f
+    )
+
+    val Dark = QuietGlassTokens(
+        blurRadius = 22.dp,
+        tintColor = Color(0xFF181A20).copy(alpha = 0.58f),
+        liquidTintColor = Color(0xFF181A20).copy(alpha = 0.18f),
+        fallbackColor = Color(0xFF1C1E24).copy(alpha = 0.93f),
+        borderColor = Color.White.copy(alpha = 0.10f),
+        ambientShadowColor = Color.Black.copy(alpha = 0.30f),
+        spotShadowColor = Color.Black.copy(alpha = 0.36f),
+        noiseFactor = 0.028f
+    )
+
+    val Amoled = QuietGlassTokens(
+        blurRadius = 22.dp,
+        tintColor = Color(0xFF0A0C10).copy(alpha = 0.64f),
+        liquidTintColor = Color(0xFF0A0C10).copy(alpha = 0.20f),
+        fallbackColor = Color(0xFF0E1015).copy(alpha = 0.95f),
+        borderColor = Color.White.copy(alpha = 0.11f),
+        ambientShadowColor = Color.Black.copy(alpha = 0.50f),
+        spotShadowColor = Color.Black.copy(alpha = 0.58f),
+        noiseFactor = 0.028f
+    )
+
+    @Composable
+    fun resolveTokens(): QuietGlassTokens {
+        val bgLuminance = MaterialTheme.colorScheme.background.luminance()
+        return when {
+            bgLuminance < 0.015f -> Amoled
+            bgLuminance < 0.5f -> Dark
+            else -> Light
+        }
+    }
+}
+
+/**
+ * Subtle flat frosted floating surface (zero parallax tilt, zero glossy bevel sheen).
+ * Parallax is reserved exclusively for the Player screen's vinyl & sleeve.
+ */
+@Composable
+fun QuietGlassSurface(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = LocalQuietGlassHazeState.current,
+    blurRadius: Dp = Dp.Unspecified,
+    tintColor: Color = Color.Unspecified,
+    fallbackColor: Color = Color.Unspecified,
+    borderWidth: Dp = 0.75.dp,
+    borderColor: Color = Color.Unspecified,
+    showBorder: Boolean = true,
+    shadowElevation: Dp = 6.dp,
+    blurEnabled: Boolean = true,
+    glassMode: QuietGlassMode = QuietGlassMode.FROSTED_BLUR,
+    progressive: HazeProgressive? = null,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val tokens = QuietGlassDefaults.resolveTokens()
+    val themeBg = MaterialTheme.colorScheme.background
+    val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
+    val interactiveMotion = LocalQuietGlassInteractiveMotion.current
+    val resolvedPerformanceMode = if (interactiveMotion) {
+        HazePerformanceMode.Performance
+    } else {
+        HazePerformanceMode.Default
+    }
+
+    val resolvedBlur = if (blurRadius == Dp.Unspecified) tokens.blurRadius else blurRadius
+    val resolvedTint = if (tintColor == Color.Unspecified) tokens.tintColor else tintColor
+    val resolvedLiquidTint = if (tintColor == Color.Unspecified) tokens.liquidTintColor else tintColor
+    val resolvedFallback = if (fallbackColor == Color.Unspecified) tokens.fallbackColor else fallbackColor
+    val resolvedBorder = if (borderColor == Color.Unspecified) tokens.borderColor else borderColor
+    val cappedShadow = shadowElevation.coerceAtMost(8.dp)
+
+    val useHardwareBlur = blurEnabled &&
+        !lowPower &&
+        hazeState != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        resolvedBlur > 0.dp
+
+    val blurStyle = remember(resolvedBlur, themeBg, resolvedTint, resolvedFallback, tokens.noiseFactor, progressive) {
+        HazeBlurStyle {
+            blurEnabled(true)
+            blurRadius(resolvedBlur)
+            backgroundColor(themeBg)
+            colorEffects(listOf(HazeColorEffect.tint(resolvedTint)))
+            fallbackColorEffect(HazeColorEffect.tint(resolvedFallback))
+            noiseFactor(tokens.noiseFactor)
+            progressive(progressive)
+        }
+    }
+
+    val liquidGlassStyle = remember(shape, themeBg, resolvedLiquidTint, resolvedFallback) {
+        GlassStyle.regular.then {
+            tint(resolvedLiquidTint)
+            backgroundColor(themeBg)
+            fallbackColor(resolvedFallback)
+            if (shape is RoundedCornerShape) {
+                shape(shape)
+            }
+        }
+    }
+
+    val surfaceModifier = modifier
+        .then(
+            if (cappedShadow > 0.dp) {
+                Modifier.shadow(
+                    elevation = cappedShadow,
+                    shape = shape,
+                    ambientColor = tokens.ambientShadowColor,
+                    spotColor = tokens.spotShadowColor,
+                    clip = false
+                )
+            } else {
+                Modifier
+            }
+        )
+        .clip(shape)
+        .then(
+            if (useHardwareBlur && hazeState != null) {
+                if (glassMode == QuietGlassMode.LIQUID_GLASS) {
+                    Modifier.hazeGlass(
+                        input = HazeInput.Sources(hazeState),
+                        style = liquidGlassStyle,
+                        performanceMode = resolvedPerformanceMode
+                    )
+                } else {
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle,
+                        performanceMode = resolvedPerformanceMode
+                    )
+                }
+            } else {
+                Modifier.background(color = resolvedFallback, shape = shape)
+            }
+        )
+        .then(
+            if (showBorder && borderWidth > 0.dp) {
+                Modifier.border(width = borderWidth, color = resolvedBorder, shape = shape)
+            } else {
+                Modifier
+            }
+        )
+
+    Box(modifier = surfaceModifier, contentAlignment = contentAlignment) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
+}
+
+/**
+ * Anchored in-window frosted dropdown panel with crisp bidirectional spring animation
+ * (smooth spring open AND smooth spring retract on close, zero parallax).
+ */
+@Composable
+fun QuietGlassDropdownPanel(
+    expanded: Boolean,
+    anchorBounds: Rect?,
+    onDismissRequest: () -> Unit,
+    menuWidth: Dp = 216.dp,
+    alignEnd: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val host = LocalFrostedOverlayHost.current
+    val callerHazeState = LocalQuietGlassHazeState.current
+    val overlayId = remember { Any() }
+    val animProgress = remember { Animatable(0f) }
+    var keepMounted by remember { mutableStateOf(expanded) }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            keepMounted = true
+            animProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 310f)
+            )
+        } else if (keepMounted) {
+            animProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f)
+            )
+            keepMounted = false
+            host?.remove(overlayId)
+        }
+    }
+
+    if (expanded) {
+        BackHandler(enabled = true) { onDismissRequest() }
+    }
+
+    if (host != null) {
+        SideEffect {
+            if (keepMounted || expanded) {
+                host.upsert(overlayId) {
+                    val effectiveHaze = callerHazeState ?: LocalQuietGlassHazeState.current
+                    CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
+                        val density = LocalDensity.current
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onDismissRequest
+                                )
+                        ) {
+                            val maxW = constraints.maxWidth
+                            val maxH = constraints.maxHeight
+                            val menuWidthPx = with(density) { menuWidth.roundToPx() }
+                            val marginPx = with(density) { 12.dp.roundToPx() }
+                            val gapPx = with(density) { 8.dp.roundToPx() }
+                            var measuredHeightPx by remember(overlayId) { mutableIntStateOf(0) }
+                            val effectiveMenuHeightPx = if (measuredHeightPx > 0) measuredHeightPx else with(density) { 156.dp.roundToPx() }
+
+                            val rawX = if (anchorBounds != null) {
+                                if (alignEnd) {
+                                    anchorBounds.right.roundToInt() - menuWidthPx
+                                } else {
+                                    anchorBounds.left.roundToInt()
+                                }
+                            } else {
+                                if (alignEnd) maxW - menuWidthPx - marginPx else marginPx
+                            }
+                            val clampedX = rawX.coerceIn(marginPx, (maxW - menuWidthPx - marginPx).coerceAtLeast(marginPx))
+
+                            val opensUpward = anchorBounds != null &&
+                                (anchorBounds.bottom.roundToInt() + gapPx + effectiveMenuHeightPx > maxH - marginPx) &&
+                                (anchorBounds.top.roundToInt() > effectiveMenuHeightPx + marginPx)
+
+                            val rawY = if (anchorBounds != null) {
+                                if (opensUpward) {
+                                    (anchorBounds.top.roundToInt() - effectiveMenuHeightPx - gapPx).coerceAtLeast(marginPx)
+                                } else {
+                                    anchorBounds.bottom.roundToInt() + gapPx
+                                }
+                            } else {
+                                with(density) { 96.dp.roundToPx() }
+                            }
+                            val clampedY = rawY.coerceIn(marginPx, (maxH - effectiveMenuHeightPx - marginPx).coerceAtLeast(marginPx))
+
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(clampedX, clampedY) }
+                                    .graphicsLayer {
+                                        val p = animProgress.value.coerceIn(0f, 1.05f)
+                                        val sc = 0.90f + 0.10f * p
+                                        scaleX = sc
+                                        scaleY = sc
+                                        alpha = p.coerceIn(0f, 1f)
+                                        transformOrigin = TransformOrigin(
+                                            pivotFractionX = if (alignEnd) 0.90f else 0.10f,
+                                            pivotFractionY = if (opensUpward) 1.0f else 0.0f
+                                        )
+                                    }
+                            ) {
+                                QuietGlassSurface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    shadowElevation = 8.dp,
+                                    modifier = Modifier
+                                        .width(menuWidth)
+                                        .heightIn(max = 380.dp)
+                                        .onSizeChanged { sz ->
+                                            if (sz.height > 0) measuredHeightPx = sz.height
+                                        }
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = {}
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 6.dp),
+                                        content = content
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                host.remove(overlayId)
+            }
+        }
+        DisposableEffect(overlayId) {
+            onDispose { host.remove(overlayId) }
+        }
+    }
+}
+
+@Composable
+fun QuietGlassMenuRow(
+    label: String,
+    selected: Boolean = false,
+    icon: ImageVector? = null,
+    trailingText: String? = null,
+    textColor: Color = Color.Unspecified,
+    onClick: () -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val resolvedTextColor = when {
+        textColor != Color.Unspecified -> textColor
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) {
+                    if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.065f)
+                } else {
+                    Color.Transparent
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (textColor != Color.Unspecified) textColor else if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = resolvedTextColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!trailingText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = resolvedTextColor
+            )
+        }
+    }
+}

@@ -1,0 +1,226 @@
+[
+  {
+    "versionCode": 312,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b312",
+    "publishedAt": "2026-12-16",
+    "summary": "True Apple Music Sing Lyrics Choreography, Real Depth Blur & Liquid Staggered Springs",
+    "notes": [
+      "Rebuilt synced lyrics motion to match native Apple Music Sing: normal words (< 950ms) float smoothly as one cohesive block (~1.9px), while held melisma notes (>= 950ms) ripple letter-by-letter just ~1px subtly higher than the words with refined 3.6% swell, gentle optical spread, and soft white glow.",
+      "Switched active highlights and regular LRC downward waterfall fills to pure luminous white vibrancy without distracting colored stripes, preserving strict visual-row sweep isolation on wrapped lines.",
+      "Added real Gaussian depth-of-field blur on inactive lines (0dp active out to 4.8dp), independent per-line asymmetric staggered spring cascades, 380ms scroll lookahead, and a 16-stop cubic smoothstep viewport edge feather mask.",
+      "Enabled monumental ExtraBold display typography, tucked 0.66x backing vocals ((...)), right-aligned duet secondary vocals, and a breathing 3-dot Apple Music instrumental interlude indicator."
+    ]
+  },
+  {
+    "versionCode": 311,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b311",
+    "publishedAt": "2026-12-15",
+    "summary": "120Hz Flagship Lyrics Animation Engine (Row-Isolated ELRC/TTML Wave & LRC Waterfall Fill)",
+    "notes": [
+      "Upgraded the playback clock to a 120Hz/144Hz Choreographer vsync-locked sub-millisecond timer with phase-locked drift convergence for zero-jitter, flagship-smooth lyric timing.",
+      "Fixed wrapped double-line lyrics bleeding prematurely onto Row 2 by introducing strict visual-row sweep isolation (Row 2 stays completely calm until its exact millisecond arrives).",
+      "Refined the ELRC/TTML word-and-letter highlight to luminous white with a faint 12% album accent tint, zero per-frame Canvas allocations, and subtle unclipped ambient glow.",
+      "Added a 120Hz downward waterfall glowing fill for regular line-synced (.lrc) lyrics, plus 320ms scroll lookahead and an upper-third reading anchor for effortless sing-along flow."
+    ]
+  },
+  {
+    "versionCode": 310,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b310",
+    "publishedAt": "2026-12-15",
+    "summary": "Zero-Flicker Cohesive Letter-Wave Lyrics, Wider Player Strip & Instant Update Downloads",
+    "notes": [
+      "Rebuilt synced lyrics rendering onto a sub-pixel native Canvas pipeline (zero per-letter clipRect seams or flicker) with a clean, subtle unclipped diffused glow, larger 34sp word sizing, and a monotonic jitter-free playback clock.",
+      "Added cohesive overlapping letter-wave motion (leading 2.2 glyphs ahead and trailing 3.8 glyphs behind) where unsung words stay seated, sung letters lift subtly and stay floating, and long held notes swell together smoothly.",
+      "Simplified the Player screen live lyric ticker into a calm, distraction-free single line and widened its horizontal container so more words fit cleanly.",
+      "Fixed delayed responsiveness on the Settings and top-banner Update Download buttons by switching to an instant Connecting state on tap, streaming progress every 60ms, and smoothing both download progress bars."
+    ]
+  },
+  {
+    "versionCode": 309,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b309",
+    "publishedAt": "2026-12-15",
+    "summary": "Timestamp-Driven Glyph Letter-Wave Lyrics Engine",
+    "notes": [
+      "Upgraded synced lyrics and the Player live lyric ticker to a Unicode grapheme/glyph-level letter-wave engine using ICU BreakIterator and actual TextLayoutResult glyph bounding boxes with ligature merging.",
+      "Implemented width-proportional glyph fill (smoothstep), monotonic-velocity quintic Hermite wave-centre interpolation, compact cubic-taper spatial envelopes affecting up to 3 neighboring glyphs, and critically damped timestamp-derived amplitude (100% seek-deterministic).",
+      "Added conservative connected-script protection for Arabic, Devanagari, Bengali, Gurmukhi, Syriac, Mandaic, N'Ko, and Mongolian so shaped glyphs never tear while preserving progressive highlight and traveling accent glow."
+    ]
+  },
+  {
+    "versionCode": 308,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b308",
+    "publishedAt": "2026-12-15",
+    "summary": "Home Sleeve Text Fix, External File-Manager Playback & Lastwave Lyrics API",
+    "notes": [
+      "Fixed Home screen sleeve cards (Recently Added, Albums, Playlists, and All Albums) clipping the bottom-left characters of track/album/artist titles while preserving uniform square sleeve sizing and zero-halo touch feedback.",
+      "Fixed opening audio files from external file managers (ACTION_VIEW / clipData) on cold start by queuing pending playback until MediaController finishes binding and starting playback immediately whenever nothing is actively playing.",
+      "Added Lastwave Lyrics (clashgram.org) as a built-in online lyrics provider supporting ISRC, metadata, and search lookups with word-by-word and line-synced timing plus clickable attribution."
+    ]
+  },
+  {
+    "versionCode": 307,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b307",
+    "publishedAt": "2026-12-15",
+    "summary": "App-Wide Bounding-Box Halo Cleanup",
+    "notes": [
+      "Eliminated rectangular press bounding-box halos on the circular floating navbar orbs (Settings & collapsed tab orb), the rounded capsule MiniPlayerBar, synced lyric rows, the live lyric ticker, and the interactive onboarding vinyl disc.",
+      "Clipped every remaining clickable and long-clickable surface across Home, Library, 3D Crate Spotlight, Cloud Library, Playlists, Smart Playlists, Album Detail, Player, EQ Studio, and Settings strictly to its exact rounded or circular shape (54 sites across 18 files).",
+      "Verified zero remaining unclipped clickable or long-clickable modifiers across the entire Compose UI layer."
+    ]
+  },
+  {
+    "versionCode": 306,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b306",
+    "publishedAt": "2026-12-15",
+    "summary": "Fluid Lyrics Physics Engine (Waterfall Scroll, Sustained Glow & Phrase Buoyancy)",
+    "notes": [
+      "Added staggered elastic waterfall cascade scroll to synced lyrics so lower lines trail the active line organically on a spring (~38ms per row) instead of moving as a rigid block.",
+      "Upgraded word-synced lyrics with true sustained-note lift and luminous accent-tinted bloom that holds across long vocal notes rather than collapsing mid-word.",
+      "Eliminated word-start micro-stutters with a wide 26dp pre-feathered liquid sweep that glides seamlessly from one word into the next while preserving VinChord's dynamic accent colors.",
+      "Added phrase-level buoyancy (sung words stay gracefully lifted together until the line ends) and confident static-scale 30sp display typography with tighter editorial tracking and top-weighted framing."
+    ]
+  },
+  {
+    "versionCode": 305,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b305",
+    "publishedAt": "2026-12-15",
+    "summary": "Animation Polish, Rounded Capsule Mini-Player & Local/Cloud Layout Parity",
+    "notes": [
+      "Replaced spring transitions that could stall or skip during rapid tab taps with consistent decelerating bezier curves in LinerCurtainHost and added hierarchical push/pop transitions across Library Hub, Local Storage, Playlists, and Cloud.",
+      "Refined the floating navbar expand/squeeze animation with consistent 58dp sizing, 1:1 uniform scaling (zero icon deformation), and a single stationary Settings orb with zero double-gear ghosting.",
+      "Redesigned MiniPlayerBar into a full-capsule rounded pill with compact rounded-square album art (38dp, 11dp radius) that glides cleanly between the collapsed navbar orbs.",
+      "Removed rename/pencil actions from Local Storage and Cloud Library, replaced category dropdowns with scrollable live-count category pill strips, aligned Folder and merged Sort/View buttons under Search on the title row, and moved Rescan inside the upgraded 'Local folders & scan' sheet (with Skip Short Clips toggle, Choose Folder SAF picker, and local storage usage).",
+      "Added rich Markdown release-notes rendering in App Updates with clear section headers, hanging-indent bullet points, bold highlights, and monospace code chips (even for single-line GitHub workflow notes)."
+    ]
+  },
+  {
+    "versionCode": 304,
+    "versionName": "1.0.0-beta.1",
+    "channel": "BETA",
+    "releaseTag": "v1.0.0-beta.1-b304",
+    "publishedAt": "2026-12-15",
+    "summary": "Unified Top-Bar Polish, Floating Sleeves & Cloud Library Parity",
+    "notes": [
+      "Eliminated the Now Playing status bar seam with full-bleed transparent edge-to-edge rendering and unclipped vinyl stage shadows.",
+      "Unified Local Storage, Cloud Library, Playlists, and Album Detail with identical 36dp circular top-right action rails, circular rename buttons, and clean 50/50 Play/Shuffle rows.",
+      "Added dynamic Cloud breadcrumb titles (Cloud -> Server -> Section/Playlist) and floating record-sleeve carousels for both Local and Cloud Playlists, plus a circular Smart Playlists button.",
+      "Guaranteed Cloud playback sessions reliably log listening counts and Recently Played, and added offline grey-out for disconnected uncached cloud tracks in mixed playlists while keeping downloaded/cached tracks playable."
+    ]
+  },
+  {
+    "versionCode": 303,
+    "versionName": "1.0.0-beta.1",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-beta.1",
+    "publishedAt": "2026-12-15",
+    "summary": "Public Beta 1 Release Candidate: Every-launch background update checker with one-tap Download banner, plus Phase 6 beta verification suite.",
+    "notes": [
+      "Added automatic background update check on every VinChord launch with a sleek, dismissible 'Update available' banner and one-tap Download / Install action",
+      "Promoted VinChord to Public Beta 1 (v1.0.0-beta.1, Build 303) covering all competitive readiness phases",
+      "Added Phase 6 beta readiness unit and Android instrumented tests covering Room rating persistence, OTA upgrade evaluation, and bundled changelog integrity"
+    ]
+  },
+  {
+    "versionCode": 302,
+    "versionName": "1.0.0-alpha.302",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.302",
+    "publishedAt": "2026-12-15",
+    "summary": "Mega-Build 2 (Phase 5 + Bug Fixes): Fixed Profile back gesture/arrow freeze and BouncyNavBar ripple halos; added 'Why isn't this hi-res?' Signal Path Assistant, Guided Crossfeed tips, Lyrics Expression Analyzer, and Cloud Cache stats.",
+    "notes": [
+      "Fixed User Profile (and Settings) back gestures and back-arrow tap freeze caused by PredictiveBackHandler coroutine cancellation snapping the overlay back to 1f after dismissal",
+      "Removed unwanted Material ripple bounding-box halos from BouncyNavBar tabs so only the custom spring pill animates",
+      "Added 'Why isn't this hi-res?' Signal Path Assistant card inside Live Signal Path & Status diagnosing Bluetooth caps, OS mixer resampling, and active DSP stages",
+      "Added LyricsExpressionAnalyzer (5s+ interlude dot progress, backing vocal detection, duet right-alignment, held-word emphasis) and CloudOfflineCache stats/clear helpers"
+    ]
+  },
+  {
+    "versionCode": 301,
+    "versionName": "1.0.0-alpha.301",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.301",
+    "publishedAt": "2026-12-15",
+    "summary": "Mega-Build 1 (Phase 3B + Phase 4): Smart Playlists, 1-5 Star Ratings, User Profile back-gesture fix, tactile press feedback, unified OkHttpClient, Hindi localization, and CI cost optimization.",
+    "notes": [
+      "Fixed User Profile back gestures by moving Profile and Settings PredictiveBackHandlers inside their top-level overlay scopes so child-screen BackHandlers can never intercept Profile swipe-back",
+      "Added Smart Playlists (Recently Added, Most Played, Never Played, Hi-Res & DSD, Top Rated 4-5★) plus a Custom Rule Filter (sample rate, bit depth, codec, rating) in Playlists",
+      "Added 1-5 Star Ratings with Room v5->v6 migration (TrackEntity.rating) and an accessible 48dp star rating picker in the Player controls",
+      "Replaced interactive indication=null targets with Material LocalIndication feedback, added shared VinChordHttpClient (OkHttp), extracted AudioDspSettingsSection, added Hindi (values-hi) strings, and optimized GitHub Actions CI to manual dispatch with a single Gradle invocation"
+    ]
+  },
+  {
+    "versionCode": 300,
+    "versionName": "1.0.0-alpha.300",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.300",
+    "publishedAt": "2026-12-14",
+    "summary": "Phase 3A: Headphone Crossfeed UI + presets, A-B Repeat loop, Android App Shortcuts, and Share Target / M3U8 / CUE polish.",
+    "notes": [
+      "Added Headphone Crossfeed (Bauer) toggle, 0%-70% strength slider, and Subtle (20%), Studio (35%), and Speaker (55%) presets under Equalizer & Sound Shaping",
+      "Added A-B Repeat looping in the Player controls with an active loop pill, 50ms boundary precision, and automatic reset on track change",
+      "Added Android launcher app shortcuts for Shuffle All and Resume Last Played",
+      "Added Share-to-VinChord (ACTION_SEND), .m3u/.m3u8/.cue playlist & cue sheet resolution, and a Play Now vs. Add to Queue dialog when playback is already active"
+    ]
+  },
+  {
+    "versionCode": 299,
+    "versionName": "1.0.0-alpha.299",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.299-b299",
+    "publishedAt": "2026-12-14",
+    "summary": "Dynamic Change Record, Legal & Open-Source Notices, Privacy Policy",
+    "notes": "• Dynamic Change Record in App Updates: View what your currently installed build includes (live-synced with GitHub Releases + offline bundled fallback) plus collapsible history of recent builds.\n• In-App Legal, Privacy & Open-Source Notices: Added a dedicated screen under Settings → About & Support covering local-first privacy, library licenses (Media3, Oboe, Coil, Room, Compose, Haze, BeatWeave, Guava, ML Kit), AutoEQ data, font licenses (OFL & Fontshare), and lyrics provider attributions.\n• Ship-Readiness Repo Hardening: Added LICENSE, PRIVACY.md, full README with tested-devices matrix, and Dependabot configuration."
+  },
+  {
+    "versionCode": 298,
+    "versionName": "1.0.0-alpha.298",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.298-b298",
+    "publishedAt": "2026-12-14",
+    "summary": "Experimental USB Exclusive Safety Fence & Reboot Breaker",
+    "notes": "• Experimental USB Exclusive Safety Fence: Explicitly labeled USB Exclusive as Experimental, kept Android Hi-Res as the safe default, and added a risk confirmation gate on MediaTek hosts.\n• Persistent Kernel-Reboot Breaker: Uses an fsync-backed session marker paired with BOOT_COUNT and kernel boot_id to auto-disable USB Exclusive for a specific DAC + SoC + kernel if a phone restarts.\n• Compatibility Report & Debug PCM Tap: Added one-tap Markdown compatibility report copying and an opt-in 64 MB Debug PCM Output Tap with ffmpeg/cmp verification commands."
+  },
+  {
+    "versionCode": 297,
+    "versionName": "1.0.0-alpha.297",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.297-b297",
+    "publishedAt": "2026-12-14",
+    "summary": "Deep Audit, GPU Shadows & Draw-Phase Lyrics Blur",
+    "notes": "• OTA Manifest Diagnostics: Added minSupportedVersionCode: 0 compatibility and field-level manifest validation diagnostics.\n• 120 Hz GPU Rendering Polish: Replaced the final live-UI CPU BlurMaskFilter in Playlists with GPU-cached stage shadows and moved Lyrics depth-of-field blur into Draw-phase RenderEffect layers.\n• Internal Hygiene: Completed SpatialCapabilityProbe naming cleanup and removed redundant non-null assertions in BeatWeave AutoMix."
+  },
+  {
+    "versionCode": 296,
+    "versionName": "1.0.0-alpha.296",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.296-b296",
+    "publishedAt": "2026-12-14",
+    "summary": "Public GitHub OTA Distribution Migration",
+    "notes": "• Migrated Stable and Beta update checks to direct public GitHub Release manifests on ggpandas-netizen/VinChordOTAUpdate with zero embedded tokens.\n• Added explicit APK byte-size verification alongside SHA-256, package ID, version code, and release signing-key continuity verification."
+  },
+  {
+    "versionCode": 295,
+    "versionName": "1.0.0-alpha.295",
+    "channel": "beta",
+    "releaseTag": "v1.0.0-alpha.295-b295",
+    "publishedAt": "2026-12-14",
+    "summary": "DSD 2-Stage 64-Bit Decimator Hiss Fix",
+    "notes": "• Eliminated DSD playback hiss across speakers, headphones, and USB DACs with a 2-stage 64-bit linear-phase Blackman-Harris decimator (-111.54 dB at 44.1 kHz Nyquist).\n• Updated Auto DSD USB output mode to route safely through PCM on PCM-only USB dongles while preserving explicit DoP Preferred mode."
+  }
+]

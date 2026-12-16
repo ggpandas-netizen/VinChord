@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Allow user-configured local LAN / self-hosted media & AI servers
+        (Navidrome, Subsonic, Jellyfin, WebDAV, local Ollama on 192.168.x.x / 10.x.x.x)
+        including self-signed LAN HTTPS certificates via user trust anchors.
+        Android network-security-config does not support CIDR IP wildcards in <domain>.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+
+    <!--
+        Enforce strict HTTPS + system-CA-only trust for all public cloud, lyrics,
+        metadata, scrobbling, and AI translation APIs used by VinChord.
+    -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">vinchord.app</domain>
+        <domain includeSubdomains="true">lrclib.net</domain>
+        <domain includeSubdomains="true">lrc.red</domain>
+        <domain includeSubdomains="true">clashgram.org</domain>
+        <domain includeSubdomains="true">betterlyrics.org</domain>
+        <domain includeSubdomains="true">boidu.dev</domain>
+        <domain includeSubdomains="true">musicbrainz.org</domain>
+        <domain includeSubdomains="true">coverartarchive.org</domain>
+        <domain includeSubdomains="true">deezer.com</domain>
+        <domain includeSubdomains="true">apple.com</domain>
+        <domain includeSubdomains="true">audioscrobbler.com</domain>
+        <domain includeSubdomains="true">listenbrainz.org</domain>
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">openai.com</domain>
+        <domain includeSubdomains="true">anthropic.com</domain>
+        <domain includeSubdomains="true">groq.com</domain>
+        <domain includeSubdomains="true">openrouter.ai</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

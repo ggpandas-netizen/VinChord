@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_card_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bg" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="14dp">
+
+        <ImageView
+            android:id="@+id/widget_micro_dash"
+            android:layout_width="22dp"
+            android:layout_height="2dp"
+            android:layout_marginBottom="4dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_micro_dash" />
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:autoSizeMaxTextSize="18sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:breakStrategy="balanced"
+            android:fontFamily="serif"
+            android:gravity="center"
+            android:hyphenationFrequency="none"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.02"
+            android:maxLines="2"
+            android:text="@string/widget_empty_title"
+            android:textColor="#FF161514"
+            android:textStyle="bold|italic"
+            android:typeface="serif" />
+
+        <TextView
+            android:id="@+id/widget_artist"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:layout_marginTop="2dp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:breakStrategy="balanced"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
+            android:hyphenationFrequency="none"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.14"
+            android:lineSpacingMultiplier="1.02"
+            android:maxLines="2"
+            android:text="@string/widget_empty_artist"
+            android:textAllCaps="true"
+            android:textColor="#8A161514" />
+    </LinearLayout>
+</FrameLayout>

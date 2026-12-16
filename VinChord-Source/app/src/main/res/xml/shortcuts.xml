@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="vinchord_shuffle_all"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shuffle"
+        android:shortcutShortLabel="@string/shortcut_shuffle_short"
+        android:shortcutLongLabel="@string/shortcut_shuffle_long">
+        <intent
+            android:action="com.vinchord.player.action.SHUFFLE_ALL"
+            android:targetPackage="com.vinchord.player"
+            android:targetClass="com.vinchord.player.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="vinchord_resume_last"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_resume"
+        android:shortcutShortLabel="@string/shortcut_resume_short"
+        android:shortcutLongLabel="@string/shortcut_resume_long">
+        <intent
+            android:action="com.vinchord.player.action.RESUME_LAST"
+            android:targetPackage="com.vinchord.player"
+            android:targetClass="com.vinchord.player.MainActivity" />
+    </shortcut>
+</shortcuts>

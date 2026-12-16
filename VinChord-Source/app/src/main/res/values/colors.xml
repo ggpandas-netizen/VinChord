@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vinyl_ivory">#F2F1EC</color>
+    <color name="vinyl_paper">#EAE8E1</color>
+    <color name="vinyl_charcoal">#141413</color>
+    <color name="vinyl_muted">#6D6A63</color>
+    <color name="vinyl_dark_surface">#161514</color>
+    <color name="vinyl_disc">#0E0E0D</color>
+    <color name="vinyl_accent">#B8533B</color>
+</resources>

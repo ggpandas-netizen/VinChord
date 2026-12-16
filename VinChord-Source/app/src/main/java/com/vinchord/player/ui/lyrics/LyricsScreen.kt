@@ -1,0 +1,2432 @@
+package com.vinchord.player.ui.lyrics
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
+import kotlinx.coroutines.flow.StateFlow
+import com.vinchord.player.playback.PlaybackClockTick
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vinchord.player.ui.theme.VinylSleeveShape
+import androidx.compose.ui.geometry.Offset
+
+import com.vinchord.player.ui.theme.Motion
+
+import android.os.Build
+
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import androidx.compose.ui.graphics.asComposeRenderEffect
+
+import androidx.compose.ui.graphics.CompositingStrategy
+
+import androidx.compose.ui.graphics.BlendMode
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalUriHandler
+import com.vinchord.player.ui.theme.LocalVinylFontRoles
+import com.vinchord.player.ui.components.MinimalGlowProgressBar
+import kotlin.math.abs
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Download
+import com.vinchord.player.lyrics.TimedWordSpan
+import kotlin.math.PI
+import kotlin.math.sin
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import com.vinchord.player.lyrics.AiTranslationConfig
+import com.vinchord.player.lyrics.LyricsTranslationManager
+import com.vinchord.player.ui.components.BrokenVinylEmptyIcon
+import com.vinchord.player.ui.components.VinylSpinLoader
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vinchord.player.data.local.TrackEntity
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import com.vinchord.player.lyrics.LyricsPlaybackClock
+import com.vinchord.player.lyrics.LyricsTimeline
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.drawText
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import com.vinchord.player.lyrics.LyricsLetterWaveEngine
+import androidx.compose.foundation.Canvas
+import com.vinchord.player.lyrics.LyricLine
+import com.vinchord.player.lyrics.LyricVocalRole
+import com.vinchord.player.lyrics.LyricsExpressionAnalyzer
+import com.vinchord.player.lyrics.LyricsTimelineEngine
+import com.vinchord.player.lyrics.TimedLyricLine
+import com.vinchord.player.lyrics.rememberLyricsPlaybackClock
+import kotlinx.coroutines.delay
+import com.vinchord.player.lyrics.LyricsCandidate
+import com.vinchord.player.lyrics.LyricsSyncType
+import com.vinchord.player.lyrics.ParsedLyrics
+import com.vinchord.player.playback.PlaybackUiState
+import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.VinylCharcoal
+import com.vinchord.player.ui.theme.VinylIvory
+import com.vinchord.player.ui.theme.VinylMuted
+import com.vinchord.player.ui.theme.VinylPill
+import com.vinchord.player.ui.theme.formatDurationMs
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import com.vinchord.player.ui.components.VinylArtBucket
+import com.vinchord.player.ui.components.rememberVinylArtRequest
+import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
+import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+
+@Composable
+fun LyricsScreen(
+    playbackState: PlaybackUiState,
+    clockTickFlow: StateFlow<PlaybackClockTick>? = null,
+    parsedLyrics: ParsedLyrics,
+    candidates: List<LyricsCandidate>,
+    fingerprintStatus: String?,
+    intensity: Float,
+    reducedMotion: Boolean,
+    onClose: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onToggleFavourite: (TrackEntity) -> Unit,
+    onAdjustSyncOffset: (Long) -> Unit,
+    onSearchOnline: () -> Unit,
+    onSelectCandidate: (LyricsCandidate) -> Unit,
+    onImportLrc: () -> Unit,
+    onIdentifyFingerprint: () -> Unit,
+    onDownloadLyrics: () -> Unit = {},
+    onHeaderDragDelta: (Float) -> Unit = {},
+    onHeaderDragStopped: (Float) -> Unit = {},
+    translationManager: LyricsTranslationManager? = null,
+    preferredTranslationLanguage: String = "en",
+    autoTranslateLyrics: Boolean = false,
+    autoRomanizeLyrics: Boolean = false,
+    aiTranslationConfig: AiTranslationConfig = AiTranslationConfig(),
+    betterSyncedCandidate: LyricsCandidate? = null,
+    onDismissBetterSynced: () -> Unit = {},
+    isLoadingLyrics: Boolean = false,
+    isSearchingCandidates: Boolean = false
+) {
+    val liveClock = clockTickFlow?.collectAsStateWithLifecycle()?.value
+    val playbackState = if (liveClock != null) {
+        playbackState.copy(
+            positionMs = liveClock.positionMs,
+            bufferedPositionMs = liveClock.bufferedPositionMs,
+            durationMs = if (liveClock.durationMs > 0L) liveClock.durationMs else playbackState.durationMs
+        )
+    } else {
+        playbackState
+    }
+    val track = playbackState.currentTrack
+    val listState = rememberLazyListState()
+    var showCandidateDialog by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    var sliderDragFraction by remember { mutableFloatStateOf(-1f) }
+
+    // A. Single authoritative playback clock (native 60/90/120Hz frame-driven, freezes on pause, snaps on seek)
+    val playbackClock = rememberLyricsPlaybackClock(
+        trackId = track?.id ?: -1L,
+        enginePositionMs = playbackState.positionMs,
+        isPlaying = playbackState.isPlaying,
+        playbackSpeed = playbackState.playbackSpeed,
+        active = parsedLyrics.lines.isNotEmpty()
+    )
+
+    // B. Precompiled immutable timeline (compiled once per ParsedLyrics change, never per frame)
+    val timeline = remember(parsedLyrics) { LyricsTimelineEngine.compile(parsedLyrics) }
+    val translationScope = rememberCoroutineScope()
+    val latestTrackId by rememberUpdatedState(track?.id)
+    val latestLineCount by rememberUpdatedState(parsedLyrics.lines.size)
+
+    var translationEnabled by remember(track?.id, autoTranslateLyrics) { mutableStateOf(autoTranslateLyrics) }
+    var isTranslating by remember(track?.id, parsedLyrics.lines.size, preferredTranslationLanguage, aiTranslationConfig) { mutableStateOf(false) }
+    var translatedMap by remember(track?.id, parsedLyrics.lines.size, preferredTranslationLanguage, aiTranslationConfig) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var translationNote by remember(track?.id, parsedLyrics.lines.size, preferredTranslationLanguage, aiTranslationConfig) { mutableStateOf<String?>(null) }
+
+    var romanizationEnabled by remember(track?.id, autoRomanizeLyrics) { mutableStateOf(autoRomanizeLyrics) }
+    var isRomanizing by remember(track?.id, parsedLyrics.lines.size, aiTranslationConfig) { mutableStateOf(false) }
+    var romanizedMap by remember(track?.id, parsedLyrics.lines.size, aiTranslationConfig) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var romanizationNote by remember(track?.id, parsedLyrics.lines.size, aiTranslationConfig) { mutableStateOf<String?>(null) }
+
+    val runTranslation: (Boolean) -> Unit = { forceRefresh ->
+        val mgr = translationManager
+        val expectedTid = track?.id
+        val expectedCount = timeline.lines.size
+        val titleSnap = track?.title.orEmpty()
+        val artistSnap = track?.artist.orEmpty()
+        if (mgr != null && expectedTid != null && expectedCount > 0 && !isTranslating) {
+            translationScope.launch {
+                isTranslating = true
+                translationNote = null
+                val result = mgr.translateLines(
+                    trackId = expectedTid,
+                    lines = timeline.lines.map { it.text },
+                    targetLanguageCode = preferredTranslationLanguage,
+                    aiConfig = aiTranslationConfig,
+                    trackTitle = titleSnap,
+                    trackArtist = artistSnap,
+                    forceRefresh = forceRefresh
+                )
+                // Strict stale-result guard: never attach results after track switch
+                if (latestTrackId == expectedTid && latestLineCount == expectedCount) {
+                    result.onSuccess { res ->
+                        translatedMap = res.translatedByIndex
+                        translationNote = res.statusNote
+                    }.onFailure { err ->
+                        translationNote = err.message ?: "Translation unavailable offline"
+                        translationEnabled = false
+                    }
+                    isTranslating = false
+                }
+            }
+        }
+    }
+
+    val runRomanization: (Boolean) -> Unit = { forceRefresh ->
+        val mgr = translationManager
+        val expectedTid = track?.id
+        val expectedCount = timeline.lines.size
+        val titleSnap = track?.title.orEmpty()
+        val artistSnap = track?.artist.orEmpty()
+        if (mgr != null && expectedTid != null && expectedCount > 0 && !isRomanizing) {
+            translationScope.launch {
+                isRomanizing = true
+                romanizationNote = null
+                val result = mgr.romanizeLines(
+                    trackId = expectedTid,
+                    lines = timeline.lines.map { it.text },
+                    aiConfig = aiTranslationConfig,
+                    trackTitle = titleSnap,
+                    trackArtist = artistSnap,
+                    forceRefresh = forceRefresh
+                )
+                // Strict stale-result guard: never attach results after track switch
+                if (latestTrackId == expectedTid && latestLineCount == expectedCount) {
+                    result.onSuccess { res ->
+                        romanizedMap = res.romanizedByIndex
+                        romanizationNote = res.statusNote
+                    }.onFailure { err ->
+                        romanizationNote = err.message ?: "Romanization unavailable"
+                        romanizationEnabled = false
+                    }
+                    isRomanizing = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(translationEnabled, track?.id, parsedLyrics.lines.size, preferredTranslationLanguage, aiTranslationConfig) {
+        if (translationEnabled && translatedMap.isEmpty() && timeline.lines.isNotEmpty() && translationManager != null) {
+            runTranslation(false)
+        }
+    }
+
+    LaunchedEffect(romanizationEnabled, track?.id, parsedLyrics.lines.size, aiTranslationConfig) {
+        if (romanizationEnabled && romanizedMap.isEmpty() && timeline.lines.isNotEmpty() && translationManager != null) {
+            runRomanization(false)
+        }
+    }
+
+    // Derived active line index — recomposes ONLY when active line changes, NEVER on every frame!
+    val activeIndex by remember(timeline) {
+        derivedStateOf {
+            LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs).activeLineIndex
+        }
+    }
+    // 380ms Apple-Music-style scroll lookahead so staggered per-line springs glide just before vocals land
+    val scrollActiveIndex by remember(timeline) {
+        derivedStateOf {
+            LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs + 380L).activeLineIndex
+        }
+    }
+    val interludeProgress by remember(parsedLyrics) {
+        derivedStateOf {
+            if (parsedLyrics.syncType == LyricsSyncType.PLAIN) null
+            else LyricsExpressionAnalyzer.interludeProgress(
+                lines = parsedLyrics.lines,
+                positionMs = playbackClock.positionMs + parsedLyrics.syncOffsetMs,
+                minGapMs = 3_500L
+            )
+        }
+    }
+
+    // E. Intelligent Continuous Lyrics Scroll Controller:
+    // - Suspends auto-scroll while user manually scrolls; offers subtle return-to-current-line pill.
+    // - Retargets smoothly without competing animations or sudden jumps across variable-height lines.
+    val isUserScrolling by listState.interactionSource.collectIsDraggedAsState()
+    var manualScrollHold by remember { mutableStateOf(false) }
+    var lastAutoScrolledIndex by remember(timeline) { mutableStateOf(-1) }
+    val scrollScope = rememberCoroutineScope()
+
+    LaunchedEffect(isUserScrolling) {
+        if (isUserScrolling) {
+            manualScrollHold = true
+        } else if (manualScrollHold) {
+            delay(4_500L)
+            manualScrollHold = false
+        }
+    }
+
+    suspend fun scrollToReadingZone(targetIndex: Int, instantIfFar: Boolean = true) {
+        if (targetIndex !in timeline.lines.indices) return
+        val layoutInfo = listState.layoutInfo
+        val viewportH = layoutInfo.viewportSize.height
+        val readingAnchorPx = (viewportH * 0.30f).toInt().coerceAtLeast(96)
+
+        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+        if (visibleItem != null && !reducedMotion) {
+            val deltaPx = (visibleItem.offset - readingAnchorPx).toFloat()
+            if (abs(deltaPx) > 4f) {
+                listState.animateScrollBy(
+                    value = deltaPx,
+                    animationSpec = Motion.lyricsScroll()
+                )
+            }
+        } else {
+            val jumpDist = if (lastAutoScrolledIndex >= 0) abs(targetIndex - lastAutoScrolledIndex) else Int.MAX_VALUE
+            if (reducedMotion || (instantIfFar && jumpDist > 6)) {
+                listState.scrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+            } else {
+                listState.animateScrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+            }
+        }
+        lastAutoScrolledIndex = targetIndex
+    }
+
+    LaunchedEffect(scrollActiveIndex, manualScrollHold, timeline) {
+        if (!manualScrollHold && scrollActiveIndex in timeline.lines.indices) {
+            scrollToReadingZone(scrollActiveIndex, instantIfFar = true)
+        }
+    }
+
+    val rootLyricsAdaptive = LocalVinylAdaptiveLayout.current
+    if (rootLyricsAdaptive.isShortLandscape) {
+        val safeDuration = playbackState.durationMs.coerceAtLeast(1L)
+        val liveFraction = (playbackState.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+        val displayFraction = if (sliderDragFraction >= 0f) sliderDragFraction else liveFraction
+        val displayPosMs = (displayFraction * safeDuration).toLong()
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // LEFT PANE: Compact Studio Deck (Back, Artwork, Title, Sync Offset, Seek & Transport)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight()
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
+                        onDragStopped = { velocity -> onHeaderDragStopped(velocity) }
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Top bar: Back + Source + Favourite
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            onClick = onClose,
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White.copy(alpha = 0.14f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Close lyrics",
+                                tint = VinylIvory,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = parsedLyrics.source.ifBlank { "Lyrics" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VinylIvory.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            textAlign = TextAlign.Center
+                        )
+                        IconButton(
+                            onClick = onIdentifyFingerprint,
+                            enabled = track != null,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = "Identify audio",
+                                tint = VinylIvory,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Middle: Square Sleeve + Track Title/Artist + Sync Offset Pills
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(74.dp)
+                                .shadow(10.dp, VinylSleeveShape)
+                                .clip(VinylSleeveShape)
+                                .background(Color(0xFF22201E)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!track?.displaySleeveUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = rememberVinylArtRequest(track!!.displaySleeveUri, VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160),
+                                    contentDescription = track.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track?.title ?: "Lyrics",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = VinylIvory,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = track?.artist.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VinylIvory.copy(alpha = 0.70f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.White.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = "-0.25s",
+                                        color = VinylIvory,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.White.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = "+0.25s",
+                                        color = VinylIvory,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom: Compact Progress + Transport
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        MinimalGlowProgressBar(
+                            progress = displayFraction,
+                            activeColor = VinylIvory,
+                            trackColor = VinylIvory.copy(alpha = 0.22f),
+                            glowColor = Color.White,
+                            onValueChange = { next -> sliderDragFraction = next },
+                            onValueChangeFinished = {
+                                if (sliderDragFraction >= 0f) {
+                                    onSeekTo((sliderDragFraction * safeDuration).toLong())
+                                    sliderDragFraction = -1f
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(formatDurationMs(displayPosMs), color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                            Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                        }
+
+                    }
+                }
+            }
+
+            // RIGHT PANE: Full-Height Scrollable Lyrics Stage + Subtle Top-Right Action Pill
+            Box(
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxHeight()
+            ) {
+                if (parsedLyrics.lines.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (isLoadingLyrics) {
+                            VinylSpinLoader(size = 42.dp)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "Finding lyrics...",
+                                color = VinylIvory.copy(alpha = 0.78f),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            BrokenVinylEmptyIcon(
+                                size = 54.dp,
+                                discColor = Color.White.copy(alpha = 0.12f),
+                                strokeColor = VinylIvory.copy(alpha = 0.65f)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "No lyrics found",
+                                color = VinylIvory.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    onClick = {
+                                        onSearchOnline()
+                                        showCandidateDialog = true
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    contentColor = VinylIvory
+                                ) {
+                                    Text("Search", modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge)
+                                }
+                                Surface(
+                                    onClick = onImportLrc,
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    contentColor = VinylIvory
+                                ) {
+                                    Text("Import LRC", modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 42.dp, bottom = 44.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(
+                            items = timeline.lines,
+                            key = { idx, line -> "${idx}_${line.startMs}" },
+                            contentType = { _, _ -> "lyric_line" }
+                        ) { idx, timedLine ->
+                            val isActive = idx == activeIndex
+                            val isPast = activeIndex >= 0 && idx < activeIndex
+                            val targetAlpha = when {
+                                timeline.syncType == LyricsSyncType.PLAIN -> 0.88f
+                                isActive -> 1.0f
+                                isPast -> 0.28f
+                                else -> 0.42f
+                            }
+                            val animAlpha by animateFloatAsState(
+                                targetValue = targetAlpha,
+                                animationSpec = tween(durationMillis = if (reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
+                                label = "lyricLineAlphaLand"
+                            )
+                            val landDist = if (activeIndex >= 0) abs(idx - activeIndex) else 99
+                            val landBlurDp = when {
+                                reducedMotion || manualScrollHold || timeline.syncType == LyricsSyncType.PLAIN || isActive -> 0f
+                                landDist == 1 -> 1.4f
+                                landDist == 2 -> 2.6f
+                                else -> 3.8f
+                            }
+                            CoordinatedLyricLineRow(
+                                timedLine = timedLine,
+                                timeline = timeline,
+                                playbackClock = playbackClock,
+                                isActive = isActive,
+                                activeLineIndex = activeIndex,
+                                isWordSynced = timeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
+                                lineAlphaProvider = { animAlpha },
+                                depthBlurDp = landBlurDp,
+                                romanizedText = if (romanizationEnabled) romanizedMap[idx] else null,
+                                translatedText = if (translationEnabled) translatedMap[idx] else null,
+                                accentColor = LocalVinylDynamicAccent.current,
+                                reducedMotion = reducedMotion,
+                                onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
+                            )
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = manualScrollHold && activeIndex in timeline.lines.indices,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(180)),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                manualScrollHold = false
+                                scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.16f),
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                text = "Return to current line",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Subtle top-right action pill (Search, Import LRC, Fingerprint)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.35f),
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                onSearchOnline()
+                                showCandidateDialog = true
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                        }
+                        if (translationManager != null && timeline.lines.isNotEmpty()) {
+                            IconButton(
+                                onClick = { romanizationEnabled = !romanizationEnabled },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Text(
+                                    text = "Aa",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (romanizationEnabled) LocalVinylDynamicAccent.current else VinylIvory
+                                )
+                            }
+                            IconButton(
+                                onClick = { translationEnabled = !translationEnabled },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = "Translate lyrics",
+                                    tint = if (translationEnabled) LocalVinylDynamicAccent.current else VinylIvory,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        val density = LocalDensity.current
+        var headerHeightPx by remember { mutableIntStateOf(0) }
+        var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+        val topPaddingDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(124.dp)
+        val bottomPaddingDp = with(density) { bottomDockHeightPx.toDp() }.coerceAtLeast(116.dp)
+
+        // Full-screen pure black lyrics stage: lyrics glide smoothly underneath the floating Ivory card
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            // 1. Full-bleed pure-black synchronized lyrics canvas (underneath floating Ivory header & bottom dock)
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (parsedLyrics.lines.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topPaddingDp + 16.dp, bottom = bottomPaddingDp + 16.dp, start = 32.dp, end = 32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (isLoadingLyrics) {
+                            VinylSpinLoader(size = 48.dp)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "Finding lyrics...",
+                                color = VinylIvory.copy(alpha = 0.80f),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            BrokenVinylEmptyIcon(
+                                size = 60.dp,
+                                discColor = Color.White.copy(alpha = 0.12f),
+                                strokeColor = VinylIvory.copy(alpha = 0.65f)
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "No lyrics found",
+                                color = VinylIvory.copy(alpha = 0.86f),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Surface(
+                                onClick = {
+                                    onSearchOnline()
+                                    showCandidateDialog = true
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.13f),
+                                contentColor = VinylIvory
+                            ) {
+                                Text("Search Multi-Source Lyrics", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                onClick = onImportLrc,
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.10f),
+                                contentColor = VinylIvory.copy(alpha = 0.90f)
+                            ) {
+                                Text("Import Local .lrc / .ttml", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                onClick = onIdentifyFingerprint,
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.10f),
+                                contentColor = VinylIvory.copy(alpha = 0.90f)
+                            ) {
+                                Text("Identify via Audio Fingerprint", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                } else {
+                    val lyricsAdaptive = LocalVinylAdaptiveLayout.current
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (lyricsAdaptive.useDualPaneLyrics && track != null) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.38f)
+                                    .fillMaxHeight()
+                                    .padding(start = 24.dp, end = 8.dp, top = topPaddingDp + 16.dp, bottom = bottomPaddingDp + 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(max = if (lyricsAdaptive.isShortLandscape) 140.dp else 220.dp)
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .shadow(18.dp, VinylSleeveShape)
+                                        .clip(VinylSleeveShape)
+                                        .background(Color(0xFF141414)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (track.displaySleeveUri.isNotBlank()) {
+                                        AsyncImage(
+                                            model = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320),
+                                            contentDescription = track.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
+                                if (!lyricsAdaptive.isShortLandscape) {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = track.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = VinylIvory,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VinylIvory.copy(alpha = 0.68f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(if (lyricsAdaptive.useDualPaneLyrics) 0.62f else 1f)
+                                .fillMaxHeight()
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    start = 24.dp,
+                                    end = 24.dp,
+                                    top = topPaddingDp + 38.dp,
+                                    bottom = bottomPaddingDp + 48.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(30.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        // 16-stop cubic smoothstep Apple Music viewport top/bottom edge feather mask
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0.00f to Color.Transparent,
+                                                0.04f to Color.Black.copy(alpha = 0.049f),
+                                                0.07f to Color.Black.copy(alpha = 0.175f),
+                                                0.10f to Color.Black.copy(alpha = 0.450f),
+                                                0.13f to Color.Black.copy(alpha = 0.741f),
+                                                0.16f to Color.Black.copy(alpha = 0.951f),
+                                                0.19f to Color.Black,
+                                                0.82f to Color.Black,
+                                                0.85f to Color.Black.copy(alpha = 0.951f),
+                                                0.88f to Color.Black.copy(alpha = 0.741f),
+                                                0.91f to Color.Black.copy(alpha = 0.450f),
+                                                0.94f to Color.Black.copy(alpha = 0.175f),
+                                                0.97f to Color.Black.copy(alpha = 0.049f),
+                                                1.00f to Color.Transparent
+                                            ),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                            ) {
+                                itemsIndexed(
+                                    items = timeline.lines,
+                                    key = { idx, line -> "${idx}_${line.startMs}" },
+                                    contentType = { _, _ -> "lyric_line" }
+                                ) { idx, timedLine ->
+                                    val isActive = idx == activeIndex
+                                    val isPast = activeIndex >= 0 && idx < activeIndex
+                                    val dist = if (activeIndex >= 0) abs(idx - activeIndex) else 99
+                                    // Apple Music Sing distance-aware opacity falloff
+                                    val targetAlpha = when {
+                                        timeline.syncType == LyricsSyncType.PLAIN -> 0.88f
+                                        isActive -> 1.0f
+                                        dist == 1 && !isPast -> 0.54f
+                                        dist == 2 && !isPast -> 0.34f
+                                        !isPast -> 0.20f
+                                        dist == 1 -> 0.28f
+                                        else -> 0.16f
+                                    }
+                                    val animAlpha by animateFloatAsState(
+                                        targetValue = targetAlpha,
+                                        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 340, easing = FastOutSlowInEasing),
+                                        label = "lyricLineAlpha"
+                                    )
+
+                                    // Real Apple Music Gaussian depth-of-field blur on inactive lines
+                                    val targetBlurDp = when {
+                                        reducedMotion || manualScrollHold || timeline.syncType == LyricsSyncType.PLAIN || isActive -> 0f
+                                        dist == 1 -> 1.6f
+                                        dist == 2 -> 3.2f
+                                        else -> 4.8f
+                                    }
+                                    CoordinatedLyricLineRow(
+                                        timedLine = timedLine,
+                                        timeline = timeline,
+                                        playbackClock = playbackClock,
+                                        isActive = isActive,
+                                        activeLineIndex = activeIndex,
+                                        isWordSynced = timeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
+                                        lineAlphaProvider = { animAlpha },
+                                        depthBlurDp = targetBlurDp,
+                                        romanizedText = if (romanizationEnabled) romanizedMap[idx] else null,
+                                        translatedText = if (translationEnabled) translatedMap[idx] else null,
+                                        accentColor = LocalVinylDynamicAccent.current,
+                                        reducedMotion = reducedMotion,
+                                        onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
+                                    )
+                                }
+                            }
+
+                            // Apple Music 3-dot instrumental interlude indicator (gaps >= 3.5s)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = interludeProgress != null && !manualScrollHold && !reducedMotion,
+                                enter = fadeIn(tween(260)),
+                                exit = fadeOut(tween(260)),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 28.dp, top = topPaddingDp + 10.dp)
+                            ) {
+                                AppleInterludeDotsIndicator(
+                                    progress = interludeProgress ?: 0f,
+                                    dotColor = Color.White
+                                )
+                            }
+
+                            // Subtle return-to-current-line pill when user manually scrolls away
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = manualScrollHold && activeIndex in timeline.lines.indices,
+                                enter = fadeIn(tween(180)),
+                                exit = fadeOut(tween(180)),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = bottomPaddingDp + 12.dp)
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        manualScrollHold = false
+                                        scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    contentColor = Color.White
+                                ) {
+                                    Text(
+                                        text = "Return to current line",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Soft top depth shadow right under the floating Ivory card so lyrics feel like they glide inside it
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = (topPaddingDp - 24.dp).coerceAtLeast(0.dp))
+                    .height(72.dp)
+                    .zIndex(1f)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black,
+                                0.38f to Color.Black.copy(alpha = 0.86f),
+                                0.72f to Color.Black.copy(alpha = 0.34f),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                    )
+            )
+
+            // 3. Floating Ivory White Upper Card (always VinylIvory, elevated above pure-black lyrics)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(2f)
+                    .onGloballyPositioned { coords -> headerHeightPx = coords.size.height }
+            ) {
+                Surface(
+                    color = VinylIvory,
+                    contentColor = VinylCharcoal,
+                    shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+                    shadowElevation = 18.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
+                            onDragStopped = { velocity -> onHeaderDragStopped(velocity) }
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                onClick = onClose,
+                                shape = RoundedCornerShape(20.dp),
+                                color = VinylPill
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Close lyrics",
+                                    tint = VinylCharcoal,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = track?.title ?: "Lyrics",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = VinylCharcoal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = track?.artist.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = VinylMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    onSearchOnline()
+                                    showCandidateDialog = true
+                                }) {
+                                    Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = VinylCharcoal)
+                                }
+                                IconButton(
+                                    onClick = onIdentifyFingerprint,
+                                    enabled = track != null
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Fingerprint,
+                                        contentDescription = "Identify audio",
+                                        tint = VinylCharcoal
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val attributionUrl = when {
+                                parsedLyrics.attribution.contains("lrc.red", ignoreCase = true) -> "https://lrc.red"
+                                parsedLyrics.attribution.contains("lastwave", ignoreCase = true) ||
+                                    parsedLyrics.attribution.contains("clashgram", ignoreCase = true) -> "https://clashgram.org"
+                                else -> null
+                            }
+                            Text(
+                                text = buildString {
+                                    append(parsedLyrics.source.ifBlank { "No lyrics loaded" })
+                                    if (parsedLyrics.syncType == LyricsSyncType.WORD_SYNCED) append(" · Word Sync")
+                                    else if (parsedLyrics.syncType == LyricsSyncType.LINE_SYNCED) append(" · Line Sync")
+                                    else if (parsedLyrics.syncType == LyricsSyncType.PLAIN) append(" · Plain")
+                                    if (parsedLyrics.attribution.isNotBlank()) append(" · ${parsedLyrics.attribution}")
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (attributionUrl != null) LocalVinylDynamicAccent.current else VinylMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(
+                                        if (attributionUrl != null) {
+                                            Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                                                runCatching { uriHandler.openUri(attributionUrl) }
+                                            }
+                                        } else Modifier
+                                    )
+                            )
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) }) {
+                                    Text("-0.25s", color = VinylCharcoal, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }) {
+                                    Text("+0.25s", color = VinylCharcoal, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylCharcoal, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylCharcoal, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!fingerprintStatus.isNullOrBlank()) {
+                    Text(
+                        text = fingerprintStatus,
+                        color = VinylIvory.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.92f))
+                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                }
+                if (betterSyncedCandidate != null) {
+                    val accent = LocalVinylDynamicAccent.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFF141414),
+                            contentColor = VinylIvory
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Synced lyrics via ${betterSyncedCandidate.provider}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = VinylIvory.copy(alpha = 0.88f)
+                                )
+                                Text(
+                                    text = "Switch",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onSelectCandidate(betterSyncedCandidate) }
+                                )
+                                Text(
+                                    text = "Keep",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = VinylIvory.copy(alpha = 0.56f),
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onDismissBetterSynced() }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Minimal Floating Bottom Dock (Translation/Romanize pills + Progress bar ONLY; zero transport controls)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .zIndex(2f)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.24f to Color.Black.copy(alpha = 0.88f),
+                                0.55f to Color.Black.copy(alpha = 0.97f),
+                                1.0f to Color.Black
+                            )
+                        )
+                    )
+                    .onGloballyPositioned { coords -> bottomDockHeightPx = coords.size.height }
+                    .navigationBarsPadding()
+                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val safeDuration = playbackState.durationMs.coerceAtLeast(1L)
+                val liveFraction = (playbackState.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+                val displayFraction = if (sliderDragFraction >= 0f) sliderDragFraction else liveFraction
+                val displayPosMs = (displayFraction * safeDuration).toLong()
+
+                if (translationManager != null && timeline.lines.isNotEmpty()) {
+                    val trAccent = LocalVinylDynamicAccent.current
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Independent Romanization toggle
+                            Surface(
+                                onClick = { romanizationEnabled = !romanizationEnabled },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (romanizationEnabled) trAccent.copy(alpha = 0.22f)
+                                else Color.White.copy(alpha = 0.11f),
+                                contentColor = if (romanizationEnabled) trAccent else VinylIvory
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    if (isRomanizing) {
+                                        VinylSpinLoader(
+                                            size = 14.dp,
+                                            accentColor = trAccent
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Aa",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.90f)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isRomanizing) "Romanizing..." else "Romanize",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                    )
+                                }
+                            }
+
+                            // Independent Translation toggle
+                            Surface(
+                                onClick = { translationEnabled = !translationEnabled },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (translationEnabled) trAccent.copy(alpha = 0.22f)
+                                else Color.White.copy(alpha = 0.11f),
+                                contentColor = if (translationEnabled) trAccent else VinylIvory
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                                ) {
+                                    if (isTranslating) {
+                                        VinylSpinLoader(
+                                            size = 15.dp,
+                                            accentColor = trAccent
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Translate,
+                                            contentDescription = "Translate lyrics",
+                                            tint = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.90f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = when {
+                                            isTranslating -> "Translating..."
+                                            translationEnabled -> "Translated · ${preferredTranslationLanguage.uppercase()}"
+                                            else -> "Translate"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                    )
+                                }
+                            }
+
+                            // Quiet regenerate button when either layer is active
+                            if ((translationEnabled || romanizationEnabled) && !isTranslating && !isRomanizing) {
+                                Surface(
+                                    onClick = {
+                                        if (translationEnabled) runTranslation(true)
+                                        if (romanizationEnabled) runRomanization(true)
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.11f),
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Regenerate lyrics layers",
+                                            tint = VinylIvory.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val activeNote = listOfNotNull(
+                            romanizationNote?.takeIf { romanizationEnabled || it.contains("AI key") },
+                            translationNote?.takeIf { translationEnabled || it.startsWith("Offline") || it.contains("AI") }
+                        ).joinToString(" · ")
+                        if (activeNote.isNotBlank()) {
+                            Text(
+                                text = activeNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VinylIvory.copy(alpha = 0.56f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                MinimalGlowProgressBar(
+                    progress = displayFraction,
+                    activeColor = VinylIvory,
+                    trackColor = VinylIvory.copy(alpha = 0.22f),
+                    glowColor = Color.White,
+                    onValueChange = { next -> sliderDragFraction = next },
+                    onValueChangeFinished = {
+                        if (sliderDragFraction >= 0f) {
+                            onSeekTo((sliderDragFraction * safeDuration).toLong())
+                            sliderDragFraction = -1f
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatDurationMs(displayPosMs), color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+                    Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+
+    if (showCandidateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCandidateDialog = false },
+            title = { Text("Select Matching Lyrics") },
+            text = {
+                if (isSearchingCandidates) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        VinylSpinLoader(size = 40.dp)
+                        Text(
+                            text = "Searching lyrics providers...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (candidates.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BrokenVinylEmptyIcon(size = 48.dp)
+                        Text(
+                            text = "No matching lyrics found.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        candidates.take(6).forEach { cand ->
+                            Surface(
+                                onClick = {
+                                    onSelectCandidate(cand)
+                                    showCandidateDialog = false
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(cand.trackName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "${cand.artistName} · ${cand.provider} · ${if (cand.syncedLyrics.isNotBlank()) "Synced" else "Plain"} · ${cand.durationSec}s",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCandidateDialog = false }) { Text("Close") }
+            }
+        )
+    }
+}
+
+/**
+ * C. Word Highlight Renderer:
+ * - Precomputes TextLayoutResult once per line (zero repeated text measurement during playback).
+ * - Identical font size & line height across all states (zero vertical layout shifts).
+ * - Draws continuous left-to-right (and RTL-aware) progressive illumination in draw phase via
+ *   `drawWithContent` + `clipRect`, reading `playbackClock.positionMs` without recomposing the list.
+ */
+@Composable
+internal fun CoordinatedLyricLineRow(
+    timedLine: TimedLyricLine,
+    timeline: LyricsTimeline,
+    playbackClock: LyricsPlaybackClock,
+    isActive: Boolean,
+    isWordSynced: Boolean,
+    lineAlphaProvider: () -> Float,
+    depthBlurDp: Float = 0f,
+    onSeekTo: () -> Unit,
+    romanizedText: String? = null,
+    translatedText: String? = null,
+    accentColor: Color = LocalVinylDynamicAccent.current,
+    reducedMotion: Boolean = false,
+    textColor: Color = Color.White,
+    mutedWordColor: Color = Color.White.copy(alpha = 0.34f),
+    fontSizeSp: Float = 35f,
+    lineHeightSp: Float = 41f,
+    activeLineIndex: Int = -1
+) {
+    val expression = remember(timedLine.text) {
+        LyricsExpressionAnalyzer.classifyLine(
+            LyricLine(timeMs = timedLine.startMs, endTimeMs = timedLine.endMs, text = timedLine.text)
+        )
+    }
+    val isBackingVocal = expression.role == LyricVocalRole.BACKING_VOCAL
+    val isRightAligned = expression.isRightAligned
+    val effectiveFontSizeSp = if (isBackingVocal) fontSizeSp * 0.66f else fontSizeSp
+    val effectiveLineHeightSp = if (isBackingVocal) lineHeightSp * 0.68f else lineHeightSp
+    val effectiveWeight = if (isBackingVocal) FontWeight.Bold else FontWeight.ExtraBold
+    val effectiveTextAlign = if (isRightAligned) TextAlign.End else TextAlign.Start
+    val displayText = expression.displayText.ifBlank { timedLine.text.ifBlank { "···" } }
+    val fontFamily = LocalVinylFontRoles.current.lyrics
+    var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
+
+    // Apple Music asymmetric staggered spring cascade:
+    // Lines above active clear immediately (0ms delay), while trailing lines cascade by rank (54ms/rank + 18ms)
+    // on a liquid spring so lines physically breathe apart like water while scrolling.
+    var prevActiveLineIdx by remember { mutableIntStateOf(activeLineIndex) }
+    val cascadeOffsetDp = remember { Animatable(0f) }
+    LaunchedEffect(activeLineIndex, reducedMotion) {
+        val delta = activeLineIndex - prevActiveLineIdx
+        prevActiveLineIdx = activeLineIndex
+        if (!reducedMotion && activeLineIndex >= 0 && abs(delta) in 1..4) {
+            val rank = (timedLine.index - activeLineIndex).coerceIn(-2, 6)
+            if (rank > 0) {
+                val direction = if (delta > 0) 1f else -1f
+                val impulseDp = (9.5f + rank * 2.8f).coerceAtMost(22f) * direction
+                cascadeOffsetDp.snapTo(impulseDp)
+                delay((rank * 54L + 18L).coerceAtMost(260L))
+                cascadeOffsetDp.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 195f)
+                )
+            } else {
+                cascadeOffsetDp.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 300f)
+                )
+            }
+        } else if (cascadeOffsetDp.value != 0f) {
+            cascadeOffsetDp.snapTo(0f)
+        }
+    }
+
+    val animBlurDpState = animateFloatAsState(
+        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reducedMotion) depthBlurDp else 0f,
+        animationSpec = if (reducedMotion) Motion.reduced() else Motion.smooth(),
+        label = "lyricDepthBlur"
+    )
+    val animLineScaleState = animateFloatAsState(
+        targetValue = if (isActive || reducedMotion) 1f else 0.955f,
+        animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 0.84f, stiffness = 320f),
+        label = "lyricLineScale"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = lineAlphaProvider() * (if (isBackingVocal) 0.86f else 1f)
+                val s = animLineScaleState.value
+                scaleX = s
+                scaleY = s
+                translationY = cascadeOffsetDp.value.dp.toPx()
+                transformOrigin = TransformOrigin(if (isRightAligned) 1f else 0f, 0.5f)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val quantizedDp = (animBlurDpState.value * 2f).toInt() * 0.5f
+                    renderEffect = if (quantizedDp > 0.25f) {
+                        val px = quantizedDp.dp.toPx().coerceAtLeast(0.5f)
+                        AndroidRenderEffect
+                            .createBlurEffect(px, px, Shader.TileMode.CLAMP)
+                            .asComposeRenderEffect()
+                    } else {
+                        null
+                    }
+                }
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = timedLine.startMs >= 0L,
+                onClick = onSeekTo
+            )
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (isWordSynced && isActive && timedLine.words.isNotEmpty() && !reducedMotion) {
+                BreathingKaraokeLine(
+                    words = timedLine.words,
+                    lineEndMs = timedLine.endMs,
+                    playbackClock = playbackClock,
+                    fontFamily = fontFamily,
+                    fontSizeSp = effectiveFontSizeSp,
+                    lineHeightSp = effectiveLineHeightSp,
+                    textColor = textColor,
+                    accentColor = accentColor,
+                    mutedWordColor = mutedWordColor,
+                    reducedMotion = reducedMotion,
+                    fontWeight = effectiveWeight,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (isWordSynced && isActive) {
+                // Unified 120Hz GPU Dual-Tone Liquid Sweep:
+                // White body + Dynamic Accent leading head move together as one seamless gradient wave
+                // with a soft feathered dissolve into muted unsung text (zero hard clip cuts or snaps).
+                Text(
+                    text = displayText,
+                    fontFamily = fontFamily,
+                    color = Color.White,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = lineHeightSp.sp,
+                    onTextLayout = { layoutResult = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val layout = layoutResult ?: return@drawWithContent
+                            val frame = LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs)
+                            val maxLen = displayText.length
+                            if (maxLen <= 0 || frame.activeLineIndex != timedLine.index) {
+                                drawRect(color = mutedWordColor, blendMode = BlendMode.SrcIn)
+                                return@drawWithContent
+                            }
+
+                            val activeWord = timedLine.words.getOrNull(frame.activeWordIndex)
+                            val charProgress = frame.activeCharProgress.coerceIn(0f, maxLen.toFloat())
+                            val floorChar = charProgress.toInt().coerceIn(0, maxLen)
+                            val frac = (charProgress - floorChar).coerceIn(0f, 1f)
+
+                            // Sustained-note vocal bloom: gently widens the dual-tone accent head on held words
+                            val wordDurMs = if (activeWord != null) (activeWord.endMs - activeWord.startMs).coerceAtLeast(0L) else 0L
+                            val sustainBoost = ((wordDurMs - 550L).coerceAtLeast(0L).toFloat() / 900f).coerceIn(0f, 1f)
+                            val trailPx = (34.dp.toPx() + sustainBoost * 18.dp.toPx())
+                            val featherPx = 20.dp.toPx()
+
+                            val activeVisualLine = if (charProgress <= 0f) {
+                                0
+                            } else {
+                                layout.getLineForOffset(floorChar.coerceIn(0, (maxLen - 1).coerceAtLeast(0)))
+                            }
+
+                            for (vLine in 0 until layout.lineCount) {
+                                val top = layout.getLineTop(vLine)
+                                val bottom = layout.getLineBottom(vLine)
+                                val lineRectTopLeft = Offset(0f, top)
+                                val lineRectSize = androidx.compose.ui.geometry.Size(size.width, (bottom - top).coerceAtLeast(1f))
+
+                                when {
+                                    vLine < activeVisualLine -> {
+                                        drawRect(
+                                            color = textColor,
+                                            topLeft = lineRectTopLeft,
+                                            size = lineRectSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                    vLine > activeVisualLine -> {
+                                        drawRect(
+                                            color = mutedWordColor,
+                                            topLeft = lineRectTopLeft,
+                                            size = lineRectSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                    else -> {
+                                        val lineStart = layout.getLineStart(vLine)
+                                        val lineEnd = layout.getLineEnd(vLine, visibleEnd = true)
+                                        val isRtl = layout.getParagraphDirection(lineStart.coerceIn(0, (maxLen - 1).coerceAtLeast(0))) == ResolvedTextDirection.Rtl
+                                        val c0 = floorChar.coerceIn(lineStart, lineEnd)
+                                        val c1 = (c0 + 1).coerceIn(lineStart, lineEnd)
+                                        val x0 = layout.getHorizontalPosition(c0, usePrimaryDirection = true)
+                                        val x1 = layout.getHorizontalPosition(c1, usePrimaryDirection = true)
+                                        val edgeX = (x0 + (x1 - x0) * frac).coerceIn(0f, size.width)
+                                        val w = size.width.coerceAtLeast(1f)
+
+                                        val brush = if (!isRtl) {
+                                            val sWhiteEnd = ((edgeX - trailPx) / w).coerceIn(0f, 1f)
+                                            val sAccentMid = ((edgeX - trailPx * 0.22f) / w).coerceIn(sWhiteEnd, 1f)
+                                            val sHeadEdge = (edgeX / w).coerceIn(sAccentMid, 1f)
+                                            val sMutedStart = ((edgeX + featherPx) / w).coerceIn(sHeadEdge, 1f)
+                                            Brush.horizontalGradient(
+                                                colorStops = arrayOf(
+                                                    0f to textColor,
+                                                    sWhiteEnd to textColor,
+                                                    sAccentMid to accentColor,
+                                                    sHeadEdge to accentColor,
+                                                    sMutedStart to mutedWordColor,
+                                                    1f to mutedWordColor
+                                                ),
+                                                startX = 0f,
+                                                endX = w
+                                            )
+                                        } else {
+                                            val sMutedEnd = ((edgeX - featherPx) / w).coerceIn(0f, 1f)
+                                            val sHeadEdge = (edgeX / w).coerceIn(sMutedEnd, 1f)
+                                            val sAccentMid = ((edgeX + trailPx * 0.22f) / w).coerceIn(sHeadEdge, 1f)
+                                            val sWhiteStart = ((edgeX + trailPx) / w).coerceIn(sAccentMid, 1f)
+                                            Brush.horizontalGradient(
+                                                colorStops = arrayOf(
+                                                    0f to mutedWordColor,
+                                                    sMutedEnd to mutedWordColor,
+                                                    sHeadEdge to accentColor,
+                                                    sAccentMid to accentColor,
+                                                    sWhiteStart to textColor,
+                                                    1f to textColor
+                                                ),
+                                                startX = 0f,
+                                                endX = w
+                                            )
+                                        }
+                                        drawRect(
+                                            brush = brush,
+                                            topLeft = lineRectTopLeft,
+                                            size = lineRectSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                )
+            } else if (isActive && timeline.syncType == LyricsSyncType.LINE_SYNCED && !reducedMotion) {
+                WaterfallLineSyncedText(
+                    text = displayText,
+                    lineStartMs = timedLine.startMs,
+                    lineEndMs = timedLine.endMs,
+                    playbackClock = playbackClock,
+                    fontFamily = fontFamily,
+                    fontSizeSp = effectiveFontSizeSp,
+                    lineHeightSp = effectiveLineHeightSp,
+                    textColor = textColor,
+                    accentColor = accentColor,
+                    mutedWordColor = mutedWordColor,
+                    fontWeight = effectiveWeight,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Text(
+                    text = displayText,
+                    fontFamily = fontFamily,
+                    color = textColor,
+                    fontSize = effectiveFontSizeSp.sp,
+                    fontWeight = effectiveWeight,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = effectiveLineHeightSp.sp,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        // Layer 2 (Display order): Romanization (smaller, quieter, collapses naturally when disabled/empty)
+        if (!romanizedText.isNullOrBlank()) {
+            Text(
+                text = romanizedText,
+                fontFamily = fontFamily,
+                fontStyle = FontStyle.Italic,
+                color = textColor.copy(alpha = if (isActive) 0.68f else 0.42f),
+                fontSize = (fontSizeSp * 0.54f).sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = (lineHeightSp * 0.58f).sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 3.dp)
+            )
+        }
+        // Layer 3 (Display order): Translation (smaller, quieter, collapses naturally when disabled/empty)
+        if (!translatedText.isNullOrBlank()) {
+            Text(
+                text = translatedText,
+                fontFamily = fontFamily,
+                color = textColor.copy(alpha = if (isActive) 0.74f else 0.46f),
+                fontSize = (fontSizeSp * 0.58f).sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = (lineHeightSp * 0.62f).sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+
+/**
+ * Groups consecutive syllable spans (that don't end with whitespace) into non-breaking word clusters
+ * so FlowRow only wraps at real word boundaries while every syllable/word still lifts independently.
+ */
+private fun groupWordClusters(words: List<TimedWordSpan>): List<List<TimedWordSpan>> {
+    if (words.isEmpty()) return emptyList()
+    val clusters = ArrayList<MutableList<TimedWordSpan>>()
+    var current = ArrayList<TimedWordSpan>()
+    for (span in words) {
+        current.add(span)
+        if (span.text.endsWith(" ") || span.text.endsWith("\t") || span.text.endsWith("\n")) {
+            clusters.add(current)
+            current = ArrayList()
+        }
+    }
+    if (current.isNotEmpty()) clusters.add(current)
+    return clusters
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BreathingKaraokeLine(
+    words: List<TimedWordSpan>,
+    lineEndMs: Long,
+    playbackClock: LyricsPlaybackClock,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontSizeSp: Float,
+    lineHeightSp: Float,
+    textColor: Color,
+    accentColor: Color,
+    mutedWordColor: Color,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.Bold,
+    maxLiftDp: Float = 3.2f,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
+    textAlign: TextAlign = TextAlign.Start
+) {
+    val lineText = remember(words) { words.joinToString("") { it.text } }
+    val effectiveLineEndMs = remember(words, lineEndMs) {
+        val lastWordEnd = words.lastOrNull()?.endMs ?: 0L
+        maxOf(lineEndMs, lastWordEnd)
+    }
+    var textLayout by remember(lineText, fontSizeSp, lineHeightSp, fontWeight, maxLines, softWrap) {
+        mutableStateOf<TextLayoutResult?>(null)
+    }
+    val waveData = remember(lineText, words, effectiveLineEndMs, textLayout) {
+        textLayout?.let { layout ->
+            LyricsLetterWaveEngine.buildFromTextLayout(
+                text = lineText,
+                words = words,
+                lineEndMs = effectiveLineEndMs,
+                layoutResult = layout
+            )
+        }
+    }
+
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val resolvedTypeface by remember(fontFamily, fontWeight) {
+        fontFamilyResolver.resolve(fontFamily = fontFamily, fontWeight = fontWeight)
+    }
+    val nativeTypeface = (resolvedTypeface as? Typeface) ?: Typeface.DEFAULT_BOLD
+
+    val density = LocalDensity.current
+    val textSizePx = with(density) { fontSizeSp.sp.toPx() }
+    val featherPx = (textSizePx * 0.62f).coerceIn(with(density) { 18.dp.toPx() }, with(density) { 28.dp.toPx() })
+    val isDarkSurface = textColor.luminance() > 0.5f
+
+    // True Apple Music Sing pure luminous white vibrancy (zero artificial color stripe)
+    val luminousWhite = textColor
+    val glowColor = if (isDarkSurface) Color.White else textColor
+    val normalGlowBlurPx = with(density) { (if (isDarkSurface) 11.dp else 7.dp).toPx() }
+    val melismaGlowBlurPx = with(density) { (if (isDarkSurface) 17.dp else 10.dp).toPx() }
+    val maxGlowScale = if (isDarkSurface) 0.58f else 0.18f
+
+    // Reusable native Paint, shader, and zero-allocation motion buffers (0 allocations per 120Hz frame)
+    val fgPaint = remember(nativeTypeface, textSizePx) {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+            typeface = nativeTypeface
+            textSize = textSizePx
+            letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
+        }
+    }
+    val glowPaint = remember(nativeTypeface, textSizePx) {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+            typeface = nativeTypeface
+            textSize = textSizePx
+            letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
+        }
+    }
+    val sweepShader = remember(luminousWhite, mutedWordColor, featherPx) {
+        LinearGradient(
+            -featherPx, 0f, featherPx, 0f,
+            intArrayOf(luminousWhite.toArgb(), luminousWhite.toArgb(), mutedWordColor.toArgb()),
+            floatArrayOf(0f, 0.42f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+    val shaderMatrix = remember { Matrix() }
+    val rowBufferSize = (waveData?.lineBounds?.size ?: 1).coerceAtLeast(1)
+    val rowStartedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
+    val rowCompletedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
+    val rowSweepXBuf = remember(rowBufferSize) { FloatArray(rowBufferSize) }
+    val wordMotionBuf = remember { FloatArray(4) }
+
+    Text(
+        text = lineText,
+        fontFamily = fontFamily,
+        color = Color.Transparent,
+        fontSize = fontSizeSp.sp,
+        fontWeight = fontWeight,
+        letterSpacing = (-0.5).sp,
+        lineHeight = lineHeightSp.sp,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        textAlign = textAlign,
+        onTextLayout = { textLayout = it },
+        modifier = modifier.drawWithContent {
+            val layout = textLayout ?: return@drawWithContent
+            val data = waveData ?: return@drawWithContent
+            val timeline = data.timeline
+            val posMsExact = playbackClock.positionMsExact
+
+            if (reducedMotion || timeline.visibleGlyphCount == 0) {
+                drawText(textLayoutResult = layout, color = luminousWhite)
+                return@drawWithContent
+            }
+
+            if (data.isConnectedScript) {
+                // Connected-script protection: preserve shaped text at original coordinates
+                // with row-isolated progressive sweep and zero torn glyph transforms.
+                val firstStart = timeline.units.firstOrNull()?.startMs ?: 0L
+                val lastEnd = timeline.units.lastOrNull()?.endMs ?: effectiveLineEndMs
+                val totalDur = (lastEnd - firstStart).coerceAtLeast(1L).toDouble()
+                val lineP = ((posMsExact - firstStart.toDouble()) / totalDur).toFloat().coerceIn(0f, 1f)
+                val rowCount = data.lineBounds.size.coerceAtLeast(1)
+
+                drawText(textLayoutResult = layout, color = mutedWordColor)
+                for (rIdx in data.lineBounds.indices) {
+                    val lb = data.lineBounds[rIdx]
+                    val rStart = rIdx.toFloat() / rowCount
+                    val rEnd = (rIdx + 1).toFloat() / rowCount
+                    val rowP = LyricsLetterWaveEngine.smoothstep(((lineP - rStart) / (rEnd - rStart)).coerceIn(0f, 1f))
+                    val lineW = (lb.right - lb.left).coerceAtLeast(1f)
+                    val edgeX = lb.left + lineW * rowP
+                    if (edgeX > lb.left + 0.5f) {
+                        clipRect(lb.left, lb.top, edgeX, lb.bottom) {
+                            drawText(textLayoutResult = layout, color = luminousWhite)
+                        }
+                    }
+                }
+                return@drawWithContent
+            }
+
+            // Compute strictly row-isolated sub-pixel sweep edges (zero Row 2 bleed!)
+            val lineCount = data.lineBounds.size.coerceAtLeast(1)
+            val safeStarted = if (rowStartedBuf.size >= lineCount) rowStartedBuf else BooleanArray(lineCount)
+            val safeCompleted = if (rowCompletedBuf.size >= lineCount) rowCompletedBuf else BooleanArray(lineCount)
+            val safeSweepX = if (rowSweepXBuf.size >= lineCount) rowSweepXBuf else FloatArray(lineCount)
+            LyricsLetterWaveEngine.fillRowSweepStates(
+                timeline = timeline,
+                lineBounds = data.lineBounds,
+                positionMsExact = posMsExact,
+                featherPx = featherPx,
+                outStarted = safeStarted,
+                outCompleted = safeCompleted,
+                outSweepX = safeSweepX
+            )
+
+            drawIntoCanvas { composeCanvas ->
+                val nc = composeCanvas.nativeCanvas
+
+                // PASS 1: Unclipped pure-white backlight glow — cohesive on normal words, luminous on held melisma
+                glowPaint.shader = null
+                for (u in timeline.units) {
+                    if (posMsExact < u.startMs.toDouble()) continue
+                    val isMelisma = LyricsLetterWaveEngine.isMelismaWord(u.startMs, u.endMs)
+
+                    if (!isMelisma) {
+                        LyricsLetterWaveEngine.evaluateNormalWordMotion(
+                            positionMsExact = posMsExact,
+                            wordStartMs = u.startMs,
+                            wordEndMs = u.endMs,
+                            fontSizePx = textSizePx,
+                            outResult = wordMotionBuf
+                        )
+                        val lift = wordMotionBuf[0]
+                        val scale = wordMotionBuf[1]
+                        val glowStrength = wordMotionBuf[2]
+                        if (glowStrength <= 0.03f) continue
+
+                        // Compute word center for cohesive whole-word pivot
+                        var minL = Float.POSITIVE_INFINITY
+                        var maxR = Float.NEGATIVE_INFINITY
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.rightPx <= g.leftPx) continue
+                            if (g.leftPx < minL) minL = g.leftPx
+                            if (g.rightPx > maxR) maxR = g.rightPx
+                        }
+                        if (!minL.isFinite()) continue
+                        val wordCenterX = (minL + maxR) * 0.5f
+                        val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.45f)
+                        glowPaint.color = glowColor.copy(alpha = 0.01f).toArgb()
+                        glowPaint.setShadowLayer(normalGlowBlurPx, 0f, 0f, glowColor.copy(alpha = alpha).toArgb())
+
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
+                            if (!safeStarted[lIdx]) continue
+                            nc.save()
+                            nc.translate(0f, -lift)
+                            if (scale > 1.0005f) {
+                                nc.scale(scale, scale, wordCenterX, g.baselinePx)
+                            }
+                            nc.drawText(g.clusterText, g.leftPx, g.baselinePx, glowPaint)
+                            nc.restore()
+                        }
+                    } else {
+                        var visibleTotal = 0
+                        for (g in u.glyphs) {
+                            if (!g.isWhitespace && g.clusterText.isNotEmpty() && g.rightPx > g.leftPx) visibleTotal++
+                        }
+                        if (visibleTotal <= 0) continue
+                        var visIdx = 0
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                            val curVisIdx = visIdx++
+                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
+                            if (!safeStarted[lIdx]) continue
+
+                            LyricsLetterWaveEngine.evaluateMelismaGlyphMotion(
+                                positionMsExact = posMsExact,
+                                wordStartMs = u.startMs,
+                                wordEndMs = u.endMs,
+                                glyphStartFrac = g.progressStart,
+                                glyphIndexInWord = curVisIdx,
+                                wordGlyphCount = visibleTotal,
+                                fontSizePx = textSizePx,
+                                outResult = wordMotionBuf
+                            )
+                            val lift = wordMotionBuf[0]
+                            val scale = wordMotionBuf[1]
+                            val spreadX = wordMotionBuf[2]
+                            val glowStrength = wordMotionBuf[3]
+                            if (glowStrength <= 0.025f) continue
+
+                            val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.66f)
+                            glowPaint.color = glowColor.copy(alpha = 0.01f).toArgb()
+                            glowPaint.setShadowLayer(melismaGlowBlurPx, 0f, 0f, glowColor.copy(alpha = alpha).toArgb())
+
+                            nc.save()
+                            nc.translate(spreadX, -lift)
+                            if (scale > 1.0005f) {
+                                nc.scale(scale, scale, g.centerXPx, g.baselinePx)
+                            }
+                            nc.drawText(g.clusterText, g.leftPx, g.baselinePx, glowPaint)
+                            nc.restore()
+                        }
+                    }
+                }
+                glowPaint.clearShadowLayer()
+
+                // PASS 2: Crisp 120Hz sub-pixel Apple Music Sing foreground with strict row isolation
+                val mutedArgb = mutedWordColor.toArgb()
+                val luminousArgb = luminousWhite.toArgb()
+                var lastShaderMode = -1 // 0 = muted, 1 = luminous, 2 = sweep
+                var lastMatrixLine = -1
+
+                for (u in timeline.units) {
+                    val unitStarted = posMsExact >= u.startMs.toDouble()
+                    val isMelisma = LyricsLetterWaveEngine.isMelismaWord(u.startMs, u.endMs)
+
+                    if (!isMelisma) {
+                        var wordLift = 0f
+                        var wordScale = 1f
+                        var wordCenterX = 0f
+                        if (unitStarted) {
+                            LyricsLetterWaveEngine.evaluateNormalWordMotion(
+                                positionMsExact = posMsExact,
+                                wordStartMs = u.startMs,
+                                wordEndMs = u.endMs,
+                                fontSizePx = textSizePx,
+                                outResult = wordMotionBuf
+                            )
+                            wordLift = wordMotionBuf[0]
+                            wordScale = wordMotionBuf[1]
+                            var minL = Float.POSITIVE_INFINITY
+                            var maxR = Float.NEGATIVE_INFINITY
+                            for (g in u.glyphs) {
+                                if (g.isWhitespace || g.rightPx <= g.leftPx) continue
+                                if (g.leftPx < minL) minL = g.leftPx
+                                if (g.rightPx > maxR) maxR = g.rightPx
+                            }
+                            if (minL.isFinite()) wordCenterX = (minL + maxR) * 0.5f
+                        }
+
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
+                            val rStarted = safeStarted[lIdx]
+                            val rCompleted = safeCompleted[lIdx]
+
+                            if (!rStarted) {
+                                if (lastShaderMode != 0) {
+                                    fgPaint.shader = null
+                                    fgPaint.color = mutedArgb
+                                    lastShaderMode = 0
+                                    lastMatrixLine = -1
+                                }
+                                nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
+                                continue
+                            }
+
+                            if (rCompleted) {
+                                if (lastShaderMode != 1) {
+                                    fgPaint.shader = null
+                                    fgPaint.color = luminousArgb
+                                    lastShaderMode = 1
+                                    lastMatrixLine = -1
+                                }
+                            } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
+                                fgPaint.shader = sweepShader
+                                shaderMatrix.setTranslate(safeSweepX[lIdx], 0f)
+                                sweepShader.setLocalMatrix(shaderMatrix)
+                                lastShaderMode = 2
+                                lastMatrixLine = lIdx
+                            }
+
+                            nc.save()
+                            if (wordLift > 0.01f) {
+                                nc.translate(0f, -wordLift)
+                            }
+                            if (wordScale > 1.0005f) {
+                                nc.scale(wordScale, wordScale, wordCenterX, g.baselinePx)
+                            }
+                            nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
+                            nc.restore()
+                        }
+                    } else {
+                        var visibleTotal = 0
+                        for (g in u.glyphs) {
+                            if (!g.isWhitespace && g.clusterText.isNotEmpty() && g.rightPx > g.leftPx) visibleTotal++
+                        }
+                        var visIdx = 0
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                            val curVisIdx = visIdx++
+                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
+                            val rStarted = safeStarted[lIdx]
+                            val rCompleted = safeCompleted[lIdx]
+
+                            if (!rStarted) {
+                                if (lastShaderMode != 0) {
+                                    fgPaint.shader = null
+                                    fgPaint.color = mutedArgb
+                                    lastShaderMode = 0
+                                    lastMatrixLine = -1
+                                }
+                                nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
+                                continue
+                            }
+
+                            if (rCompleted) {
+                                if (lastShaderMode != 1) {
+                                    fgPaint.shader = null
+                                    fgPaint.color = luminousArgb
+                                    lastShaderMode = 1
+                                    lastMatrixLine = -1
+                                }
+                            } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
+                                fgPaint.shader = sweepShader
+                                shaderMatrix.setTranslate(safeSweepX[lIdx], 0f)
+                                sweepShader.setLocalMatrix(shaderMatrix)
+                                lastShaderMode = 2
+                                lastMatrixLine = lIdx
+                            }
+
+                            var lift = 0f
+                            var scale = 1f
+                            var spreadX = 0f
+                            if (unitStarted && visibleTotal > 0) {
+                                LyricsLetterWaveEngine.evaluateMelismaGlyphMotion(
+                                    positionMsExact = posMsExact,
+                                    wordStartMs = u.startMs,
+                                    wordEndMs = u.endMs,
+                                    glyphStartFrac = g.progressStart,
+                                    glyphIndexInWord = curVisIdx,
+                                    wordGlyphCount = visibleTotal,
+                                    fontSizePx = textSizePx,
+                                    outResult = wordMotionBuf
+                                )
+                                lift = wordMotionBuf[0]
+                                scale = wordMotionBuf[1]
+                                spreadX = wordMotionBuf[2]
+                            }
+
+                            nc.save()
+                            if (lift > 0.01f || abs(spreadX) > 0.01f) {
+                                nc.translate(spreadX, -lift)
+                            }
+                            if (scale > 1.0005f) {
+                                nc.scale(scale, scale, g.centerXPx, g.baselinePx)
+                            }
+                            nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
+                            nc.restore()
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+/**
+ * 120Hz Downward Waterfall Glowing Fill for regular line-synced (.lrc) lyrics.
+ * Cascades a soft luminous white-with-faint-tint fill top-to-bottom across wrapped visual rows
+ * without distracting per-letter bounce or per-frame allocations.
+ */
+@Composable
+private fun AppleInterludeDotsIndicator(
+    progress: Float,
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.width(56.dp).height(18.dp)) {
+        val cy = size.height * 0.5f
+        val spacing = 18.dp.toPx()
+        val baseR = 4.6.dp.toPx()
+        for (i in 0 until 3) {
+            val fill = LyricsLetterWaveEngine.evaluateInterludeDotFill(progress, i)
+            val cx = baseR + 2.dp.toPx() + i * spacing
+            val radius = baseR + fill * 1.4.dp.toPx()
+            drawCircle(
+                color = dotColor.copy(alpha = (0.24f + 0.76f * fill).coerceIn(0f, 1f)),
+                radius = radius,
+                center = Offset(cx, cy)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WaterfallLineSyncedText(
+    text: String,
+    lineStartMs: Long,
+    lineEndMs: Long,
+    playbackClock: LyricsPlaybackClock,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontSizeSp: Float,
+    lineHeightSp: Float,
+    textColor: Color,
+    accentColor: Color,
+    mutedWordColor: Color,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.ExtraBold,
+    textAlign: TextAlign = TextAlign.Start
+) {
+    var textLayout by remember(text, fontSizeSp, lineHeightSp, fontWeight, textAlign) {
+        mutableStateOf<TextLayoutResult?>(null)
+    }
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val resolvedTypeface by remember(fontFamily, fontWeight) {
+        fontFamilyResolver.resolve(fontFamily = fontFamily, fontWeight = fontWeight)
+    }
+    val nativeTypeface = (resolvedTypeface as? Typeface) ?: Typeface.DEFAULT_BOLD
+    val density = LocalDensity.current
+    val textSizePx = with(density) { fontSizeSp.sp.toPx() }
+    val featherPx = with(density) { 16.dp.toPx() }
+    val glowBlurPx = with(density) { 12.dp.toPx() }
+    val isDarkSurface = textColor.luminance() > 0.5f
+
+    val luminousWhite = textColor
+    val edgeShimmerColor = textColor
+    val glowColor = if (isDarkSurface) Color.White else textColor
+    val glowAlpha = if (isDarkSurface) 0.36f else 0.14f
+
+    val basePaint = remember(nativeTypeface, textSizePx, mutedWordColor) {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+            typeface = nativeTypeface
+            textSize = textSizePx
+            letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
+            color = mutedWordColor.toArgb()
+        }
+    }
+    val fillPaint = remember(nativeTypeface, textSizePx) {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+            typeface = nativeTypeface
+            textSize = textSizePx
+            letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
+        }
+    }
+    val waterfallShader = remember(luminousWhite, edgeShimmerColor, featherPx) {
+        LinearGradient(
+            0f, -featherPx, 0f, featherPx * 0.45f,
+            intArrayOf(luminousWhite.toArgb(), edgeShimmerColor.toArgb(), android.graphics.Color.TRANSPARENT),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+    val shaderMatrix = remember { Matrix() }
+
+    Text(
+        text = text,
+        fontFamily = fontFamily,
+        color = Color.Transparent,
+        fontSize = fontSizeSp.sp,
+        fontWeight = fontWeight,
+        letterSpacing = (-0.5).sp,
+        lineHeight = lineHeightSp.sp,
+        textAlign = textAlign,
+        onTextLayout = { textLayout = it },
+        modifier = modifier.drawWithContent {
+            val layout = textLayout ?: return@drawWithContent
+            val rowCount = layout.lineCount.coerceAtLeast(1)
+            val posMsExact = playbackClock.positionMsExact
+
+            drawIntoCanvas { composeCanvas ->
+                val nc = composeCanvas.nativeCanvas
+                for (r in 0 until rowCount) {
+                    val start = layout.getLineStart(r)
+                    val end = layout.getLineEnd(r, visibleEnd = true)
+                    if (end <= start) continue
+                    val rowText = text.substring(start.coerceIn(0, text.length), end.coerceIn(0, text.length))
+                    val left = layout.getLineLeft(r)
+                    val top = layout.getLineTop(r)
+                    val bottom = layout.getLineBottom(r)
+                    val baseline = layout.getLineBaseline(r)
+
+                    // 1. Calm muted base row
+                    nc.drawText(rowText, left, baseline, basePaint)
+
+                    // 2. Downward waterfall glowing fill
+                    val rowFill = LyricsLetterWaveEngine.evaluateWaterfallRowFill(
+                        positionMsExact = posMsExact,
+                        lineStartMs = lineStartMs,
+                        lineEndMs = lineEndMs,
+                        rowIndex = r,
+                        rowCount = rowCount
+                    )
+                    if (rowFill > 0.002f) {
+                        if (rowFill >= 0.998f) {
+                            fillPaint.shader = null
+                            fillPaint.color = luminousWhite.toArgb()
+                            fillPaint.setShadowLayer(glowBlurPx * 0.65f, 0f, 0f, glowColor.copy(alpha = glowAlpha * 0.55f).toArgb())
+                            nc.drawText(rowText, left, baseline, fillPaint)
+                            fillPaint.clearShadowLayer()
+                        } else {
+                            val fillY = top + (bottom - top) * rowFill
+                            shaderMatrix.setTranslate(0f, fillY)
+                            waterfallShader.setLocalMatrix(shaderMatrix)
+                            fillPaint.shader = waterfallShader
+                            fillPaint.setShadowLayer(glowBlurPx, 0f, 0f, glowColor.copy(alpha = glowAlpha).toArgb())
+                            nc.drawText(rowText, left, baseline, fillPaint)
+                            fillPaint.clearShadowLayer()
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Clean, calm 1-line live lyrics display for PlayerScreen.
+ * Keeps playback distraction-free with a gentle fade between lines and full horizontal width.
+ */
+@Composable
+internal fun SingleLineLiveLyricTicker(
+    parsedLyrics: ParsedLyrics,
+    currentLyricLine: String,
+    trackId: Long,
+    positionMs: Long,
+    isPlaying: Boolean,
+    playbackSpeed: Float = 1f,
+    accentColor: Color = LocalVinylDynamicAccent.current,
+    textColor: Color = MaterialTheme.colorScheme.onBackground,
+    mutedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f),
+    fontSizeSp: Float = 15.5f,
+    placeholderText: String = "",
+    reducedMotion: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val fontFamily = LocalVinylFontRoles.current.lyrics
+    val timeline = remember(parsedLyrics) { LyricsTimelineEngine.compile(parsedLyrics) }
+    val hasTimeline = timeline.lines.isNotEmpty() && parsedLyrics.syncType != LyricsSyncType.NONE
+    val playbackClock = rememberLyricsPlaybackClock(
+        trackId = trackId,
+        enginePositionMs = positionMs,
+        isPlaying = isPlaying,
+        playbackSpeed = playbackSpeed,
+        active = hasTimeline
+    )
+    val activeLineIndex by remember(timeline) {
+        derivedStateOf {
+            if (!hasTimeline) -1
+            else LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs).activeLineIndex
+        }
+    }
+    val activeTimedLine = if (activeLineIndex in timeline.lines.indices) timeline.lines[activeLineIndex] else null
+    val displayLine = activeTimedLine?.text?.takeIf { it.isNotBlank() }
+        ?: currentLyricLine.takeIf { it.isNotBlank() }
+        ?: placeholderText
+    val isLive = (activeTimedLine != null && activeTimedLine.text.isNotBlank()) || currentLyricLine.isNotBlank()
+
+    AnimatedContent(
+        targetState = displayLine,
+        transitionSpec = {
+            if (reducedMotion) {
+                fadeIn(tween(80)) togetherWith fadeOut(tween(80))
+            } else {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+            }
+        },
+        contentAlignment = Alignment.Center,
+        modifier = modifier.fillMaxWidth(),
+        label = "singleLineLiveLyricSimple"
+    ) { lineText ->
+        if (lineText.isNotBlank()) {
+            Text(
+                text = lineText,
+                fontFamily = fontFamily,
+                fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = if (isLive) fontSizeSp.sp else (fontSizeSp - 2.5f).coerceAtLeast(12f).sp,
+                color = if (isLive) textColor else mutedColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

@@ -1,0 +1,355 @@
+package com.vinchord.player.ui.components
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.LocalVinylFontRoles
+import androidx.compose.ui.graphics.graphicsLayer
+
+/**
+ * Shared top-level page header geometry across Home, Library, and Settings.
+ * Guarantees pixel-identical title baseline, action pill vertical/horizontal alignment,
+ * and stationary Profile Avatar & '+' button while ONLY the search pill smoothly
+ * stretches leftward and retracts back to its resting 36.dp circle.
+ */
+object VinylPageHeaderSpec {
+    val RowHeight: Dp = 44.dp
+    val PillSize: Dp = 36.dp
+    val ActionGap: Dp = 8.dp
+    val HorizontalPadding: Dp = 20.dp
+    val TopPadding: Dp = 12.dp
+}
+
+@Composable
+fun VinylUnifiedPageHeader(
+    title: String,
+    profileName: String,
+    profileAvatarUri: String,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSearch: Boolean = false,
+    searchExpanded: Boolean = false,
+    searchQuery: String = "",
+    searchPlaceholder: String = "Search...",
+    onExpandSearch: () -> Unit = {},
+    onCollapseSearch: () -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+    showAddButton: Boolean = false,
+    onAddAction: () -> Unit = {}
+) {
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+        } else {
+            focusManager.clearFocus(force = false)
+            keyboardController?.hide()
+        }
+    }
+
+    val titleAlphaState = animateFloatAsState(
+        targetValue = if (showSearch && searchExpanded) 0f else 1f,
+        animationSpec = spring(dampingRatio = 0.90f, stiffness = 320f),
+        label = "headerTitleAlpha"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(VinylPageHeaderSpec.RowHeight)
+    ) {
+        val pillSize = VinylPageHeaderSpec.PillSize
+        val gap = VinylPageHeaderSpec.ActionGap
+
+        // Right-side stationary width occupied by Profile Avatar (+ optional Add button)
+        val stationaryRightWidth = if (showAddButton) {
+            pillSize + gap + pillSize + gap // (+) + gap + Avatar + gap
+        } else {
+            pillSize + gap // Avatar + gap
+        }
+
+        // Maximum leftward stretch width for the search pill while keeping + and Avatar stationary
+        val expandedSearchWidth = (maxWidth - stationaryRightWidth).coerceAtLeast(pillSize)
+        val restingRightReserve = if (showSearch) {
+            stationaryRightWidth + pillSize + gap
+        } else if (showAddButton) {
+            stationaryRightWidth
+        } else {
+            pillSize + gap
+        }
+
+        val animatedSearchWidth by animateDpAsState(
+            targetValue = if (showSearch && searchExpanded) expandedSearchWidth else pillSize,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 310f),
+            label = "searchPillWidth"
+        )
+
+        val fieldContentAlphaState = animateFloatAsState(
+            targetValue = if (showSearch && searchExpanded) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.90f, stiffness = 340f),
+            label = "searchFieldAlpha"
+        )
+
+        // Left: Page title (identical baseline & font across Home, Library, Settings)
+        Text(
+            text = title,
+            fontFamily = LocalVinylFontRoles.current.title,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth()
+                .padding(end = restingRightReserve)
+                .graphicsLayer { alpha = titleAlphaState.value }
+        )
+
+        // Right: Anchored to CenterEnd so growing the search pill stretches ONLY leftward
+        // while '+' and Profile Avatar remain 100% stationary.
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(gap)
+        ) {
+            if (showSearch) {
+                QuietGlassSurface(
+                    shape = RoundedCornerShape(999.dp),
+                    shadowElevation = 4.dp,
+                    blurEnabled = false,
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .width(animatedSearchWidth)
+                        .height(pillSize)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Leftmost 36.dp search icon box — mathematically dead-center when collapsed
+                        Box(
+                            modifier = Modifier
+                                .size(pillSize)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = LocalIndication.current,
+                                    onClick = {
+                                        if (!searchExpanded) {
+                                            onExpandSearch()
+                                        }
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // Text input + Close button smoothly appear as the pill stretches leftward
+                        if (animatedSearchWidth > pillSize + 32.dp) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer { alpha = fieldContentAlphaState.value },
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = searchPlaceholder,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onQueryChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    cursorBrush = SolidColor(LocalVinylDynamicAccent.current),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .graphicsLayer { alpha = fieldContentAlphaState.value }
+                                    .clickable(onClick = onCollapseSearch),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showAddButton) {
+                QuietGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
+                    blurEnabled = false,
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(pillSize)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAddAction)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Create playlist or add",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            VinylProfileAvatarButton(
+                profileName = profileName,
+                profileAvatarUri = profileAvatarUri,
+                onClick = onOpenProfile
+            )
+        }
+    }
+}
+
+@Composable
+fun VinylProfileAvatarButton(
+    profileName: String,
+    profileAvatarUri: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(VinylPageHeaderSpec.PillSize)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        VinylProfileAvatarContent(
+            profileAvatarUri = profileAvatarUri,
+            profileName = profileName,
+            fallbackFontSize = 15.sp,
+            fallbackIconSize = 19.dp
+        )
+    }
+}
+
+@Composable
+fun VinylTopBarCircleButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    size: Dp = VinylPageHeaderSpec.PillSize,
+    iconSize: Dp = 19.dp,
+    tint: Color? = null
+) {
+    val accent = LocalVinylDynamicAccent.current
+    val containerColor = if (highlighted) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
+    val iconTint = tint ?: if (highlighted) accent else MaterialTheme.colorScheme.onBackground
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = containerColor,
+        modifier = modifier.size(size)
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}

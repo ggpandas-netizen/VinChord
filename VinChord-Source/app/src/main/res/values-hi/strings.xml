@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VinChord</string>
+    <string name="widget_small_label">VinChord 4×1 · ओवरहैंग डिस्क</string>
+    <string name="widget_typo_plaque_label">VinChord 4×1 · एडिटोरियल प्लेक</string>
+    <string name="widget_typo_mono_label">VinChord 4×1 · स्टूडियो मोनो</string>
+    <string name="widget_floating_sleeve_label">VinChord 4×1 · फ्लोटिंग स्लीव</string>
+    <string name="widget_large_label">VinChord 2×2 · डिस्क पॉकेट</string>
+    <string name="widget_medium_label">VinChord 4×2 · स्प्लिट गेटफोल्ड</string>
+    <string name="widget_lyrics_label">VinChord 4×2 · लाइव लिरिक्स</string>
+    <string name="widget_collector_label">VinChord 4×4 · कलेक्टर शोकेस</string>
+    <string name="widget_empty_title">कोई रिकॉर्ड नहीं चल रहा</string>
+    <string name="widget_empty_artist">VinChord खोलने के लिए टैप करें</string>
+    <string name="widget_lyrics_idle">सिंक किए गए लिरिक्स देखने के लिए गाना चलाएं</string>
+    <string name="widget_lyrics_instrumental">इंस्ट्रूमेंटल · कोई सिंक लिरिक्स नहीं</string>
+    <string name="cd_play_pause">चलाएं या रोकें</string>
+    <string name="cd_previous">पिछला ट्रैक</string>
+    <string name="cd_next">अगला ट्रैक</string>
+    <string name="cd_favourite">पसंदीदा टॉगल करें</string>
+    <string name="notification_channel_name">प्लेबैक</string>
+    <string name="notification_channel_desc">मीडिया प्लेबैक नियंत्रण और सक्रिय रिकॉर्ड जानकारी</string>
+    <string name="shortcut_shuffle_short">सभी शफल करें</string>
+    <string name="shortcut_shuffle_long">सभी ट्रैक शफल करें</string>
+    <string name="shortcut_resume_short">जारी रखें</string>
+    <string name="shortcut_resume_long">आखिरी चलाया गया ट्रैक जारी रखें</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_library">लाइब्रेरी</string>
+    <string name="nav_playlists">प्लेलिस्ट</string>
+    <string name="nav_settings">सेटिंग्स</string>
+    <string name="smart_playlists_title">स्मार्ट प्लेलिस्ट</string>
+    <string name="rate_track_title">ट्रैक को रेट करें</string>
+    <string name="clear_rating">रेटिंग हटाएं</string>
+    <string name="ab_repeat_title">A-B रिपीट लूप</string>
+    <string name="crossfeed_title">हेडफ़ोन क्रॉसफ़ीड</string>
+    <string name="profile_back_cd">प्रोफ़ाइल से वापस जाएं</string>
+</resources>
