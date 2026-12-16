@@ -50,9 +50,9 @@ jobs:
           from pathlib import Path
           text = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
           patterns = {
-              "version_code": r'^\\s*versionCode\\s*=\\s*(\\d+)',
-              "version_name": r'^\\s*versionName\\s*=\\s*"([^"]+)"',
-              "application_id": r'^\\s*applicationId\\s*=\\s*"([^"]+)"',
+              "version_code": r'^\s*versionCode\s*=\s*(\d+)',
+              "version_name": r'^\s*versionName\s*=\s*"([^"]+)"',
+              "application_id": r'^\s*applicationId\s*=\s*"([^"]+)"',
           }
           for key, pattern in patterns.items():
               match = re.search(pattern, text, re.MULTILINE)
@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-remote --tags origin 'refs/tags/vinchord-build-*' 'refs/tags/vinylisen-build-*' > "$RUNNER_TEMP/vinchord-tags.txt"
-          HIGHEST="$(awk '{print $2}' "$RUNNER_TEMP/vinchord-tags.txt" | sed -E 's@^refs/tags/(vinylisen|vinchord)-build-@@; s@\\^\\{\\}@@' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+          HIGHEST="$(awk '{print $2}' "$RUNNER_TEMP/vinchord-tags.txt" | sed -E 's@^refs/tags/(vinylisen|vinchord)-build-@@; s@\^\{\}@@' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
           if [[ -n "$HIGHEST" && "$CURRENT_VERSION_CODE" -le "$HIGHEST" ]]; then
             echo "::error::versionCode $CURRENT_VERSION_CODE is not newer than the highest successfully built versionCode $HIGHEST. Increment versionCode or explicitly enable allow_rebuild for a controlled rebuild."
             exit 1
@@ -182,6 +182,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Checkout exact source commit for metadata
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
       - name: Download unsigned APK
         uses: actions/download-artifact@v7
         with:
@@ -220,9 +226,9 @@ jobs:
           mkdir -p output
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out output/VinChord-release.apk aligned.apk
           "$APKSIGNER" verify --verbose --print-certs output/VinChord-release.apk | tee "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt"
-          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate does not match the permanent release key."; exit 1; }
-          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\\r\\n')"
+          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\r\n')"
           [[ "$PACKAGE" == "com.vinchord.player" ]] || { echo "::error::Unexpected APK package ID: $PACKAGE"; exit 1; }
           echo "sha256=$(sha256sum output/VinChord-release.apk | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "Verified package ID and permanent signing certificate."
@@ -242,9 +248,9 @@ jobs:
               if not match:
                   raise SystemExit(f"Could not read {label} from app/build.gradle.kts")
               return match.group(1)
-          app_id = required(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', "applicationId")
-          version_code = int(required(r'^\\s*versionCode\\s*=\\s*(\\d+)', "versionCode"))
-          version_name = required(r'^\\s*versionName\\s*=\\s*"([^"]+)"', "versionName")
+          app_id = required(r'^\s*applicationId\s*=\s*"([^"]+)"', "applicationId")
+          version_code = int(required(r'^\s*versionCode\s*=\s*(\d+)', "versionCode"))
+          version_name = required(r'^\s*versionName\s*=\s*"([^"]+)"', "versionName")
           apk = Path("output/VinChord-release.apk")
           sha = hashlib.sha256(apk.read_bytes()).hexdigest()
           if sha != os.environ["RELEASE_SHA256"]:
