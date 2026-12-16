@@ -49,7 +49,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Validate source build run
-        id: run
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +70,6 @@ jobs:
             echo "::error::The named artifact does not exist or has expired in the selected run."
             exit 1
           fi
-          echo "Selected successful build run $BUILD_RUN_ID and artifact $ARTIFACT_NAME."
 
       - name: Download selected build artifact
         uses: actions/download-artifact@v7
@@ -85,23 +83,15 @@ jobs:
         id: metadata
         shell: bash
         env:
-          CHANNEL: ${{ inputs.channel }}
           MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
         run: |
           set -euo pipefail
           META="downloaded/build-metadata.json"
           [[ -s "$META" ]] || { echo "::error::build-metadata.json is missing."; exit 1; }
           [[ "$MIN_SUPPORTED" =~ ^[0-9]+$ ]] || { echo "::error::Minimum supported versionCode must be a non-negative integer."; exit 1; }
-          jq -e '.releaseVerified == true and (.versionCode|type == "number") and (.versionName|type == "string") and (.appId|type == "string") and (.releaseApk|type == "string") and (.releaseSha256|type == "string")' "$META" >/dev/null || {
-            echo "::error::Artifact metadata does not identify a verified release APK."
-            exit 1
-          }
-          APK_PATH_IN_METADATA="$(jq -r '.releaseApk' "$META")"
-          APK_NAME="$(basename "$APK_PATH_IN_METADATA")"
-          if [[ -z "$APK_NAME" || "$APK_NAME" == "." || "$APK_NAME" == "/" ]]; then
-            echo "::error::Metadata contains an invalid release APK path."
-            exit 1
-          fi
+          jq -e '.releaseVerified == true and (.versionCode|type == "number") and (.versionName|type == "string") and (.appId|type == "string") and (.releaseApk|type == "string") and (.releaseSha256|type == "string")' "$META" >/dev/null
+          APK_NAME="$(basename "$(jq -r '.releaseApk' "$META")")"
+          [[ -n "$APK_NAME" && "$APK_NAME" != "." && "$APK_NAME" != "/" ]] || { echo "::error::Invalid release APK path in metadata."; exit 1; }
           APK="downloaded/$APK_NAME"
           [[ -s "$APK" ]] || { echo "::error::Release APK named in metadata is missing."; exit 1; }
           ACTUAL_SHA="$(sha256sum "$APK" | awk '{print $1}')"
@@ -110,7 +100,8 @@ jobs:
           VERSION_CODE="$(jq -r '.versionCode' "$META")"
           VERSION_NAME="$(jq -r '.versionName' "$META")"
           APP_ID="$(jq -r '.appId' "$META")"
-          [[ "$VERSION_CODE" -gt 0 ]] || { echo "::error::Invalid versionCode."; exit 1; }
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid versionCode."; exit 1; }
+          [[ "$APP_ID" == "com.vinchord.player" ]] || { echo "::error::Unexpected application ID."; exit 1; }
           if [[ "$MIN_SUPPORTED" -gt "$VERSION_CODE" ]]; then
             echo "::error::Minimum supported versionCode cannot exceed the published version."
             exit 1
@@ -134,37 +125,27 @@ jobs:
           NOTES_FILE="$RUNNER_TEMP/vinchord-release-notes.md"
           python3 - "$NOTES_FILE" <<'PY'
           import os, sys
-
           raw = os.environ.get("RAW_RELEASE_NOTES", "")
-          # Interpret typed escape sequences from the single-line workflow input.
-          # Real newlines, Markdown, spaces, punctuation, and Unicode are preserved.
-          escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}
+          escapes = {"n": "\\n", "r": "\\r", "t": "\\t", "\\\\": "\\\\"}
           decoded = []
           i = 0
           while i < len(raw):
-              if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
+              if raw[i] == "\\\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
                   decoded.append(escapes[raw[i + 1]])
                   i += 2
               else:
                   decoded.append(raw[i])
                   i += 1
-
           notes = "".join(decoded).strip()
           with open(sys.argv[1], "w", encoding="utf-8", newline="") as stream:
-              stream.write(notes)
-              stream.write("\n")
-          print(f"Release notes normalized ({len(notes)} characters).")
+              stream.write(notes + "\\n")
           PY
           echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Set up Android SDK verification tools
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
-
-      - name: Install Android Build Tools
-        shell: bash
-        run: sdkmanager "build-tools;35.0.0"
+          packages: "platform-tools build-tools;37.0.0"
 
       - name: Verify APK package and permanent signing certificate
         shell: bash
@@ -184,17 +165,16 @@ jobs:
           printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
-          EXPECTED="$(keytool -list -v -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f \( -name aapt -o -name aapt2 \) | sort -V | tail -n 1)"
-          [[ -x "$APKSIGNER" && -x "$AAPT" ]] || { echo "::error::Android SDK verification tools are unavailable."; exit 1; }
-          ACTUAL="$( "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          [[ -n "$EXPECTED" && "$ACTUAL" == "$EXPECTED" ]] || { echo "::error::APK was not signed with the configured VinChord release certificate."; exit 1; }
-          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-          [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::APK package ID does not match build metadata."; exit 1; }
-          echo "APK package and permanent signing certificate verified."
+          EXPECTED="$(keytool -exportcert -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          [[ -x "$APKSIGNER" && -x "$AAPT2" ]] || { echo "::error::Android verification tools unavailable."; exit 1; }
+          ACTUAL="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ -n "$EXPECTED" && "$ACTUAL" == "$EXPECTED" ]] || { echo "::error::APK signing certificate mismatch."; exit 1; }
+          PACKAGE="$("$AAPT2" dump packagename "$APK" | tr -d '\\r\\n')"
+          [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::APK package ID mismatch."; exit 1; }
 
-      - name: Publish immutable version release
+      - name: Publish immutable version release or verify existing one
         id: release
         shell: bash
         env:
@@ -205,21 +185,28 @@ jobs:
           APK_NAME: ${{ steps.metadata.outputs.apk_name }}
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          SHA256: ${{ steps.metadata.outputs.sha256 }}
           NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
-          [[ -s "$NOTES_FILE" ]] || { echo "::error::Normalized release notes file is missing."; exit 1; }
           TAG="${CHANNEL}-v${VERSION_NAME}-b${VERSION_CODE}"
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release tag $TAG already exists. Version releases are immutable; increment versionCode for a new release."
-            exit 1
-          fi
-          ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
-          if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
-          gh release create "${ARGS[@]}"
           ASSET_URL="https://github.com/$REPOSITORY/releases/download/$TAG/$APK_NAME"
           RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; verifying it before retry recovery."
+            EXISTING_ASSET="$RUNNER_TEMP/existing-release-asset"
+            mkdir -p "$EXISTING_ASSET"
+            gh release download "$TAG" --repo "$REPOSITORY" --pattern "$APK_NAME" --dir "$EXISTING_ASSET"
+            EXISTING_APK="$EXISTING_ASSET/$APK_NAME"
+            [[ -s "$EXISTING_APK" ]] || { echo "::error::Existing immutable release has no expected APK asset."; exit 1; }
+            EXISTING_SHA="$(sha256sum "$EXISTING_APK" | awk '{print $1}')"
+            [[ "$EXISTING_SHA" == "$SHA256" ]] || { echo "::error::Existing release APK checksum differs; refusing to overwrite immutable release."; exit 1; }
+          else
+            ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
+            if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
+            gh release create "${ARGS[@]}"
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "asset_url=$ASSET_URL" >> "$GITHUB_OUTPUT"
           echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
@@ -244,23 +231,18 @@ jobs:
           python3 - <<'PY'
           import json, os
           data = {
-              "appId": os.environ["APP_ID"],
-              "channel": os.environ["CHANNEL"],
-              "versionName": os.environ["VERSION_NAME"],
-              "versionCode": int(os.environ["VERSION_CODE"]),
-              "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED"]),
-              "apkUrl": os.environ["APK_URL"],
-              "sha256": os.environ["SHA256"],
-              "size": int(os.environ["APK_SIZE"]),
-              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\n"),
+              "appId": os.environ["APP_ID"], "channel": os.environ["CHANNEL"],
+              "versionName": os.environ["VERSION_NAME"], "versionCode": int(os.environ["VERSION_CODE"]),
+              "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED"]), "apkUrl": os.environ["APK_URL"],
+              "sha256": os.environ["SHA256"], "size": int(os.environ["APK_SIZE"]),
+              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\\n"),
               "mandatory": os.environ["MANDATORY"].lower() == "true",
-              "releaseTag": os.environ["RELEASE_TAG"],
-              "releaseUrl": os.environ["RELEASE_URL"]
+              "releaseTag": os.environ["RELEASE_TAG"], "releaseUrl": os.environ["RELEASE_URL"]
           }
           filename = "stable.json" if data["channel"] == "stable" else "beta.json"
           with open(filename, "w", encoding="utf-8") as stream:
               json.dump(data, stream, ensure_ascii=False, indent=2)
-              stream.write("\n")
+              stream.write("\\n")
           PY
 
       - name: Update rolling channel manifest
@@ -272,13 +254,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
-          if [[ "$CHANNEL" == "stable" ]]; then
-            POINTER_TAG="ota-stable"
-            MANIFEST="stable.json"
-          else
-            POINTER_TAG="ota-beta"
-            MANIFEST="beta.json"
-          fi
+          if [[ "$CHANNEL" == "stable" ]]; then POINTER_TAG="ota-stable"; MANIFEST="stable.json"; else POINTER_TAG="ota-beta"; MANIFEST="beta.json"; fi
           if gh release view "$POINTER_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$POINTER_TAG" "$MANIFEST" --repo "$REPOSITORY" --clobber
           else
