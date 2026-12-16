@@ -157,7 +157,7 @@ jobs:
               "releaseSize": apk.stat().st_size
           }
           Path("output/build-metadata.json").write_text(
-              json.dumps(metadata, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(metadata, indent=2) + chr(10), encoding="utf-8"
           )
           print(json.dumps(metadata, indent=2))
           PY
