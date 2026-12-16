@@ -87,7 +87,7 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel }}
           MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
-          EXPECTED_APP_ID: ${{ vars.VINCHORD_APPLICATION_ID }}
+          EXPECTED_APP_ID: "com.vinchord.player"
         run: |
           set -euo pipefail
           META="downloaded/build-metadata.json"
