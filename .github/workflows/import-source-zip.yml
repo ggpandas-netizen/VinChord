@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 concurrency:
   group: source-zip-import
@@ -68,6 +67,8 @@ jobs:
       - name: Install extracted source
         run: |
           set -euo pipefail
+          # Keep repository workflow files unchanged: GITHUB_TOKEN cannot push workflow changes.
+          rm -rf .__source_import/.github
           cp -a .__source_import/. .
           rm -rf .__source_import
           rm -f "${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}"
