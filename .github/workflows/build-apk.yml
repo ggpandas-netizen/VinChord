@@ -526,10 +526,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Check out repository for release tagging
+      - name: Check out the exact source commit for release tagging
         uses: actions/checkout@v6
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Mark this release version as successfully built
