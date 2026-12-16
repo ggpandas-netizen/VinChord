@@ -1,0 +1,526 @@
+name: Build VinChord APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "incoming/**/*.zip"
+      - "incoming/*.zip"
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Path to the VinChord source ZIP in the repository"
+        required: true
+        default: "incoming/VinChord_294_OtaUpdateSystem.zip"
+        type: string
+      build_variants:
+        description: "APK variants to build"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - debug
+          - release
+      allow_rebuild:
+        description: "Allow rebuilding an already-tagged versionCode"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vinchord-apk-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      # Shallow checkout: avoids downloading every historical ZIP blob in git history.
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      # Handles additions, replacements (delete old + add new in one commit),
+      # and deletion-only commits cleanly without failing.
+      - name: Select source ZIP
+        id: source
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ZIP_PATH: ${{ inputs.zip_path }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            ZIP_PATH="$INPUT_ZIP_PATH"
+          else
+            if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+              mapfile -t CHANGED_FILES < <(
+                git -c core.quotepath=false diff-tree --no-commit-id --name-only --diff-filter=AMR -r "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip'
+              )
+            else
+              # Ensure BEFORE_SHA is available for multi-commit pushes without full history download
+              if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=20 origin "$BEFORE_SHA" || git fetch --no-tags --unshallow
+              fi
+              mapfile -t CHANGED_FILES < <(
+                git -c core.quotepath=false diff --name-only --diff-filter=AMR "$BEFORE_SHA" "$AFTER_SHA" -- 'incoming/*.zip' 'incoming/**/*.zip'
+              )
+            fi
+
+            # Filter out any empty lines
+            VALID_FILES=()
+            for f in "${CHANGED_FILES[@]}"; do
+              [[ -n "$f" ]] && VALID_FILES+=("$f")
+            done
+
+            COUNT="${#VALID_FILES[@]}"
+            if [[ "$COUNT" -eq 0 ]]; then
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              echo "skip_reason=deletion_only" >> "$GITHUB_OUTPUT"
+              echo "No ZIP was added or modified (deletion-only commit). Skipping APK build cleanly."
+              {
+                echo "## VinChord APK Build"
+                echo
+                echo "- **Status:** Skipped (deletion-only commit under \`incoming/\`)"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            if [[ "$COUNT" -ne 1 ]]; then
+              echo "::error::Push must add or update exactly one ZIP under incoming/. Found $COUNT: ${VALID_FILES[*]}"
+              exit 1
+            fi
+            ZIP_PATH="${VALID_FILES[0]}"
+          fi
+
+          if [[ "$ZIP_PATH" != incoming/*.zip && "$ZIP_PATH" != incoming/**/*.zip ]]; then
+            echo "::error::ZIP must be stored inside incoming/. Got: $ZIP_PATH"
+            exit 1
+          fi
+          if [[ ! -f "$ZIP_PATH" ]]; then
+            echo "::error::ZIP not found: $ZIP_PATH"
+            exit 1
+          fi
+
+          # Fail fast if the uploaded ZIP is truncated or corrupt
+          if ! unzip -tq "$ZIP_PATH"; then
+            echo "::error::ZIP integrity check failed for $ZIP_PATH"
+            exit 1
+          fi
+
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "Selected source: $ZIP_PATH"
+
+      - name: Extract source, locate project, and detect Gradle version
+        if: steps.source.outputs.build == 'true'
+        id: project
+        shell: bash
+        env:
+          ZIP_PATH: ${{ steps.source.outputs.zip_path }}
+        run: |
+          set -euo pipefail
+          rm -rf source output
+          mkdir -p source
+          unzip -q "$ZIP_PATH" -d source
+
+          mapfile -t SETTINGS < <(find source -type f -name settings.gradle.kts -not -path '*/.gradle/*')
+          if [[ "${#SETTINGS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one settings.gradle.kts; found ${#SETTINGS[@]}."
+            exit 1
+          fi
+
+          ROOT="$(dirname "${SETTINGS[0]}")"
+          if [[ ! -f "$ROOT/app/build.gradle.kts" ]]; then
+            echo "::error::Expected app/build.gradle.kts beside settings.gradle.kts."
+            exit 1
+          fi
+
+          # Auto-detect Gradle version from gradle-wrapper.properties inside the ZIP (fallback 9.6.0)
+          GRADLE_VER="9.6.0"
+          WRAPPER_PROPS="$ROOT/gradle/wrapper/gradle-wrapper.properties"
+          if [[ -f "$WRAPPER_PROPS" ]]; then
+            DETECTED="$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' "$WRAPPER_PROPS" | head -n 1 | sed 's/^gradle-//' || true)"
+            if [[ -n "$DETECTED" ]]; then
+              GRADLE_VER="$DETECTED"
+            fi
+          fi
+
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "gradle_version=$GRADLE_VER" >> "$GITHUB_OUTPUT"
+          echo "Project root: $ROOT (Gradle $GRADLE_VER)"
+
+      - name: Read and validate VinChord version
+        if: steps.source.outputs.build == 'true'
+        id: version
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+        run: |
+          set -euo pipefail
+          python3 - "$PROJECT_ROOT/app/build.gradle.kts" >> "$GITHUB_OUTPUT" <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8").read()
+          code = re.search(r'\bversionCode\s*=\s*(\d+)', text)
+          name = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
+          app_id = re.search(r'\bapplicationId\s*=\s*"([^"]+)"', text)
+          if not code or not name or not app_id:
+              raise SystemExit("Could not read applicationId, versionCode, and versionName from app/build.gradle.kts")
+          print("version_code=" + code.group(1))
+          print("version_name=" + name.group(1))
+          print("application_id=" + app_id.group(1))
+          PY
+          echo "Building VinChord v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }}, appId ${{ steps.version.outputs.application_id }})"
+
+      # Fast remote tag check: avoids fetching full git history just to inspect tags.
+      - name: Reject older or duplicate builds
+        if: steps.source.outputs.build == 'true' && inputs.allow_rebuild != true
+        shell: bash
+        env:
+          CURRENT_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          HIGHEST="$(
+            git ls-remote --tags origin 'refs/tags/vinylisen-build-*' 'refs/tags/vinchord-build-*' \
+              | awk '{print $2}' \
+              | sed -E 's@^refs/tags/(vinylisen|vinchord)-build-@@; s@\^\{\}$@@' \
+              | grep -E '^[0-9]+$' \
+              | sort -n \
+              | tail -n 1 || true
+          )"
+
+          if [[ -n "$HIGHEST" && "$CURRENT_VERSION_CODE" -le "$HIGHEST" ]]; then
+            echo "::error::This build is old or already built. Incoming versionCode=$CURRENT_VERSION_CODE; latest built versionCode=$HIGHEST. Bump versionCode or run manually with allow_rebuild=true."
+            exit 1
+          fi
+          echo "Version check passed (incoming=$CURRENT_VERSION_CODE > highest=${HIGHEST:-none})"
+
+      - name: Set up Java 17
+        if: steps.source.outputs.build == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle ${{ steps.project.outputs.gradle_version }}
+        if: steps.source.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ steps.project.outputs.gradle_version }}
+
+      - name: Prepare release signing keystore
+        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
+        shell: bash
+        env:
+          VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
+          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
+          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
+          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required repository secret $name is missing or empty."
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/vinchord-release.jks"
+          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Decoded release keystore is missing or empty."
+            exit 1
+          fi
+
+          # Confirm the keystore can be opened and contains the configured alias.
+          keytool -list -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
+            -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
+
+          EXPECTED_CERT_SHA256="$(
+            keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
+              -storepass:env VINCHORD_KEYSTORE_PASSWORD \
+              | sha256sum | awk '{print tolower($1)}'
+          )"
+          if [[ ! "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not calculate the release certificate SHA-256 fingerprint."
+            exit 1
+          fi
+
+          echo "VINCHORD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "VINCHORD_EXPECTED_CERT_SHA256=$EXPECTED_CERT_SHA256" >> "$GITHUB_ENV"
+          echo "Release keystore decoded, alias validated, and certificate fingerprint recorded."
+
+      - name: Build APKs
+        if: steps.source.outputs.build == 'true'
+        id: gradle
+        working-directory: ${{ steps.project.outputs.root }}
+        shell: bash
+        env:
+          BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
+          VINCHORD_KEYSTORE_PATH: ${{ runner.temp }}/vinchord-release.jks
+          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
+          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
+          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+          VINCHORD_REQUIRE_RELEASE_SIGNING: ${{ inputs.build_variants != 'debug' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
+          LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
+
+          case "$BUILD_VARIANTS" in
+            debug)   TASKS=(assembleDebug) ;;
+            release) TASKS=(assembleRelease) ;;
+            *)       TASKS=(assembleDebug assembleRelease) ;;
+          esac
+
+          set +e
+          gradle --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain \
+            -Dorg.gradle.vfs.watch=false \
+            "${TASKS[@]}" 2>&1 | tee "$LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          echo "exit_code=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
+          echo "Gradle exit code: $BUILD_STATUS"
+          exit "$BUILD_STATUS"
+
+      - name: Verify release APK signature
+        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
+        id: verify_sig
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          EXPECTED_APP_ID: ${{ steps.version.outputs.application_id }}
+          EXPECTED_CERT_SHA256: ${{ env.VINCHORD_EXPECTED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk/release" -type f -name '*.apk' | sort)
+          if [[ "${#APKS[@]}" -eq 0 ]]; then
+            echo "::error::Release build completed but no release APK was found."
+            exit 1
+          fi
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK location is unavailable; cannot verify release signature."
+            exit 1
+          fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT2="$(find "$SDK_ROOT/build-tools" -type f -name aapt2 | sort -V | tail -n 1 || true)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner was not found in Android SDK Build Tools."
+            exit 1
+          fi
+
+          for apk in "${APKS[@]}"; do
+            CERT_OUT="$("$APKSIGNER" verify --verbose --print-certs "$apk")"
+            echo "$CERT_OUT"
+            ACTUAL_CERT_SHA256="$(
+              printf '%s\n' "$CERT_OUT" \
+                | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' \
+                | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]'
+            )"
+            if [[ -z "$ACTUAL_CERT_SHA256" ]]; then
+              echo "::error::Could not read the APK signing certificate SHA-256 digest."
+              exit 1
+            fi
+            if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+              echo "::error::Release APK signing certificate does not match the permanent VinChord release keystore."
+              echo "::error::Expected: $EXPECTED_CERT_SHA256"
+              echo "::error::Actual:   $ACTUAL_CERT_SHA256"
+              exit 1
+            fi
+            echo "Verified permanent release signing certificate: $ACTUAL_CERT_SHA256"
+            if [[ -n "$AAPT2" ]]; then
+              ACTUAL_PKG="$("$AAPT2" dump packagename "$apk" 2>/dev/null | tr -d '\r\n' || true)"
+              if [[ -n "$ACTUAL_PKG" && "$ACTUAL_PKG" != "$EXPECTED_APP_ID" ]]; then
+                echo "::error::Release APK package name '${ACTUAL_PKG}' does not match expected '${EXPECTED_APP_ID}'."
+                exit 1
+              fi
+              echo "Verified APK package name: ${ACTUAL_PKG:-skipped (aapt2 unavailable for SDK 37)}"
+            fi
+          done
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+      - name: Collect APKs
+        if: steps.source.outputs.build == 'true'
+        id: apk
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk" -type f -name '*.apk' | sort)
+          if [[ "${#APKS[@]}" -eq 0 ]]; then
+            echo "::error::Gradle finished but no APK files were found."
+            exit 1
+          fi
+          RELEASE_APK_OUT=""
+          for apk_path in "${APKS[@]}"; do
+            base="$(basename "$apk_path")"
+            dest="output/VinChord-v${VERSION_NAME}-code${VERSION_CODE}-${base}"
+            cp "$apk_path" "$dest"
+            if [[ "$apk_path" == */release/* ]]; then
+              RELEASE_APK_OUT="$dest"
+            fi
+          done
+          if [[ -n "$RELEASE_APK_OUT" ]]; then
+            echo "release_apk=$RELEASE_APK_OUT" >> "$GITHUB_OUTPUT"
+          fi
+          ls -lh output
+
+      - name: Generate build metadata
+        if: steps.source.outputs.build == 'true'
+        shell: bash
+        env:
+          APP_ID: ${{ steps.version.outputs.application_id }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
+          RELEASE_VERIFIED: ${{ steps.verify_sig.outputs.verified == 'true' }}
+          RELEASE_APK: ${{ steps.apk.outputs.release_apk }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          release_apk = os.environ.get("RELEASE_APK", "").strip()
+          release_verified = os.environ["RELEASE_VERIFIED"].lower() == "true"
+          release_sha256 = ""
+          release_size = 0
+
+          if release_apk:
+              path = Path(release_apk)
+              if not path.is_file():
+                  raise SystemExit(f"Release APK listed in build outputs does not exist: {path}")
+              release_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+              release_size = path.stat().st_size
+
+          metadata = {
+              "appId": os.environ["APP_ID"],
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "buildVariants": os.environ["BUILD_VARIANTS"],
+              "releaseVerified": release_verified,
+              "releaseApk": release_apk,
+              "releaseSha256": release_sha256,
+              "releaseSize": release_size,
+          }
+          Path("output/build-metadata.json").write_text(
+            json.dumps(metadata, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(metadata, indent=2))
+          PY
+
+      - name: Upload APK artifacts
+        if: steps.source.outputs.build == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
+          path: output/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Mark this version as successfully built
+        if: steps.source.outputs.build == 'true'
+        shell: bash
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ALLOW_REBUILD: ${{ inputs.allow_rebuild == true }}
+        run: |
+          set -euo pipefail
+          TAG="vinchord-build-${VERSION_CODE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists on origin; preserving the existing immutable tag."
+          else
+            git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Generate build diagnostics
+        if: always() && (steps.source.outputs.build == 'true' || failure())
+        shell: bash
+        env:
+          SOURCE_ZIP: ${{ steps.source.outputs.zip_path }}
+          BUILD_SELECTED: ${{ steps.source.outputs.build }}
+          PROJECT_ROOT: ${{ steps.project.outputs.root }}
+          GRADLE_VERSION: ${{ steps.project.outputs.gradle_version }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          GRADLE_EXIT_CODE: ${{ steps.gradle.outputs.exit_code }}
+        run: |
+          set +e
+          DIAG="$RUNNER_TEMP/vinchord-diagnostics"
+          mkdir -p "$DIAG"
+          REPORT="$DIAG/BUILD-DIAGNOSTICS.txt"
+          {
+            echo "VINCHORD ANDROID BUILD DIAGNOSTICS"
+            echo "==================================="
+            echo "Workflow result: ${{ job.status }}"
+            echo "Run URL: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Run ID: $GITHUB_RUN_ID (Attempt $GITHUB_RUN_ATTEMPT)"
+            echo "Event: $GITHUB_EVENT_NAME | Ref: $GITHUB_REF | Commit: $GITHUB_SHA"
+            echo "Build selected: ${BUILD_SELECTED:-false}"
+            echo "Source ZIP: ${SOURCE_ZIP:-NOT SELECTED}"
+            echo "Project root: ${PROJECT_ROOT:-NOT LOCATED}"
+            echo "Gradle version: ${GRADLE_VERSION:-UNKNOWN}"
+            echo "App version: ${APP_VERSION_NAME:-UNKNOWN} (versionCode ${APP_VERSION_CODE:-UNKNOWN})"
+            echo "Gradle exit code: ${GRADLE_EXIT_CODE:-NOT REACHED}"
+            echo
+            echo "JAVA & GRADLE"
+            java -version 2>&1
+            gradle --version 2>&1 | head -n 15
+            echo
+            echo "GRADLE ERROR HIGHLIGHTS"
+            if [[ -f "$DIAG/gradle-build.log" ]]; then
+              grep -n -E '(^FAILURE:|^\* What went wrong:|^\* Exception is:|^Execution failed for task|^e: |error:|Could not resolve|Could not find|Caused by:|BUILD FAILED|BUILD SUCCESSFUL)' "$DIAG/gradle-build.log" | tail -n 160 || true
+              echo
+              echo "LAST 200 GRADLE LOG LINES"
+              tail -n 200 "$DIAG/gradle-build.log"
+            else
+              echo "Gradle did not start; no Gradle console log exists."
+            fi
+            echo
+            echo "APK OUTPUT FILES"
+            if [[ -d output ]]; then
+              find output -maxdepth 2 -type f -printf '%p (%s bytes)\n' | sort
+            else
+              echo "No output directory."
+            fi
+          } > "$REPORT" 2>&1
+
+          {
+            echo "## VinChord Build Summary"
+            echo
+            echo "- **Result:** ${{ job.status }}"
+            echo "- **Source ZIP:** \`${SOURCE_ZIP:-not selected}\`"
+            echo "- **App version:** \`${APP_VERSION_NAME:-unknown}\` (code \`${APP_VERSION_CODE:-unknown}\`)"
+            echo "- **Gradle:** \`${GRADLE_VERSION:-unknown}\` (exit \`${GRADLE_EXIT_CODE:-not reached}\`)"
+            echo "- **Run:** https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build diagnostics
+        if: always() && (steps.source.outputs.build == 'true' || failure())
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vinchord-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
