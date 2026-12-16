@@ -8,8 +8,6 @@ on:
     paths:
       - "incoming/*.zip"
       - "incoming/**/*.zip"
-      - "VinChord-Source/**"
-      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
