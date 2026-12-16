@@ -18,51 +18,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Import source if needed, then build release
+  import-source:
+    name: Import source ZIP once
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      imported: ${{ steps.import.outputs.imported }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Import uploaded ZIP into permanent source folder
+      - name: Import ZIP into permanent source folder
         id: import
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
+          shopt -s nullglob globstar
           zips=(incoming/*.zip incoming/**/*.zip)
           if [[ -d VinChord-Source && -f VinChord-Source/settings.gradle.kts ]]; then
             if [[ ${#zips[@]} -gt 0 ]]; then
-              echo "::error::VinChord-Source already exists. Remove the ZIP or update the source folder instead."
+              echo "::error::VinChord-Source already exists. Do not upload another ZIP; update the source folder instead."
               exit 1
             fi
-            echo "Imported source already exists; no ZIP import needed."
+            echo "Permanent source folder is present."
             echo "imported=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [[ ${#zips[@]} -ne 1 ]]; then
-            echo "::error::Upload exactly one ZIP into incoming/ on this branch. Found ${#zips[@]}."
+            echo "::error::Expected exactly one ZIP in incoming/. Found ${#zips[@]}."
             exit 1
           fi
           python3 - "${zips[0]}" <<'PY'
           import pathlib, sys, zipfile
           archive = pathlib.Path(sys.argv[1])
           destination = pathlib.Path("VinChord-Source")
-          destination.mkdir(parents=True, exist_ok=True)
           with zipfile.ZipFile(archive) as z:
               entries = [i for i in z.infolist() if not i.is_dir()]
               for item in entries:
                   name = pathlib.PurePosixPath(item.filename)
-                  if name.is_absolute() or ".." in name.parts:
+                  if name.is_absolute() or ".." in name.parts or "\\\\" in item.filename:
                       raise SystemExit(f"Unsafe ZIP path: {item.filename}")
               roots = [i for i in entries if pathlib.PurePosixPath(i.filename).name == "settings.gradle.kts"]
               if len(roots) != 1:
-                  raise SystemExit(f"Expected exactly one settings.gradle.kts, found {len(roots)}")
+                  raise SystemExit(f"Expected one settings.gradle.kts, found {len(roots)}")
               project_root = pathlib.PurePosixPath(roots[0].filename).parent
+              destination.mkdir(parents=True, exist_ok=True)
               for item in entries:
                   name = pathlib.PurePosixPath(item.filename)
                   try:
@@ -76,15 +78,15 @@ jobs:
                   with z.open(item) as src, target.open("wb") as dst:
                       dst.write(src.read())
           required = [
-              destination / "gradlew",
-              destination / "gradle/wrapper/gradle-wrapper.jar",
-              destination / "gradle/wrapper/gradle-wrapper.properties",
-              destination / "settings.gradle.kts",
-              destination / "app/build.gradle.kts",
+              "gradlew", "gradle/wrapper/gradle-wrapper.jar",
+              "gradle/wrapper/gradle-wrapper.properties",
+              "settings.gradle.kts", "build.gradle.kts",
+              "gradle.properties", "app/build.gradle.kts",
+              "app/src/main/cpp/CMakeLists.txt"
           ]
-          missing = [str(p) for p in required if not p.is_file()]
+          missing = [p for p in required if not (destination / p).is_file()]
           if missing:
-              raise SystemExit("Source ZIP is missing required files: " + ", ".join(missing))
+              raise SystemExit("ZIP is missing required project files: " + ", ".join(missing))
           PY
           chmod +x VinChord-Source/gradlew
           rm -f "${zips[0]}"
@@ -95,44 +97,47 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "imported=true" >> "$GITHUB_OUTPUT"
 
+  build-release:
+    name: Build unsigned release APK
+    needs: import-source
+    if: needs.import-source.outputs.imported != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
       - name: Validate permanent source directory
         shell: bash
         run: |
           set -euo pipefail
-          test -s VinChord-Source/gradlew
-          test -s VinChord-Source/gradle/wrapper/gradle-wrapper.jar
-          test -s VinChord-Source/gradle/wrapper/gradle-wrapper.properties
-          test -s VinChord-Source/settings.gradle.kts
-          test -s VinChord-Source/app/build.gradle.kts
+          for file in gradlew gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties settings.gradle.kts build.gradle.kts gradle.properties app/build.gradle.kts app/src/main/cpp/CMakeLists.txt; do
+            test -s "VinChord-Source/$file" || { echo "::error::Missing VinChord-Source/$file"; exit 1; }
+          done
           chmod +x VinChord-Source/gradlew
 
       - name: Set up Java 17
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Set up Android SDK and native build tools
         uses: android-actions/setup-android@v3
         with:
-          packages: "platforms;android-37-ext1 build-tools;37.0.0"
+          packages: "platforms;android-37-ext1 build-tools;37.0.0 cmake;3.22.1 ndk;29.0.14206865"
 
-      - name: Set up Gradle wrapper caching
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build release APK without exposing signing secrets
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Build release variant (no signing secrets available in this job)
         working-directory: VinChord-Source
         env:
           VINCHORD_REQUIRE_RELEASE_SIGNING: "false"
         run: |
           ./gradlew --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain assembleRelease
 
-      - name: Verify release APK output
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Collect exactly one release APK
         shell: bash
         run: |
           set -euo pipefail
@@ -145,8 +150,7 @@ jobs:
           mkdir -p unsigned
           cp "${apks[0]}" unsigned/VinChord-release-unsigned.apk
 
-      - name: Upload unsigned release APK
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Upload unsigned APK for isolated signing
         uses: actions/upload-artifact@v7
         with:
           name: vinchord-unsigned-release
@@ -154,8 +158,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  sign-release:
+    name: Sign, verify and package release
+    needs: build-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download unsigned APK
+        uses: actions/download-artifact@v7
+        with:
+          name: vinchord-unsigned-release
+          path: unsigned
+
+      - name: Set up Android SDK verification tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools build-tools;37.0.0"
+
       - name: Sign and verify release APK
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+        id: sign
         shell: bash
         env:
           VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
@@ -172,20 +193,61 @@ jobs:
           chmod 600 "$KEYSTORE"
           keytool -list -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
           EXPECTED_CERT="$(keytool -exportcert -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
-          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$ZIPALIGN" -f -v 4 unsigned/VinChord-release-unsigned.apk signed-aligned.apk
-          mkdir -p signed
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out signed/VinChord-release.apk signed-aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs signed/VinChord-release.apk | tee signing-verification.txt
-          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' signing-verification.txt | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Release signing certificate mismatch."; exit 1; }
+          ZIPALIGN="$ANDROID_HOME/build-tools/37.0.0/zipalign"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          test -x "$ZIPALIGN" && test -x "$APKSIGNER" && test -x "$AAPT2"
+          "$ZIPALIGN" -f -v 4 unsigned/VinChord-release-unsigned.apk aligned.apk
+          mkdir -p output
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out output/VinChord-release.apk aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs output/VinChord-release.apk | tee "$RUNNER_TEMP/apk-verification.txt"
+          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate does not match the permanent release key."; exit 1; }
+          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\r\n')"
+          [[ "$PACKAGE" == "com.vinchord.player" ]] || { echo "::error::Unexpected APK package ID: $PACKAGE"; exit 1; }
+          echo "sha256=$(sha256sum output/VinChord-release.apk | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "Verified package ID and permanent signing certificate."
 
-      - name: Upload signed release APK
-        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
+      - name: Generate OTA-compatible build metadata
+        shell: bash
+        env:
+          RELEASE_SHA256: ${{ steps.sign.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, re
+          from pathlib import Path
+          gradle = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
+          def required(pattern, label):
+              match = re.search(pattern, gradle, re.MULTILINE)
+              if not match:
+                  raise SystemExit(f"Could not read {label} from app/build.gradle.kts")
+              return match.group(1)
+          app_id = required(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', "applicationId")
+          version_code = int(required(r'^\\s*versionCode\\s*=\\s*(\\d+)', "versionCode"))
+          version_name = required(r'^\\s*versionName\\s*=\\s*"([^"]+)"', "versionName")
+          apk = Path("output/VinChord-release.apk")
+          sha = hashlib.sha256(apk.read_bytes()).hexdigest()
+          if sha != __import__("os").environ["RELEASE_SHA256"]:
+              raise SystemExit("APK checksum changed after signing.")
+          metadata = {
+              "appId": app_id,
+              "versionName": version_name,
+              "versionCode": version_code,
+              "buildVariants": "release",
+              "releaseVerified": True,
+              "releaseApk": "VinChord-release.apk",
+              "releaseSha256": sha,
+              "releaseSize": apk.stat().st_size
+          }
+          Path("output/build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(metadata, indent=2))
+          PY
+
+      - name: Upload signed release and OTA metadata
         uses: actions/upload-artifact@v7
         with:
           name: VinChord-release-signed
-          path: signed/VinChord-release.apk
+          path: output/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
