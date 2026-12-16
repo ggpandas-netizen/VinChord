@@ -29,7 +29,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: vinchord-apk-build-${{ github.ref }}
@@ -40,6 +40,10 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      version_code: ${{ steps.version.outputs.version_code }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      release_requested: ${{ inputs.build_variants != 'debug' }}
 
     steps:
       # Shallow checkout: avoids downloading every historical ZIP blob in git history.
@@ -434,26 +438,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Mark this version as successfully built
-        if: steps.source.outputs.build == 'true'
-        shell: bash
-        env:
-          VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          ALLOW_REBUILD: ${{ inputs.allow_rebuild == true }}
-        run: |
-          set -euo pipefail
-          TAG="vinchord-build-${VERSION_CODE}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists on origin; preserving the existing immutable tag."
-          else
-            git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
-            git push origin "refs/tags/$TAG"
-          fi
-
       - name: Generate build diagnostics
         if: always() && (steps.source.outputs.build == 'true' || failure())
         shell: bash
@@ -524,3 +508,37 @@ jobs:
           path: ${{ runner.temp }}/vinchord-diagnostics/
           if-no-files-found: warn
           retention-days: 14
+  tag-release:
+    name: Tag successful release build
+    needs: build
+    if: needs.build.result == 'success' && needs.build.outputs.release_requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository for release tagging
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Mark this release version as successfully built
+        shell: bash
+        env:
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
+          VERSION_NAME: ${{ needs.build.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid versionCode output."; exit 1; }
+          [[ -n "$VERSION_NAME" ]] || { echo "::error::Missing versionName output."; exit 1; }
+          TAG="vinchord-build-${VERSION_CODE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists on origin; preserving the existing immutable tag."
+          else
+            git tag -a "$TAG" -m "VinChord ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+            git push origin "refs/tags/$TAG"
+          fi
