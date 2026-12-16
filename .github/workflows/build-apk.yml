@@ -109,20 +109,24 @@ jobs:
           chmod +x VinChord-Source/gradlew
 
       - name: Set up Java 17
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-37-ext1 build-tools;37.0.0"
 
       - name: Set up Gradle wrapper caching
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build release APK without exposing signing secrets
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         working-directory: VinChord-Source
         env:
           VINCHORD_REQUIRE_RELEASE_SIGNING: "false"
@@ -130,6 +134,7 @@ jobs:
           ./gradlew --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain assembleRelease
 
       - name: Verify release APK output
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -143,6 +148,7 @@ jobs:
           cp "${apks[0]}" unsigned/VinChord-release-unsigned.apk
 
       - name: Upload unsigned release APK
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: vinchord-unsigned-release
@@ -151,6 +157,7 @@ jobs:
           retention-days: 1
 
       - name: Sign and verify release APK
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
@@ -177,6 +184,7 @@ jobs:
           [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Release signing certificate mismatch."; exit 1; }
 
       - name: Upload signed release APK
+        if: steps.import.outputs.imported != 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: VinChord-release-signed
