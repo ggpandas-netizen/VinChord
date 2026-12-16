@@ -73,7 +73,8 @@ jobs:
           rm -rf .__source_import
           rm -f "${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}"
           test -f VinChord-Source/gradlew
-          test -f .github/workflows/build-release.yml
+          test -f VinChord-Source/settings.gradle.kts
+          test -f VinChord-Source/app/build.gradle.kts
           chmod +x VinChord-Source/gradlew
           git status --short
 
