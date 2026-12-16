@@ -475,7 +475,7 @@ jobs:
           AAPT="$BUILD_TOOLS/aapt"
           [[ -x "$ZIPALIGN" && -x "$APKSIGNER" && -x "$AAPT" ]] || { echo "::error::Required Android signing tools are unavailable."; exit 1; }
 
-          PACKAGE="$("$AAPT" dump badging "$UNSIGNED_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          PACKAGE="$("$AAPT" dump badging "$UNSIGNED_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
           [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::Unsigned APK package ID does not match the source build metadata."; exit 1; }
 
           ALIGNED="$RUNNER_TEMP/vinchord-release-aligned.apk"
@@ -488,7 +488,7 @@ jobs:
           EXPECTED_CERT="$(keytool -exportcert -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" \
             -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
           ACTUAL_CERT="$("$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK" 2>&1 \
-            | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' \
+            | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' \
             | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           [[ -n "$EXPECTED_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signed APK certificate does not match the permanent release keystore."; exit 1; }
 
@@ -505,7 +505,7 @@ jobs:
           meta["releaseApk"] = str(apk)
           meta["releaseSha256"] = hashlib.sha256(apk.read_bytes()).hexdigest()
           meta["releaseSize"] = apk.stat().st_size
-          meta_path.write_text(json.dumps(meta, indent=2) + "\\n", encoding="utf-8")
+          meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
           print("Signed release metadata updated:", json.dumps(meta, indent=2))
           PY
 
