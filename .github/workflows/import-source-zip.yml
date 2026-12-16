@@ -1,0 +1,84 @@
+name: Import source ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_path:
+        description: "Repository path of the uploaded ZIP"
+        required: true
+        default: "incoming/VinChord_312_Final_SourceMigration_Verified.zip"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: source-zip-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.ref == 'refs/heads/migration/source-folder-build-312'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/source-folder-build-312
+          fetch-depth: 0
+
+      - name: Validate and extract source archive
+        env:
+          ARCHIVE_PATH: ${{ inputs.archive_path }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          archive = pathlib.Path(os.environ["ARCHIVE_PATH"])
+          if not archive.is_file() or archive.suffix.lower() != ".zip":
+              raise SystemExit(f"ZIP not found: {archive}")
+          destination = pathlib.Path(".__source_import")
+          destination.mkdir(exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              for info in z.infolist():
+                  name = info.filename.replace("\\", "/")
+                  p = pathlib.PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts or ".git" in p.parts:
+                      raise SystemExit(f"Unsafe ZIP path: {name}")
+                  if info.is_dir():
+                      continue
+                  target = destination.joinpath(*p.parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as src, target.open("wb") as dst:
+                      dst.write(src.read())
+          if not any(destination.iterdir()):
+              raise SystemExit("ZIP contains no files")
+          print(f"Extracted {sum(1 for p in destination.rglob('*') if p.is_file())} files")
+          PY
+
+      - name: Install extracted source
+        run: |
+          set -euo pipefail
+          cp -a .__source_import/. .
+          rm -rf .__source_import
+          rm -f "${{ inputs.archive_path }}"
+          test -f VinChord-Source/gradlew
+          test -f .github/workflows/build-release.yml
+          chmod +x VinChord-Source/gradlew
+          git status --short
+
+      - name: Commit imported source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to import."
+            exit 1
+          fi
+          git commit -m "Import VinChord 312 source migration"
+          git push origin HEAD:migration/source-folder-build-312
