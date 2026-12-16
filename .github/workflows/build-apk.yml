@@ -67,6 +67,16 @@ jobs:
               raise SystemExit("Unexpected applicationId; expected com.vinchord.player")
           PY
 
+      - name: Restrict rebuild override to migration branch
+        if: inputs.allow_rebuild == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/migration/source-folder-build-312" ]]; then
+            echo "::error::allow_rebuild is permitted only on the migration validation branch."
+            exit 1
+          fi
+
       - name: Reject older or duplicate versionCode
         if: inputs.allow_rebuild != true
         shell: bash
@@ -329,7 +339,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists; preserving the immutable tag."
+            git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+            EXISTING_TARGET="$(git rev-parse "$TAG^{commit}")"
+            if [[ "$EXISTING_TARGET" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $TAG already points to $EXISTING_TARGET, not this successful build commit $GITHUB_SHA. Refusing to silently preserve a mismatched version tag."
+              exit 1
+            fi
+            echo "Tag $TAG already points to this exact commit; preserving the immutable tag."
           else
             git tag -a "$TAG" -m "VinChord $VERSION_NAME (versionCode $VERSION_CODE)"
             git push origin "refs/tags/$TAG"
