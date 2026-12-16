@@ -115,8 +115,7 @@ jobs:
           [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::versionCode must be a positive integer."; exit 1; }
           [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$ ]] || { echo "::error::versionName contains unsupported characters."; exit 1; }
           [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{64}$ ]] || { echo "::error::releaseSha256 must be a 64-character SHA-256 hex digest."; exit 1; }
-          [[ -n "$EXPECTED_APP_ID" ]] || { echo "::error::Set the repository variable VINCHORD_APPLICATION_ID to the permanent VinChord application ID."; exit 1; }
-          [[ "$APP_ID" == "$EXPECTED_APP_ID" ]] || { echo "::error::Artifact application ID does not match the trusted VINCHORD_APPLICATION_ID repository variable."; exit 1; }
+          [[ "$APP_ID" == "$EXPECTED_APP_ID" ]] || { echo "::error::Artifact application ID does not match the trusted VinChord application ID."; exit 1; }
           [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::Invalid Android application ID in build metadata."; exit 1; }
           if [[ "$MIN_SUPPORTED" -gt "$VERSION_CODE" ]]; then
             echo "::error::Minimum supported versionCode cannot exceed the published version."
