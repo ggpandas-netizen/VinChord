@@ -6,7 +6,7 @@ on:
       archive_path:
         description: "Repository path of the uploaded ZIP"
         required: true
-        default: "incoming/VinChord_312_Final_SourceMigration_Verified.zip"
+        default: "incoming/VinChord_312_Final_SourceMigration.zip"
         type: string
 
 permissions:
