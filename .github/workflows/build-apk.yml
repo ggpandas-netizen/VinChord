@@ -45,6 +45,7 @@ jobs:
       version_name: ${{ steps.version.outputs.version_name }}
       release_requested: ${{ inputs.build_variants != 'debug' }}
       build_selected: ${{ steps.source.outputs.build }}
+      application_id: ${{ steps.version.outputs.application_id }}
 
     steps:
       # Shallow checkout: avoids downloading every historical ZIP blob in git history.
@@ -224,49 +225,6 @@ jobs:
         with:
           gradle-version: ${{ steps.project.outputs.gradle_version }}
 
-      - name: Prepare release signing keystore
-        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
-        shell: bash
-        env:
-          VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
-          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
-          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
-          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Required repository secret $name is missing or empty."
-              exit 1
-            fi
-          done
-
-          KEYSTORE_PATH="$RUNNER_TEMP/vinchord-release.jks"
-          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          chmod 600 "$KEYSTORE_PATH"
-          if [[ ! -s "$KEYSTORE_PATH" ]]; then
-            echo "::error::Decoded release keystore is missing or empty."
-            exit 1
-          fi
-
-          # Confirm the keystore can be opened and contains the configured alias.
-          keytool -list -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
-            -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
-
-          EXPECTED_CERT_SHA256="$(
-            keytool -exportcert -keystore "$KEYSTORE_PATH" -alias "$VINCHORD_KEY_ALIAS" \
-              -storepass:env VINCHORD_KEYSTORE_PASSWORD \
-              | sha256sum | awk '{print tolower($1)}'
-          )"
-          if [[ ! "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::Could not calculate the release certificate SHA-256 fingerprint."
-            exit 1
-          fi
-
-          echo "VINCHORD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "VINCHORD_EXPECTED_CERT_SHA256=$EXPECTED_CERT_SHA256" >> "$GITHUB_ENV"
-          echo "Release keystore decoded, alias validated, and certificate fingerprint recorded."
-
       - name: Build APKs
         if: steps.source.outputs.build == 'true'
         id: gradle
@@ -274,11 +232,9 @@ jobs:
         shell: bash
         env:
           BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
-          VINCHORD_KEYSTORE_PATH: ${{ runner.temp }}/vinchord-release.jks
-          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
-          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
-          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
-          VINCHORD_REQUIRE_RELEASE_SIGNING: ${{ inputs.build_variants != 'debug' }}
+          # Release APKs are deliberately built unsigned. Only the isolated signing job receives the keystore.
+          VINCHORD_UNSIGNED_RELEASE: "true"
+          VINCHORD_REQUIRE_RELEASE_SIGNING: "false"
         run: |
           mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
           LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
@@ -297,64 +253,6 @@ jobs:
           echo "exit_code=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
           echo "Gradle exit code: $BUILD_STATUS"
           exit "$BUILD_STATUS"
-
-      - name: Verify release APK signature
-        if: steps.source.outputs.build == 'true' && (inputs.build_variants != 'debug')
-        id: verify_sig
-        shell: bash
-        env:
-          PROJECT_ROOT: ${{ steps.project.outputs.root }}
-          EXPECTED_APP_ID: ${{ steps.version.outputs.application_id }}
-          EXPECTED_CERT_SHA256: ${{ env.VINCHORD_EXPECTED_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
-          mapfile -t APKS < <(find "$PROJECT_ROOT/app/build/outputs/apk/release" -type f -name '*.apk' | sort)
-          if [[ "${#APKS[@]}" -eq 0 ]]; then
-            echo "::error::Release build completed but no release APK was found."
-            exit 1
-          fi
-
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [[ -z "$SDK_ROOT" ]]; then
-            echo "::error::Android SDK location is unavailable; cannot verify release signature."
-            exit 1
-          fi
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          AAPT2="$(find "$SDK_ROOT/build-tools" -type f -name aapt2 | sort -V | tail -n 1 || true)"
-          if [[ -z "$APKSIGNER" ]]; then
-            echo "::error::Android apksigner was not found in Android SDK Build Tools."
-            exit 1
-          fi
-
-          for apk in "${APKS[@]}"; do
-            CERT_OUT="$("$APKSIGNER" verify --verbose --print-certs "$apk")"
-            echo "$CERT_OUT"
-            ACTUAL_CERT_SHA256="$(
-              printf '%s\n' "$CERT_OUT" \
-                | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' \
-                | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]'
-            )"
-            if [[ -z "$ACTUAL_CERT_SHA256" ]]; then
-              echo "::error::Could not read the APK signing certificate SHA-256 digest."
-              exit 1
-            fi
-            if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
-              echo "::error::Release APK signing certificate does not match the permanent VinChord release keystore."
-              echo "::error::Expected: $EXPECTED_CERT_SHA256"
-              echo "::error::Actual:   $ACTUAL_CERT_SHA256"
-              exit 1
-            fi
-            echo "Verified permanent release signing certificate: $ACTUAL_CERT_SHA256"
-            if [[ -n "$AAPT2" ]]; then
-              ACTUAL_PKG="$("$AAPT2" dump packagename "$apk" 2>/dev/null | tr -d '\r\n' || true)"
-              if [[ -n "$ACTUAL_PKG" && "$ACTUAL_PKG" != "$EXPECTED_APP_ID" ]]; then
-                echo "::error::Release APK package name '${ACTUAL_PKG}' does not match expected '${EXPECTED_APP_ID}'."
-                exit 1
-              fi
-              echo "Verified APK package name: ${ACTUAL_PKG:-skipped (aapt2 unavailable for SDK 37)}"
-            fi
-          done
-          echo "verified=true" >> "$GITHUB_OUTPUT"
 
       - name: Collect APKs
         if: steps.source.outputs.build == 'true'
@@ -394,7 +292,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           BUILD_VARIANTS: ${{ inputs.build_variants || 'both' }}
-          RELEASE_VERIFIED: ${{ steps.verify_sig.outputs.verified == 'true' }}
+          RELEASE_VERIFIED: "false"
           RELEASE_APK: ${{ steps.apk.outputs.release_apk }}
         run: |
           set -euo pipefail
@@ -430,8 +328,17 @@ jobs:
           print(json.dumps(metadata, indent=2))
           PY
 
-      - name: Upload APK artifacts
-        if: steps.source.outputs.build == 'true'
+      - name: Upload unsigned APKs for isolated signing
+        if: steps.source.outputs.build == 'true' && inputs.build_variants != 'debug'
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-unsigned-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
+          path: output/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload debug-only APK artifact
+        if: steps.source.outputs.build == 'true' && inputs.build_variants == 'debug'
         uses: actions/upload-artifact@v7
         with:
           name: VinChord-v${{ steps.version.outputs.version_name }}-code${{ steps.version.outputs.version_code }}-APKs
@@ -509,10 +416,111 @@ jobs:
           path: ${{ runner.temp }}/vinchord-diagnostics/
           if-no-files-found: warn
           retention-days: 14
-  tag-release:
-    name: Tag successful release build
+  sign-release:
+    name: Sign release APK in isolated job
     needs: build
-    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true'
+    if: needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download unsigned build artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: VinChord-unsigned-v${{ needs.build.outputs.version_name }}-code${{ needs.build.outputs.version_code }}-APKs
+          path: output
+
+      - name: Set up Android SDK signing tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android Build Tools
+        shell: bash
+        run: sdkmanager "build-tools;35.0.0"
+
+      - name: Sign and verify release APK
+        shell: bash
+        env:
+          APP_ID: ${{ needs.build.outputs.application_id }}
+          VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
+          VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
+          VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
+          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
+            [[ -n "${!name:-}" ]] || { echo "::error::Required signing secret $name is missing."; exit 1; }
+          done
+
+          mapfile -t RELEASE_APKS < <(find output -maxdepth 1 -type f -name '*release*.apk' ! -name '*-signed.apk' | sort)
+          if [[ "${#RELEASE_APKS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one unsigned release APK; found ${#RELEASE_APKS[@]}."
+            exit 1
+          fi
+          UNSIGNED_APK="${RELEASE_APKS[0]}"
+          SIGNED_APK="${UNSIGNED_APK%-unsigned.apk}-signed.apk"
+          [[ "$SIGNED_APK" != "$UNSIGNED_APK" ]] || SIGNED_APK="${UNSIGNED_APK%.apk}-signed.apk"
+
+          KEYSTORE="$RUNNER_TEMP/vinchord-release.jks"
+          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
+
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          AAPT="$BUILD_TOOLS/aapt"
+          [[ -x "$ZIPALIGN" && -x "$APKSIGNER" && -x "$AAPT" ]] || { echo "::error::Required Android signing tools are unavailable."; exit 1; }
+
+          PACKAGE="$("$AAPT" dump badging "$UNSIGNED_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::Unsigned APK package ID does not match the source build metadata."; exit 1; }
+
+          ALIGNED="$RUNNER_TEMP/vinchord-release-aligned.apk"
+          "$ZIPALIGN" -f -p 4 "$UNSIGNED_APK" "$ALIGNED"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" \
+            --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD \
+            --out "$SIGNED_APK" "$ALIGNED"
+          "$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK"
+
+          EXPECTED_CERT="$(keytool -exportcert -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" \
+            -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
+          ACTUAL_CERT="$("$APKSIGNER" verify --verbose --print-certs "$SIGNED_APK" 2>&1 \
+            | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' \
+            | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ -n "$EXPECTED_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signed APK certificate does not match the permanent release keystore."; exit 1; }
+
+          rm "$UNSIGNED_APK"
+          python3 - "$SIGNED_APK" "$APP_ID" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          apk = Path(sys.argv[1])
+          meta_path = Path("output/build-metadata.json")
+          meta = json.loads(meta_path.read_text(encoding="utf-8"))
+          if meta.get("appId") != sys.argv[2]:
+              raise SystemExit("Metadata application ID mismatch.")
+          meta["releaseVerified"] = True
+          meta["releaseApk"] = str(apk)
+          meta["releaseSha256"] = hashlib.sha256(apk.read_bytes()).hexdigest()
+          meta["releaseSize"] = apk.stat().st_size
+          meta_path.write_text(json.dumps(meta, indent=2) + "\\n", encoding="utf-8")
+          print("Signed release metadata updated:", json.dumps(meta, indent=2))
+          PY
+
+      - name: Upload signed APK artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-v${{ needs.build.outputs.version_name }}-code${{ needs.build.outputs.version_code }}-APKs
+          path: output/*
+          if-no-files-found: error
+          retention-days: 30
+
+  tag-release:
+    name: Tag successful signed release build
+    needs: [build, sign-release]
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true' && needs.sign-release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
