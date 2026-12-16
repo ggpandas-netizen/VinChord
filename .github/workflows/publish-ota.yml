@@ -87,6 +87,7 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel }}
           MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
+          EXPECTED_APP_ID: ${{ vars.VINCHORD_APPLICATION_ID }}
         run: |
           set -euo pipefail
           META="downloaded/build-metadata.json"
@@ -110,7 +111,13 @@ jobs:
           VERSION_CODE="$(jq -r '.versionCode' "$META")"
           VERSION_NAME="$(jq -r '.versionName' "$META")"
           APP_ID="$(jq -r '.appId' "$META")"
-          [[ "$VERSION_CODE" -gt 0 ]] || { echo "::error::Invalid versionCode."; exit 1; }
+          EXPECTED_SHA="$(jq -r '.releaseSha256' "$META")"
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::versionCode must be a positive integer."; exit 1; }
+          [[ "$VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$ ]] || { echo "::error::versionName contains unsupported characters."; exit 1; }
+          [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{64}$ ]] || { echo "::error::releaseSha256 must be a 64-character SHA-256 hex digest."; exit 1; }
+          [[ -n "$EXPECTED_APP_ID" ]] || { echo "::error::Set the repository variable VINCHORD_APPLICATION_ID to the permanent VinChord application ID."; exit 1; }
+          [[ "$APP_ID" == "$EXPECTED_APP_ID" ]] || { echo "::error::Artifact application ID does not match the trusted VINCHORD_APPLICATION_ID repository variable."; exit 1; }
+          [[ "$APP_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || { echo "::error::Invalid Android application ID in build metadata."; exit 1; }
           if [[ "$MIN_SUPPORTED" -gt "$VERSION_CODE" ]]; then
             echo "::error::Minimum supported versionCode cannot exceed the published version."
             exit 1
@@ -205,6 +212,7 @@ jobs:
           APK_NAME: ${{ steps.metadata.outputs.apk_name }}
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          EXPECTED_SHA: ${{ steps.metadata.outputs.sha256 }}
           NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           set -euo pipefail
@@ -212,12 +220,21 @@ jobs:
           [[ -s "$NOTES_FILE" ]] || { echo "::error::Normalized release notes file is missing."; exit 1; }
           TAG="${CHANNEL}-v${VERSION_NAME}-b${VERSION_CODE}"
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release tag $TAG already exists. Version releases are immutable; increment versionCode for a new release."
-            exit 1
+            # Recover safely when the immutable APK release succeeded but the rolling
+            # channel manifest failed in a previous attempt.
+            EXISTING_DIR="$RUNNER_TEMP/existing-vinchord-release"
+            mkdir -p "$EXISTING_DIR"
+            gh release download "$TAG" --repo "$REPOSITORY" --pattern "$APK_NAME" --dir "$EXISTING_DIR"
+            EXISTING_APK="$EXISTING_DIR/$APK_NAME"
+            [[ -s "$EXISTING_APK" ]] || { echo "::error::Existing release is missing the expected APK asset."; exit 1; }
+            EXISTING_SHA="$(sha256sum "$EXISTING_APK" | awk '{print $1}')"
+            [[ "$EXISTING_SHA" == "$EXPECTED_SHA" ]] || { echo "::error::Existing immutable release has a different APK digest; refusing to overwrite it."; exit 1; }
+            echo "Matching immutable release already exists; reusing it for manifest recovery."
+          else
+            ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
+            if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
+            gh release create "${ARGS[@]}"
           fi
-          ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
-          if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
-          gh release create "${ARGS[@]}"
           ASSET_URL="https://github.com/$REPOSITORY/releases/download/$TAG/$APK_NAME"
           RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
