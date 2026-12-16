@@ -512,7 +512,7 @@ jobs:
   tag-release:
     name: Tag successful release build
     needs: build
-    if: needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true'
+    if: github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
