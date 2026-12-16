@@ -1,11 +1,6 @@
 name: Import source ZIP
 
 on:
-  push:
-    branches:
-      - migration/source-folder-build-312
-    paths:
-      - .github/workflows/import-source-zip.yml
   workflow_dispatch:
     inputs:
       archive_path:
@@ -34,7 +29,7 @@ jobs:
 
       - name: Validate and extract source archive
         env:
-          ARCHIVE_PATH: ${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}
+          ARCHIVE_PATH: ${{ inputs.archive_path }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -71,7 +66,7 @@ jobs:
           rm -rf .__source_import/.github
           cp -a .__source_import/. .
           rm -rf .__source_import
-          rm -f "${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}"
+          rm -f "${{ inputs.archive_path }}"
           test -f VinChord-Source/gradlew
           test -f VinChord-Source/settings.gradle.kts
           test -f VinChord-Source/app/build.gradle.kts
@@ -88,5 +83,5 @@ jobs:
             echo "No changes to import."
             exit 1
           fi
-          git commit -m "Import VinChord 312 source migration"
+          git commit -m "Import VinChord source migration"
           git push origin HEAD:migration/source-folder-build-312
