@@ -54,14 +54,18 @@ jobs:
               "version_name": r'^\s*versionName\s*=\s*"([^"]+)"',
               "application_id": r'^\s*applicationId\s*=\s*"([^"]+)"',
           }
+          values = {}
           for key, pattern in patterns.items():
               match = re.search(pattern, text, re.MULTILINE)
               if not match:
                   raise SystemExit(f"Could not read {key} from app/build.gradle.kts")
+              values[key] = match.group(1)
               print(f"{key}={match.group(1)}")
+          if int(values["version_code"]) < 1:
+              raise SystemExit("versionCode must be a positive integer")
+          if values["application_id"] != "com.vinchord.player":
+              raise SystemExit("Unexpected applicationId; expected com.vinchord.player")
           PY
-          [[ "${{ steps.version.outputs.version_code }}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid versionCode."; exit 1; }
-          [[ "${{ steps.version.outputs.application_id }}" == "com.vinchord.player" ]] || { echo "::error::Unexpected applicationId."; exit 1; }
 
       - name: Reject older or duplicate versionCode
         if: inputs.allow_rebuild != true
