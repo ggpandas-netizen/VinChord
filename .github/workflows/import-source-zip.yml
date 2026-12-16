@@ -34,7 +34,10 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os, pathlib, zipfile
-          archive = pathlib.Path(os.environ["ARCHIVE_PATH"])
+          raw_path = os.environ["ARCHIVE_PATH"]
+          archive = pathlib.Path(raw_path)
+          if archive.is_absolute() or ".." in archive.parts or not raw_path.startswith("incoming/"):
+              raise SystemExit("archive_path must be a safe relative path inside incoming/")
           if not archive.is_file() or archive.suffix.lower() != ".zip":
               raise SystemExit(f"ZIP not found: {archive}")
           destination = pathlib.Path(".__source_import")
@@ -60,13 +63,15 @@ jobs:
           PY
 
       - name: Install extracted source
+        env:
+          ARCHIVE_PATH: ${{ inputs.archive_path }}
         run: |
           set -euo pipefail
           # Keep repository workflow files unchanged: GITHUB_TOKEN cannot push workflow changes.
           rm -rf .__source_import/.github
           cp -a .__source_import/. .
           rm -rf .__source_import
-          rm -f "${{ inputs.archive_path }}"
+          rm -f -- "$ARCHIVE_PATH"
           test -f VinChord-Source/gradlew
           test -f VinChord-Source/settings.gradle.kts
           test -f VinChord-Source/app/build.gradle.kts
