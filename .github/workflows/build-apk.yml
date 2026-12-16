@@ -35,8 +35,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob globstar
-          zips=(incoming/*.zip incoming/**/*.zip)
+          shopt -s nullglob
+          zips=(incoming/*.zip incoming/*/*.zip)
           if [[ -d VinChord-Source && -f VinChord-Source/settings.gradle.kts ]]; then
             if [[ ${#zips[@]} -gt 0 ]]; then
               echo "::error::VinChord-Source already exists. Do not upload another ZIP; update the source folder instead."
