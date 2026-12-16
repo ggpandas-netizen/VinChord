@@ -1,11 +1,6 @@
 name: Build VinChord APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "incoming/**/*.zip"
-      - "incoming/*.zip"
   workflow_dispatch:
     inputs:
       zip_path:
