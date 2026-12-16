@@ -1,6 +1,11 @@
 name: Import source ZIP
 
 on:
+  push:
+    branches:
+      - migration/source-folder-build-312
+    paths:
+      - .github/workflows/import-source-zip.yml
   workflow_dispatch:
     inputs:
       archive_path:
@@ -29,7 +34,7 @@ jobs:
 
       - name: Validate and extract source archive
         env:
-          ARCHIVE_PATH: ${{ inputs.archive_path }}
+          ARCHIVE_PATH: ${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -64,7 +69,7 @@ jobs:
           set -euo pipefail
           cp -a .__source_import/. .
           rm -rf .__source_import
-          rm -f "${{ inputs.archive_path }}"
+          rm -f "${{ inputs.archive_path || 'incoming/VinChord_312_Final_SourceMigration.zip' }}"
           test -f VinChord-Source/gradlew
           test -f .github/workflows/build-release.yml
           chmod +x VinChord-Source/gradlew
