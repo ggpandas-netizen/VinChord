@@ -1,106 +1,18 @@
 name: Build VinChord Release APK
 
 on:
-  push:
-    branches:
-      - main
-      - migration/source-folder-build-312
-    paths:
-      - "incoming/*.zip"
-      - "incoming/**/*.zip"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: vinchord-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  import-source:
-    name: Import source ZIP once
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      imported: ${{ steps.import.outputs.imported }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Import ZIP into permanent source folder
-        id: import
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          zips=(incoming/*.zip incoming/*/*.zip)
-          if [[ -d VinChord-Source && -f VinChord-Source/settings.gradle.kts ]]; then
-            if [[ ${#zips[@]} -gt 0 ]]; then
-              echo "::error::VinChord-Source already exists. Do not upload another ZIP; update the source folder instead."
-              exit 1
-            fi
-            echo "Permanent source folder is present."
-            echo "imported=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ ${#zips[@]} -ne 1 ]]; then
-            echo "::error::Expected exactly one ZIP in incoming/. Found ${#zips[@]}."
-            exit 1
-          fi
-          python3 - "${zips[0]}" <<'PY'
-          import pathlib, sys, zipfile
-          archive = pathlib.Path(sys.argv[1])
-          destination = pathlib.Path("VinChord-Source")
-          with zipfile.ZipFile(archive) as z:
-              entries = [i for i in z.infolist() if not i.is_dir()]
-              for item in entries:
-                  name = pathlib.PurePosixPath(item.filename)
-                  if name.is_absolute() or ".." in name.parts or "\\\\" in item.filename:
-                      raise SystemExit(f"Unsafe ZIP path: {item.filename}")
-              roots = [i for i in entries if pathlib.PurePosixPath(i.filename).name == "settings.gradle.kts"]
-              if len(roots) != 1:
-                  raise SystemExit(f"Expected one settings.gradle.kts, found {len(roots)}")
-              project_root = pathlib.PurePosixPath(roots[0].filename).parent
-              destination.mkdir(parents=True, exist_ok=True)
-              for item in entries:
-                  name = pathlib.PurePosixPath(item.filename)
-                  try:
-                      relative = name.relative_to(project_root)
-                  except ValueError:
-                      continue
-                  if not relative.parts:
-                      continue
-                  target = destination.joinpath(*relative.parts)
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  with z.open(item) as src, target.open("wb") as dst:
-                      dst.write(src.read())
-          required = [
-              "gradlew", "gradle/wrapper/gradle-wrapper.jar",
-              "gradle/wrapper/gradle-wrapper.properties",
-              "settings.gradle.kts", "build.gradle.kts",
-              "gradle.properties", "app/build.gradle.kts",
-              "app/src/main/cpp/CMakeLists.txt"
-          ]
-          missing = [p for p in required if not (destination / p).is_file()]
-          if missing:
-              raise SystemExit("ZIP is missing required project files: " + ", ".join(missing))
-          PY
-          chmod +x VinChord-Source/gradlew
-          rm -f "${zips[0]}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A VinChord-Source incoming
-          git commit -m "Import VinChord source into permanent folder [skip ci]"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "imported=true" >> "$GITHUB_OUTPUT"
-
   build-release:
     name: Build unsigned release APK
-    needs: import-source
-    if: needs.import-source.outputs.imported != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -125,15 +37,15 @@ jobs:
       - name: Set up Android SDK and native build tools
         uses: android-actions/setup-android@v3
         with:
-          packages: "platforms;android-37-ext1 build-tools;37.0.0 cmake;3.22.1 ndk;29.0.14206865"
+          packages: "platforms;android-37-ext1 build-tools;37.0.0 cmake;3.22.1 ndk;28.2.13676358"
 
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build release variant (no signing secrets available in this job)
+      - name: Build release variant without signing
         working-directory: VinChord-Source
         env:
-          VINCHORD_REQUIRE_RELEASE_SIGNING: "false"
+          VINCHORD_UNSIGNED_RELEASE: "true"
         run: |
           ./gradlew --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain assembleRelease
 
@@ -215,21 +127,25 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, re
+          import hashlib, json, os, re
           from pathlib import Path
+
           gradle = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
+
           def required(pattern, label):
               match = re.search(pattern, gradle, re.MULTILINE)
               if not match:
                   raise SystemExit(f"Could not read {label} from app/build.gradle.kts")
               return match.group(1)
-          app_id = required(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', "applicationId")
-          version_code = int(required(r'^\\s*versionCode\\s*=\\s*(\\d+)', "versionCode"))
-          version_name = required(r'^\\s*versionName\\s*=\\s*"([^"]+)"', "versionName")
+
+          app_id = required(r'^\s*applicationId\s*=\s*"([^"]+)"', "applicationId")
+          version_code = int(required(r'^\s*versionCode\s*=\s*(\d+)', "versionCode"))
+          version_name = required(r'^\s*versionName\s*=\s*"([^"]+)"', "versionName")
           apk = Path("output/VinChord-release.apk")
           sha = hashlib.sha256(apk.read_bytes()).hexdigest()
-          if sha != __import__("os").environ["RELEASE_SHA256"]:
+          if sha != os.environ["RELEASE_SHA256"]:
               raise SystemExit("APK checksum changed after signing.")
+
           metadata = {
               "appId": app_id,
               "versionName": version_name,
@@ -240,7 +156,9 @@ jobs:
               "releaseSha256": sha,
               "releaseSize": apk.stat().st_size
           }
-          Path("output/build-metadata.json").write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          Path("output/build-metadata.json").write_text(
+              json.dumps(metadata, indent=2) + "\\n", encoding="utf-8"
+          )
           print(json.dumps(metadata, indent=2))
           PY
 
