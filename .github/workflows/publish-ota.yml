@@ -126,11 +126,11 @@ jobs:
           python3 - "$NOTES_FILE" <<'PY'
           import os, sys
           raw = os.environ.get("RAW_RELEASE_NOTES", "")
-          escapes = {"n": "\\n", "r": "\\r", "t": "\\t", "\\\\": "\\\\"}
+          escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}
           decoded = []
           i = 0
           while i < len(raw):
-              if raw[i] == "\\\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
+              if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
                   decoded.append(escapes[raw[i + 1]])
                   i += 2
               else:
@@ -138,7 +138,7 @@ jobs:
                   i += 1
           notes = "".join(decoded).strip()
           with open(sys.argv[1], "w", encoding="utf-8", newline="") as stream:
-              stream.write(notes + "\\n")
+              stream.write(notes + "\n")
           PY
           echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
 
@@ -169,9 +169,9 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
           [[ -x "$APKSIGNER" && -x "$AAPT2" ]] || { echo "::error::Android verification tools unavailable."; exit 1; }
-          ACTUAL="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          ACTUAL="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           [[ -n "$EXPECTED" && "$ACTUAL" == "$EXPECTED" ]] || { echo "::error::APK signing certificate mismatch."; exit 1; }
-          PACKAGE="$("$AAPT2" dump packagename "$APK" | tr -d '\\r\\n')"
+          PACKAGE="$("$AAPT2" dump packagename "$APK" | tr -d '\r\n')"
           [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::APK package ID mismatch."; exit 1; }
 
       - name: Publish immutable version release or verify existing one
@@ -235,14 +235,14 @@ jobs:
               "versionName": os.environ["VERSION_NAME"], "versionCode": int(os.environ["VERSION_CODE"]),
               "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED"]), "apkUrl": os.environ["APK_URL"],
               "sha256": os.environ["SHA256"], "size": int(os.environ["APK_SIZE"]),
-              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\\n"),
+              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\n"),
               "mandatory": os.environ["MANDATORY"].lower() == "true",
               "releaseTag": os.environ["RELEASE_TAG"], "releaseUrl": os.environ["RELEASE_URL"]
           }
           filename = "stable.json" if data["channel"] == "stable" else "beta.json"
           with open(filename, "w", encoding="utf-8") as stream:
               json.dump(data, stream, ensure_ascii=False, indent=2)
-              stream.write("\\n")
+              stream.write("\n")
           PY
 
       - name: Update rolling channel manifest
