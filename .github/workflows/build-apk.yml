@@ -2,6 +2,12 @@ name: Build VinChord Release APK
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_rebuild:
+        description: "Allow this versionCode to be rebuilt (use for migration validation only)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -15,9 +21,15 @@ jobs:
     name: Build unsigned release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      version_code: ${{ steps.version.outputs.version_code }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      application_id: ${{ steps.version.outputs.application_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
 
       - name: Validate permanent source directory
         shell: bash
@@ -27,6 +39,44 @@ jobs:
             test -s "VinChord-Source/$file" || { echo "::error::Missing VinChord-Source/$file"; exit 1; }
           done
           chmod +x VinChord-Source/gradlew
+
+      - name: Read and validate app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          from pathlib import Path
+          text = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
+          patterns = {
+              "version_code": r'^\\s*versionCode\\s*=\\s*(\\d+)',
+              "version_name": r'^\\s*versionName\\s*=\\s*"([^"]+)"',
+              "application_id": r'^\\s*applicationId\\s*=\\s*"([^"]+)"',
+          }
+          for key, pattern in patterns.items():
+              match = re.search(pattern, text, re.MULTILINE)
+              if not match:
+                  raise SystemExit(f"Could not read {key} from app/build.gradle.kts")
+              print(f"{key}={match.group(1)}")
+          PY
+          [[ "${{ steps.version.outputs.version_code }}" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid versionCode."; exit 1; }
+          [[ "${{ steps.version.outputs.application_id }}" == "com.vinchord.player" ]] || { echo "::error::Unexpected applicationId."; exit 1; }
+
+      - name: Reject older or duplicate versionCode
+        if: inputs.allow_rebuild != true
+        shell: bash
+        env:
+          CURRENT_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          git ls-remote --tags origin 'refs/tags/vinchord-build-*' 'refs/tags/vinylisen-build-*' > "$RUNNER_TEMP/vinchord-tags.txt"
+          HIGHEST="$(awk '{print $2}' "$RUNNER_TEMP/vinchord-tags.txt" | sed -E 's@^refs/tags/(vinylisen|vinchord)-build-@@; s@\\^\\{\\}@@' | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+          if [[ -n "$HIGHEST" && "$CURRENT_VERSION_CODE" -le "$HIGHEST" ]]; then
+            echo "::error::versionCode $CURRENT_VERSION_CODE is not newer than the highest successfully built versionCode $HIGHEST. Increment versionCode or explicitly enable allow_rebuild for a controlled rebuild."
+            exit 1
+          fi
+          echo "Version check passed: $CURRENT_VERSION_CODE > ${HIGHEST:-none}"
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -43,11 +93,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build release variant without signing
+        id: gradle
         working-directory: VinChord-Source
         env:
           VINCHORD_UNSIGNED_RELEASE: "true"
+        shell: bash
         run: |
-          ./gradlew --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain assembleRelease
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/vinchord-diagnostics"
+          LOG="$RUNNER_TEMP/vinchord-diagnostics/gradle-build.log"
+          ./gradlew --no-daemon --parallel --build-cache --stacktrace --warning-mode=summary --console=plain -Dorg.gradle.vfs.watch=false assembleRelease 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          echo "exit_code=$STATUS" >> "$GITHUB_OUTPUT"
+          exit "$STATUS"
 
       - name: Collect exactly one release APK
         shell: bash
@@ -70,11 +128,59 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Generate build diagnostics
+        if: always()
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          GRADLE_EXIT_CODE: ${{ steps.gradle.outputs.exit_code }}
+        run: |
+          set +e
+          DIAG="$RUNNER_TEMP/vinchord-diagnostics"
+          mkdir -p "$DIAG"
+          {
+            echo "VINCHORD SOURCE BUILD DIAGNOSTICS"
+            echo "Result: ${{ job.status }}"
+            echo "Run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Version: ${VERSION_NAME:-unknown} (code ${VERSION_CODE:-unknown})"
+            echo "Gradle exit: ${GRADLE_EXIT_CODE:-not reached}"
+            echo
+            java -version 2>&1
+            echo
+            if [[ -f "$DIAG/gradle-build.log" ]]; then
+              grep -n -E '(^FAILURE:|What went wrong|Execution failed|^e: |error:|Could not resolve|Could not find|Caused by:|BUILD FAILED)' "$DIAG/gradle-build.log" | tail -n 120 || true
+              echo
+              tail -n 160 "$DIAG/gradle-build.log"
+            else
+              echo "Gradle did not produce a console log."
+            fi
+          } > "$DIAG/BUILD-DIAGNOSTICS.txt" 2>&1
+          {
+            echo "## VinChord source build"
+            echo
+            echo "- Result: ${{ job.status }}"
+            echo "- Version: ${VERSION_NAME:-unknown} (code ${VERSION_CODE:-unknown})"
+            echo "- Run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-build-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vinchord-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
   sign-release:
     name: Sign, verify and package release
     needs: build-release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Download unsigned APK
         uses: actions/download-artifact@v7
@@ -97,6 +203,7 @@ jobs:
           VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vinchord-sign-diagnostics"
           for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
             [[ -n "${!name:-}" ]] || { echo "::error::Required signing secret $name is missing."; exit 1; }
           done
@@ -112,10 +219,10 @@ jobs:
           "$ZIPALIGN" -f -v 4 unsigned/VinChord-release-unsigned.apk aligned.apk
           mkdir -p output
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out output/VinChord-release.apk aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs output/VinChord-release.apk | tee "$RUNNER_TEMP/apk-verification.txt"
-          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          "$APKSIGNER" verify --verbose --print-certs output/VinChord-release.apk | tee "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt"
+          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate does not match the permanent release key."; exit 1; }
-          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\r\n')"
+          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\\r\\n')"
           [[ "$PACKAGE" == "com.vinchord.player" ]] || { echo "::error::Unexpected APK package ID: $PACKAGE"; exit 1; }
           echo "sha256=$(sha256sum output/VinChord-release.apk | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "Verified package ID and permanent signing certificate."
@@ -129,36 +236,26 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os, re
           from pathlib import Path
-
           gradle = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
-
           def required(pattern, label):
               match = re.search(pattern, gradle, re.MULTILINE)
               if not match:
                   raise SystemExit(f"Could not read {label} from app/build.gradle.kts")
               return match.group(1)
-
-          app_id = required(r'^\s*applicationId\s*=\s*"([^"]+)"', "applicationId")
-          version_code = int(required(r'^\s*versionCode\s*=\s*(\d+)', "versionCode"))
-          version_name = required(r'^\s*versionName\s*=\s*"([^"]+)"', "versionName")
+          app_id = required(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', "applicationId")
+          version_code = int(required(r'^\\s*versionCode\\s*=\\s*(\\d+)', "versionCode"))
+          version_name = required(r'^\\s*versionName\\s*=\\s*"([^"]+)"', "versionName")
           apk = Path("output/VinChord-release.apk")
           sha = hashlib.sha256(apk.read_bytes()).hexdigest()
           if sha != os.environ["RELEASE_SHA256"]:
               raise SystemExit("APK checksum changed after signing.")
-
           metadata = {
-              "appId": app_id,
-              "versionName": version_name,
-              "versionCode": version_code,
-              "buildVariants": "release",
-              "releaseVerified": True,
-              "releaseApk": "VinChord-release.apk",
-              "releaseSha256": sha,
+              "appId": app_id, "versionName": version_name, "versionCode": version_code,
+              "buildVariants": "release", "releaseVerified": True,
+              "releaseApk": "VinChord-release.apk", "releaseSha256": sha,
               "releaseSize": apk.stat().st_size
           }
-          Path("output/build-metadata.json").write_text(
-              json.dumps(metadata, indent=2) + chr(10), encoding="utf-8"
-          )
+          Path("output/build-metadata.json").write_text(json.dumps(metadata, indent=2) + chr(10), encoding="utf-8")
           print(json.dumps(metadata, indent=2))
           PY
 
@@ -169,3 +266,61 @@ jobs:
           path: output/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Generate signing diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          DIAG="$RUNNER_TEMP/vinchord-sign-diagnostics"
+          mkdir -p "$DIAG"
+          {
+            echo "VINCHORD RELEASE SIGNING DIAGNOSTICS"
+            echo "Result: ${{ job.status }}"
+            echo "Run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Commit: ${GITHUB_SHA}"
+            if [[ -f "$DIAG/apk-verification.txt" ]]; then cat "$DIAG/apk-verification.txt"; else echo "APK verification was not reached."; fi
+          } > "$DIAG/SIGNING-DIAGNOSTICS.txt" 2>&1
+
+      - name: Upload signing diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinChord-signing-diagnostics-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vinchord-sign-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
+  tag-release:
+    name: Tag successful signed release build
+    needs: [build-release, sign-release]
+    if: github.ref == 'refs/heads/main' && needs.build-release.result == 'success' && needs.sign-release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact source commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Tag successfully signed release
+        shell: bash
+        env:
+          VERSION_CODE: ${{ needs.build-release.outputs.version_code }}
+          VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid versionCode."; exit 1; }
+          [[ -n "$VERSION_NAME" ]] || { echo "::error::Missing versionName."; exit 1; }
+          TAG="vinchord-build-$VERSION_CODE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; preserving the immutable tag."
+          else
+            git tag -a "$TAG" -m "VinChord $VERSION_NAME (versionCode $VERSION_CODE)"
+            git push origin "refs/tags/$TAG"
+          fi
