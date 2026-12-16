@@ -44,6 +44,7 @@ jobs:
       version_code: ${{ steps.version.outputs.version_code }}
       version_name: ${{ steps.version.outputs.version_name }}
       release_requested: ${{ inputs.build_variants != 'debug' }}
+      build_selected: ${{ steps.source.outputs.build }}
 
     steps:
       # Shallow checkout: avoids downloading every historical ZIP blob in git history.
@@ -511,7 +512,7 @@ jobs:
   tag-release:
     name: Tag successful release build
     needs: build
-    if: needs.build.result == 'success' && needs.build.outputs.release_requested == 'true'
+    if: needs.build.result == 'success' && needs.build.outputs.build_selected == 'true' && needs.build.outputs.release_requested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
