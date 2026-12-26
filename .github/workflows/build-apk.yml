@@ -95,6 +95,8 @@ jobs:
           name=get(r'^\s*versionName\s*=\s*"([^"]+)"')
           if app!="com.vinchord.player" or int(code)<1:
               raise SystemExit("Unexpected applicationId or versionCode in source ZIP.")
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*",name):
+              raise SystemExit("Unsafe versionName in source ZIP.")
           print("imported=true")
           print(f"archive_name={archive.name}")
           print(f"version_code={code}")
