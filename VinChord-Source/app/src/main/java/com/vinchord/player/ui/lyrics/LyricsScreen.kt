@@ -62,7 +62,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -328,16 +331,6 @@ fun LyricsScreen(
     val scrollActiveIndex by remember(timeline) {
         derivedStateOf {
             LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs + 380L).activeLineIndex
-        }
-    }
-    val interludeProgress by remember(parsedLyrics) {
-        derivedStateOf {
-            if (parsedLyrics.syncType == LyricsSyncType.PLAIN) null
-            else LyricsExpressionAnalyzer.interludeProgress(
-                lines = parsedLyrics.lines,
-                positionMs = playbackClock.positionMs + parsedLyrics.syncOffsetMs,
-                minGapMs = 3_500L
-            )
         }
     }
 
@@ -981,21 +974,6 @@ fun LyricsScreen(
                                         onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
                                     )
                                 }
-                            }
-
-                            // Apple Music 3-dot instrumental interlude indicator (gaps >= 3.5s)
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = interludeProgress != null && !manualScrollHold && !reducedMotion,
-                                enter = fadeIn(tween(260)),
-                                exit = fadeOut(tween(260)),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 28.dp, top = topPaddingDp + 10.dp)
-                            ) {
-                                AppleInterludeDotsIndicator(
-                                    progress = interludeProgress ?: 0f,
-                                    dotColor = Color.White
-                                )
                             }
 
                             // Subtle return-to-current-line pill when user manually scrolls away
@@ -1872,17 +1850,18 @@ private fun BreathingKaraokeLine(
 
     val density = LocalDensity.current
     val textSizePx = with(density) { fontSizeSp.sp.toPx() }
-    val featherPx = (textSizePx * 0.62f).coerceIn(with(density) { 18.dp.toPx() }, with(density) { 28.dp.toPx() })
+    // Tight centered feather strictly scoped to the active word (zero bleed into next unsung word)
+    val featherPx = (textSizePx * 0.24f).coerceIn(with(density) { 6.dp.toPx() }, with(density) { 11.dp.toPx() })
     val isDarkSurface = textColor.luminance() > 0.5f
 
-    // True Apple Music Sing pure luminous white vibrancy (zero artificial color stripe)
+    // Pure luminous white vibrancy (zero artificial color stripe)
     val luminousWhite = textColor
     val glowColor = if (isDarkSurface) Color.White else textColor
-    val normalGlowBlurPx = with(density) { (if (isDarkSurface) 11.dp else 7.dp).toPx() }
-    val melismaGlowBlurPx = with(density) { (if (isDarkSurface) 17.dp else 10.dp).toPx() }
-    val maxGlowScale = if (isDarkSurface) 0.58f else 0.18f
+    val normalGlowBlurPx = with(density) { (if (isDarkSurface) 10.dp else 6.dp).toPx() }
+    val melismaGlowBlurPx = with(density) { (if (isDarkSurface) 15.dp else 9.dp).toPx() }
+    val maxGlowScale = if (isDarkSurface) 0.54f else 0.18f
 
-    // Reusable native Paint, shader, and zero-allocation motion buffers (0 allocations per 120Hz frame)
+    // Reusable native Paint, per-word isolated shaders, and zero-allocation motion buffers
     val fgPaint = remember(nativeTypeface, textSizePx) {
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
             typeface = nativeTypeface
@@ -1897,22 +1876,19 @@ private fun BreathingKaraokeLine(
             letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
         }
     }
-    val rowBufferSize = (waveData?.lineBounds?.size ?: 1).coerceAtLeast(1)
-    // Per-row isolated LinearGradient & Matrix instances so HWUI RecordingCanvas never clobbers earlier rows
-    val rowSweepShaders = remember(luminousWhite, mutedWordColor, featherPx, rowBufferSize) {
-        Array(rowBufferSize) {
+    val unitBufferSize = (waveData?.timeline?.units?.size ?: 1).coerceAtLeast(1)
+    // Per-unit isolated LinearGradient & Matrix instances so HWUI RecordingCanvas never clobbers earlier words
+    val unitSweepShaders = remember(luminousWhite, mutedWordColor, featherPx, unitBufferSize) {
+        Array(unitBufferSize) {
             LinearGradient(
                 -featherPx, 0f, featherPx, 0f,
-                intArrayOf(luminousWhite.toArgb(), luminousWhite.toArgb(), mutedWordColor.toArgb()),
-                floatArrayOf(0f, 0.42f, 1f),
+                intArrayOf(luminousWhite.toArgb(), mutedWordColor.toArgb()),
+                floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
     }
-    val rowShaderMatrices = remember(rowBufferSize) { Array(rowBufferSize) { Matrix() } }
-    val rowStartedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
-    val rowCompletedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
-    val rowSweepXBuf = remember(rowBufferSize) { FloatArray(rowBufferSize) }
+    val unitShaderMatrices = remember(unitBufferSize) { Array(unitBufferSize) { Matrix() } }
     val wordMotionBuf = remember { FloatArray(4) }
 
     Text(
@@ -1968,31 +1944,43 @@ private fun BreathingKaraokeLine(
                 return@drawWithContent
             }
 
-            // Compute strictly row-isolated sub-pixel sweep edges (zero Row 2 bleed!)
-            val lineCount = data.lineBounds.size.coerceAtLeast(1)
-            val safeStarted = if (rowStartedBuf.size >= lineCount) rowStartedBuf else BooleanArray(lineCount)
-            val safeCompleted = if (rowCompletedBuf.size >= lineCount) rowCompletedBuf else BooleanArray(lineCount)
-            val safeSweepX = if (rowSweepXBuf.size >= lineCount) rowSweepXBuf else FloatArray(lineCount)
-            LyricsLetterWaveEngine.fillRowSweepStates(
-                timeline = timeline,
-                lineBounds = data.lineBounds,
-                positionMsExact = posMsExact,
-                featherPx = featherPx,
-                outStarted = safeStarted,
-                outCompleted = safeCompleted,
-                outSweepX = safeSweepX
-            )
+            // Identify the last unit with visible glyphs so line-ending emphasis uses stricter gating
+            var lastVisibleUnitIndex = -1
+            for (i in timeline.units.lastIndex downTo 0) {
+                if (timeline.units[i].glyphs.any { !it.isWhitespace && it.clusterText.isNotEmpty() && it.rightPx > it.leftPx }) {
+                    lastVisibleUnitIndex = i
+                    break
+                }
+            }
 
             drawIntoCanvas { composeCanvas ->
                 val nc = composeCanvas.nativeCanvas
 
-                // PASS 1: Unclipped pure-white backlight glow — cohesive on normal words, luminous on held melisma
+                // PASS 1: Selective backlight glow — cohesive on normal words, proportional on genuinely held notes
                 glowPaint.shader = null
-                for (u in timeline.units) {
+                for (uIdx in timeline.units.indices) {
+                    val u = timeline.units[uIdx]
                     if (posMsExact < u.startMs.toDouble()) continue
-                    val isMelisma = LyricsLetterWaveEngine.isMelismaWord(u.startMs, u.endMs)
 
-                    if (!isMelisma) {
+                    var visibleTotal = 0
+                    var minL = Float.POSITIVE_INFINITY
+                    var maxR = Float.NEGATIVE_INFINITY
+                    for (g in u.glyphs) {
+                        if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                        visibleTotal++
+                        if (g.leftPx < minL) minL = g.leftPx
+                        if (g.rightPx > maxR) maxR = g.rightPx
+                    }
+                    if (visibleTotal <= 0 || !minL.isFinite()) continue
+
+                    val melismaStrength = LyricsLetterWaveEngine.evaluateMelismaIntensity(
+                        startMs = u.startMs,
+                        endMs = u.endMs,
+                        visibleCharCount = visibleTotal,
+                        isLineEnding = (uIdx == lastVisibleUnitIndex)
+                    )
+
+                    if (melismaStrength <= 0.01f) {
                         LyricsLetterWaveEngine.evaluateNormalWordMotion(
                             positionMsExact = posMsExact,
                             wordStartMs = u.startMs,
@@ -2005,24 +1993,13 @@ private fun BreathingKaraokeLine(
                         val glowStrength = wordMotionBuf[2]
                         if (glowStrength <= 0.03f) continue
 
-                        // Compute word center for cohesive whole-word pivot
-                        var minL = Float.POSITIVE_INFINITY
-                        var maxR = Float.NEGATIVE_INFINITY
-                        for (g in u.glyphs) {
-                            if (g.isWhitespace || g.rightPx <= g.leftPx) continue
-                            if (g.leftPx < minL) minL = g.leftPx
-                            if (g.rightPx > maxR) maxR = g.rightPx
-                        }
-                        if (!minL.isFinite()) continue
                         val wordCenterX = (minL + maxR) * 0.5f
-                        val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.45f)
+                        val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.42f)
                         glowPaint.color = glowColor.copy(alpha = 0.01f).toArgb()
                         glowPaint.setShadowLayer(normalGlowBlurPx, 0f, 0f, glowColor.copy(alpha = alpha).toArgb())
 
                         for (g in u.glyphs) {
                             if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
-                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
-                            if (!safeStarted[lIdx]) continue
                             nc.save()
                             nc.translate(0f, -lift)
                             if (scale > 1.0005f) {
@@ -2032,18 +2009,10 @@ private fun BreathingKaraokeLine(
                             nc.restore()
                         }
                     } else {
-                        var visibleTotal = 0
-                        for (g in u.glyphs) {
-                            if (!g.isWhitespace && g.clusterText.isNotEmpty() && g.rightPx > g.leftPx) visibleTotal++
-                        }
-                        if (visibleTotal <= 0) continue
                         var visIdx = 0
                         for (g in u.glyphs) {
                             if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
                             val curVisIdx = visIdx++
-                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
-                            if (!safeStarted[lIdx]) continue
-
                             LyricsLetterWaveEngine.evaluateMelismaGlyphMotion(
                                 positionMsExact = posMsExact,
                                 wordStartMs = u.startMs,
@@ -2052,7 +2021,8 @@ private fun BreathingKaraokeLine(
                                 glyphIndexInWord = curVisIdx,
                                 wordGlyphCount = visibleTotal,
                                 fontSizePx = textSizePx,
-                                outResult = wordMotionBuf
+                                outResult = wordMotionBuf,
+                                intensity = melismaStrength
                             )
                             val lift = wordMotionBuf[0]
                             val scale = wordMotionBuf[1]
@@ -2060,7 +2030,7 @@ private fun BreathingKaraokeLine(
                             val glowStrength = wordMotionBuf[3]
                             if (glowStrength <= 0.025f) continue
 
-                            val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.66f)
+                            val alpha = (glowStrength * maxGlowScale).coerceIn(0f, 0.62f)
                             glowPaint.color = glowColor.copy(alpha = 0.01f).toArgb()
                             glowPaint.setShadowLayer(melismaGlowBlurPx, 0f, 0f, glowColor.copy(alpha = alpha).toArgb())
 
@@ -2076,77 +2046,91 @@ private fun BreathingKaraokeLine(
                 }
                 glowPaint.clearShadowLayer()
 
-                // PASS 2: Crisp 120Hz sub-pixel Apple Music Sing foreground with strict row isolation
+                // PASS 2: Crisp 120Hz per-word isolated foreground sweep (zero bleed into unsung words)
                 val mutedArgb = mutedWordColor.toArgb()
                 val luminousArgb = luminousWhite.toArgb()
-                var lastShaderMode = -1 // 0 = muted, 1 = luminous, 2 = sweep
-                var lastMatrixLine = -1
 
-                for (u in timeline.units) {
-                    val unitStarted = posMsExact >= u.startMs.toDouble()
-                    val isMelisma = LyricsLetterWaveEngine.isMelismaWord(u.startMs, u.endMs)
+                for (uIdx in timeline.units.indices) {
+                    val u = timeline.units[uIdx]
+                    var visibleTotal = 0
+                    var minL = Float.POSITIVE_INFINITY
+                    var maxR = Float.NEGATIVE_INFINITY
+                    var minLine = Int.MAX_VALUE
+                    var maxLine = Int.MIN_VALUE
+                    for (g in u.glyphs) {
+                        if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                        visibleTotal++
+                        if (g.leftPx < minL) minL = g.leftPx
+                        if (g.rightPx > maxR) maxR = g.rightPx
+                        if (g.lineIndex < minLine) minLine = g.lineIndex
+                        if (g.lineIndex > maxLine) maxLine = g.lineIndex
+                    }
+                    if (visibleTotal <= 0 || !minL.isFinite()) continue
 
-                    if (!isMelisma) {
-                        var wordLift = 0f
-                        var wordScale = 1f
-                        var wordCenterX = 0f
-                        if (unitStarted) {
-                            LyricsLetterWaveEngine.evaluateNormalWordMotion(
-                                positionMsExact = posMsExact,
-                                wordStartMs = u.startMs,
-                                wordEndMs = u.endMs,
-                                fontSizePx = textSizePx,
-                                outResult = wordMotionBuf
-                            )
-                            wordLift = wordMotionBuf[0]
-                            wordScale = wordMotionBuf[1]
-                            var minL = Float.POSITIVE_INFINITY
-                            var maxR = Float.NEGATIVE_INFINITY
-                            for (g in u.glyphs) {
-                                if (g.isWhitespace || g.rightPx <= g.leftPx) continue
-                                if (g.leftPx < minL) minL = g.leftPx
-                                if (g.rightPx > maxR) maxR = g.rightPx
-                            }
-                            if (minL.isFinite()) wordCenterX = (minL + maxR) * 0.5f
+                    val unitStarted = posMsExact > u.startMs.toDouble()
+                    val unitCompleted = posMsExact >= u.endMs.toDouble()
+                    val isSingleRowWord = (minLine == maxLine)
+
+                    if (!unitStarted) {
+                        fgPaint.shader = null
+                        fgPaint.color = mutedArgb
+                        for (g in u.glyphs) {
+                            if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
+                            nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
                         }
+                        continue
+                    }
+
+                    val melismaStrength = LyricsLetterWaveEngine.evaluateMelismaIntensity(
+                        startMs = u.startMs,
+                        endMs = u.endMs,
+                        visibleCharCount = visibleTotal,
+                        isLineEnding = (uIdx == lastVisibleUnitIndex)
+                    )
+
+                    if (unitCompleted) {
+                        fgPaint.shader = null
+                        fgPaint.color = luminousArgb
+                    } else if (isSingleRowWord) {
+                        val sweepX = LyricsLetterWaveEngine.evaluateWordSweepX(
+                            positionMsExact = posMsExact,
+                            wordStartMs = u.startMs,
+                            wordEndMs = u.endMs,
+                            wordLeftPx = minL,
+                            wordRightPx = maxR,
+                            featherPx = featherPx
+                        )
+                        val sIdx = uIdx.coerceIn(0, unitSweepShaders.lastIndex)
+                        val shader = unitSweepShaders[sIdx]
+                        val matrix = unitShaderMatrices[sIdx]
+                        fgPaint.color = android.graphics.Color.WHITE
+                        matrix.setTranslate(sweepX, 0f)
+                        shader.setLocalMatrix(matrix)
+                        fgPaint.shader = shader
+                    }
+
+                    val uDur = (u.endMs - u.startMs).coerceAtLeast(1L).toDouble()
+                    val uProg = ((posMsExact - u.startMs.toDouble()) / uDur).toFloat().coerceIn(0f, 1f)
+
+                    if (melismaStrength <= 0.01f) {
+                        LyricsLetterWaveEngine.evaluateNormalWordMotion(
+                            positionMsExact = posMsExact,
+                            wordStartMs = u.startMs,
+                            wordEndMs = u.endMs,
+                            fontSizePx = textSizePx,
+                            outResult = wordMotionBuf
+                        )
+                        val wordLift = wordMotionBuf[0]
+                        val wordScale = wordMotionBuf[1]
+                        val wordCenterX = (minL + maxR) * 0.5f
 
                         for (g in u.glyphs) {
                             if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
-                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
-                            val rStarted = safeStarted[lIdx]
-                            val rCompleted = safeCompleted[lIdx]
-
-                            if (!rStarted) {
-                                if (lastShaderMode != 0) {
-                                    fgPaint.shader = null
-                                    fgPaint.color = mutedArgb
-                                    lastShaderMode = 0
-                                    lastMatrixLine = -1
-                                }
-                                nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
-                                continue
+                            if (!unitCompleted && !isSingleRowWord) {
+                                val gFill = LyricsLetterWaveEngine.evaluateGlyphFill(uProg, g.progressStart, g.progressEnd)
+                                fgPaint.shader = null
+                                fgPaint.color = lerp(mutedWordColor, luminousWhite, gFill).toArgb()
                             }
-
-                            if (rCompleted) {
-                                if (lastShaderMode != 1) {
-                                    fgPaint.shader = null
-                                    fgPaint.color = luminousArgb
-                                    lastShaderMode = 1
-                                    lastMatrixLine = -1
-                                }
-                            } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
-                                val shaderIdx = lIdx.coerceIn(0, rowSweepShaders.lastIndex)
-                                val rowShader = rowSweepShaders[shaderIdx]
-                                val rowMatrix = rowShaderMatrices[shaderIdx]
-                                // Reset paint alpha to 255 so mutedWordColor's 34% alpha never multiplies the shader
-                                fgPaint.color = android.graphics.Color.WHITE
-                                rowMatrix.setTranslate(safeSweepX[lIdx], 0f)
-                                rowShader.setLocalMatrix(rowMatrix)
-                                fgPaint.shader = rowShader
-                                lastShaderMode = 2
-                                lastMatrixLine = lIdx
-                            }
-
                             nc.save()
                             if (wordLift > 0.01f) {
                                 nc.translate(0f, -wordLift)
@@ -2158,67 +2142,29 @@ private fun BreathingKaraokeLine(
                             nc.restore()
                         }
                     } else {
-                        var visibleTotal = 0
-                        for (g in u.glyphs) {
-                            if (!g.isWhitespace && g.clusterText.isNotEmpty() && g.rightPx > g.leftPx) visibleTotal++
-                        }
                         var visIdx = 0
                         for (g in u.glyphs) {
                             if (g.isWhitespace || g.clusterText.isEmpty() || g.rightPx <= g.leftPx) continue
                             val curVisIdx = visIdx++
-                            val lIdx = g.lineIndex.coerceIn(0, lineCount - 1)
-                            val rStarted = safeStarted[lIdx]
-                            val rCompleted = safeCompleted[lIdx]
-
-                            if (!rStarted) {
-                                if (lastShaderMode != 0) {
-                                    fgPaint.shader = null
-                                    fgPaint.color = mutedArgb
-                                    lastShaderMode = 0
-                                    lastMatrixLine = -1
-                                }
-                                nc.drawText(g.clusterText, g.leftPx, g.baselinePx, fgPaint)
-                                continue
+                            if (!unitCompleted && !isSingleRowWord) {
+                                val gFill = LyricsLetterWaveEngine.evaluateGlyphFill(uProg, g.progressStart, g.progressEnd)
+                                fgPaint.shader = null
+                                fgPaint.color = lerp(mutedWordColor, luminousWhite, gFill).toArgb()
                             }
-
-                            if (rCompleted) {
-                                if (lastShaderMode != 1) {
-                                    fgPaint.shader = null
-                                    fgPaint.color = luminousArgb
-                                    lastShaderMode = 1
-                                    lastMatrixLine = -1
-                                }
-                            } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
-                                val shaderIdx = lIdx.coerceIn(0, rowSweepShaders.lastIndex)
-                                val rowShader = rowSweepShaders[shaderIdx]
-                                val rowMatrix = rowShaderMatrices[shaderIdx]
-                                // Reset paint alpha to 255 so mutedWordColor's 34% alpha never multiplies the shader
-                                fgPaint.color = android.graphics.Color.WHITE
-                                rowMatrix.setTranslate(safeSweepX[lIdx], 0f)
-                                rowShader.setLocalMatrix(rowMatrix)
-                                fgPaint.shader = rowShader
-                                lastShaderMode = 2
-                                lastMatrixLine = lIdx
-                            }
-
-                            var lift = 0f
-                            var scale = 1f
-                            var spreadX = 0f
-                            if (unitStarted && visibleTotal > 0) {
-                                LyricsLetterWaveEngine.evaluateMelismaGlyphMotion(
-                                    positionMsExact = posMsExact,
-                                    wordStartMs = u.startMs,
-                                    wordEndMs = u.endMs,
-                                    glyphStartFrac = g.progressStart,
-                                    glyphIndexInWord = curVisIdx,
-                                    wordGlyphCount = visibleTotal,
-                                    fontSizePx = textSizePx,
-                                    outResult = wordMotionBuf
-                                )
-                                lift = wordMotionBuf[0]
-                                scale = wordMotionBuf[1]
-                                spreadX = wordMotionBuf[2]
-                            }
+                            LyricsLetterWaveEngine.evaluateMelismaGlyphMotion(
+                                positionMsExact = posMsExact,
+                                wordStartMs = u.startMs,
+                                wordEndMs = u.endMs,
+                                glyphStartFrac = g.progressStart,
+                                glyphIndexInWord = curVisIdx,
+                                wordGlyphCount = visibleTotal,
+                                fontSizePx = textSizePx,
+                                outResult = wordMotionBuf,
+                                intensity = melismaStrength
+                            )
+                            val lift = wordMotionBuf[0]
+                            val scale = wordMotionBuf[1]
+                            val spreadX = wordMotionBuf[2]
 
                             nc.save()
                             if (lift > 0.01f || abs(spreadX) > 0.01f) {
@@ -2242,29 +2188,6 @@ private fun BreathingKaraokeLine(
  * Cascades a soft luminous white-with-faint-tint fill top-to-bottom across wrapped visual rows
  * without distracting per-letter bounce or per-frame allocations.
  */
-@Composable
-private fun AppleInterludeDotsIndicator(
-    progress: Float,
-    dotColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.width(56.dp).height(18.dp)) {
-        val cy = size.height * 0.5f
-        val spacing = 18.dp.toPx()
-        val baseR = 4.6.dp.toPx()
-        for (i in 0 until 3) {
-            val fill = LyricsLetterWaveEngine.evaluateInterludeDotFill(progress, i)
-            val cx = baseR + 2.dp.toPx() + i * spacing
-            val radius = baseR + fill * 1.4.dp.toPx()
-            drawCircle(
-                color = dotColor.copy(alpha = (0.24f + 0.76f * fill).coerceIn(0f, 1f)),
-                radius = radius,
-                center = Offset(cx, cy)
-            )
-        }
-    }
-}
-
 @Composable
 private fun WaterfallLineSyncedText(
     text: String,
@@ -2441,19 +2364,32 @@ internal fun SingleLineLiveLyricTicker(
     val isLive = (activeTimedLine != null && activeTimedLine.text.isNotBlank()) || currentLyricLine.isNotBlank()
 
     AnimatedContent(
-        targetState = displayLine,
+        targetState = activeLineIndex to displayLine,
         transitionSpec = {
             if (reducedMotion) {
-                fadeIn(tween(80)) togetherWith fadeOut(tween(80))
+                (fadeIn(tween(80)) togetherWith fadeOut(tween(80)))
+                    .using(SizeTransform(clip = true))
             } else {
-                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                val movingForward = targetState.first >= initialState.first || initialState.first < 0
+                val enter = slideInVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                ) { h -> if (movingForward) (h * 0.85f).toInt() else -(h * 0.85f).toInt() } +
+                    fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+                val exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                ) { h -> if (movingForward) -(h * 0.85f).toInt() else (h * 0.85f).toInt() } +
+                    fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                (enter togetherWith exit).using(SizeTransform(clip = true))
             }
         },
         contentAlignment = Alignment.Center,
-        modifier = modifier.fillMaxWidth(),
-        label = "singleLineLiveLyricSimple"
-    ) { lineText ->
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+        label = "singleLineLiveLyricVerticalScroll"
+    ) { (_, lineText) ->
         if (lineText.isNotBlank()) {
+            val useHorizontalScroll = !reducedMotion && isLive && isPlaying
             Text(
                 text = lineText,
                 fontFamily = fontFamily,
@@ -2462,8 +2398,22 @@ internal fun SingleLineLiveLyricTicker(
                 color = if (isLive) textColor else mutedColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
+                softWrap = false,
+                overflow = if (useHorizontalScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (useHorizontalScroll) {
+                            Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                initialDelayMillis = 700,
+                                repeatDelayMillis = 1_200,
+                                velocity = 42.dp
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
             )
         }
     }

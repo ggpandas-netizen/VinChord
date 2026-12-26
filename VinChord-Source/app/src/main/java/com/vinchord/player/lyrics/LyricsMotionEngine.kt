@@ -85,7 +85,12 @@ object LyricsTimelineEngine {
                     val wEnd = when {
                         w.endTimeMs > w.timeMs -> w.endTimeMs
                         nextWordStart != null -> nextWordStart
-                        lineEnd > w.timeMs -> lineEnd
+                        lineEnd > w.timeMs -> {
+                            // Cap inferred last-word duration so inter-line silence never masquerades as a held note
+                            val charCount = w.text.count { !it.isWhitespace() }.coerceAtLeast(1)
+                            val inferredDur = (charCount * 95L).coerceIn(360L, 850L)
+                            minOf(lineEnd, w.timeMs + inferredDur)
+                        }
                         else -> w.timeMs + DEFAULT_WORD_MS
                     }
                     spans.add(

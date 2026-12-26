@@ -1,5 +1,19 @@
 [
   {
+    "versionCode": 315,
+    "versionName": "1.0.0-beta.3",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-315",
+    "publishedAt": "2026-12-26",
+    "summary": "Precision Per-Word Lyrics Fill, Proportional Held-Note Emphasis & Animated Player Lyrics",
+    "notes": [
+      "Replaced row-wide karaoke sweeps with per-word isolated linear sweeps and a tight centered feather so unsung words never receive premature color bleed.",
+      "Made held-note emphasis selective and proportional using both total duration and ms-per-character thresholds, preventing ordinary long words and breath-padded line endings from triggering heavy melisma.",
+      "Removed the 3-dot intro and interlude indicator from the lyrics view for a cleaner stage.",
+      "Added directional vertical slide transitions on line changes and smooth horizontal marquee scrolling for long lines in the player lyrics window."
+    ]
+  },
+  {
     "versionCode": 314,
     "versionName": "1.0.0-beta.2",
     "channel": "BETA",
@@ -172,7 +186,7 @@
     "summary": "Mega-Build 1 (Phase 3B + Phase 4): Smart Playlists, 1-5 Star Ratings, User Profile back-gesture fix, tactile press feedback, unified OkHttpClient, Hindi localization, and CI cost optimization.",
     "notes": [
       "Fixed User Profile back gestures by moving Profile and Settings PredictiveBackHandlers inside their top-level overlay scopes so child-screen BackHandlers can never intercept Profile swipe-back",
-      "Added Smart Playlists (Recently Added, Most Played, Never Played, Hi-Res & DSD, Top Rated 4-5\u2605) plus a Custom Rule Filter (sample rate, bit depth, codec, rating) in Playlists",
+      "Added Smart Playlists (Recently Added, Most Played, Never Played, Hi-Res & DSD, Top Rated 4-5★) plus a Custom Rule Filter (sample rate, bit depth, codec, rating) in Playlists",
       "Added 1-5 Star Ratings with Room v5->v6 migration (TrackEntity.rating) and an accessible 48dp star rating picker in the Player controls",
       "Replaced interactive indication=null targets with Material LocalIndication feedback, added shared VinChordHttpClient (OkHttp), extracted AudioDspSettingsSection, added Hindi (values-hi) strings, and optimized GitHub Actions CI to manual dispatch with a single Gradle invocation"
     ]
@@ -198,7 +212,7 @@
     "releaseTag": "v1.0.0-alpha.299-b299",
     "publishedAt": "2026-12-14",
     "summary": "Dynamic Change Record, Legal & Open-Source Notices, Privacy Policy",
-    "notes": "\u2022 Dynamic Change Record in App Updates: View what your currently installed build includes (live-synced with GitHub Releases + offline bundled fallback) plus collapsible history of recent builds.\n\u2022 In-App Legal, Privacy & Open-Source Notices: Added a dedicated screen under Settings \u2192 About & Support covering local-first privacy, library licenses (Media3, Oboe, Coil, Room, Compose, Haze, BeatWeave, Guava, ML Kit), AutoEQ data, font licenses (OFL & Fontshare), and lyrics provider attributions.\n\u2022 Ship-Readiness Repo Hardening: Added LICENSE, PRIVACY.md, full README with tested-devices matrix, and Dependabot configuration."
+    "notes": "• Dynamic Change Record in App Updates: View what your currently installed build includes (live-synced with GitHub Releases + offline bundled fallback) plus collapsible history of recent builds.\n• In-App Legal, Privacy & Open-Source Notices: Added a dedicated screen under Settings → About & Support covering local-first privacy, library licenses (Media3, Oboe, Coil, Room, Compose, Haze, BeatWeave, Guava, ML Kit), AutoEQ data, font licenses (OFL & Fontshare), and lyrics provider attributions.\n• Ship-Readiness Repo Hardening: Added LICENSE, PRIVACY.md, full README with tested-devices matrix, and Dependabot configuration."
   },
   {
     "versionCode": 298,
@@ -207,7 +221,7 @@
     "releaseTag": "v1.0.0-alpha.298-b298",
     "publishedAt": "2026-12-14",
     "summary": "Experimental USB Exclusive Safety Fence & Reboot Breaker",
-    "notes": "\u2022 Experimental USB Exclusive Safety Fence: Explicitly labeled USB Exclusive as Experimental, kept Android Hi-Res as the safe default, and added a risk confirmation gate on MediaTek hosts.\n\u2022 Persistent Kernel-Reboot Breaker: Uses an fsync-backed session marker paired with BOOT_COUNT and kernel boot_id to auto-disable USB Exclusive for a specific DAC + SoC + kernel if a phone restarts.\n\u2022 Compatibility Report & Debug PCM Tap: Added one-tap Markdown compatibility report copying and an opt-in 64 MB Debug PCM Output Tap with ffmpeg/cmp verification commands."
+    "notes": "• Experimental USB Exclusive Safety Fence: Explicitly labeled USB Exclusive as Experimental, kept Android Hi-Res as the safe default, and added a risk confirmation gate on MediaTek hosts.\n• Persistent Kernel-Reboot Breaker: Uses an fsync-backed session marker paired with BOOT_COUNT and kernel boot_id to auto-disable USB Exclusive for a specific DAC + SoC + kernel if a phone restarts.\n• Compatibility Report & Debug PCM Tap: Added one-tap Markdown compatibility report copying and an opt-in 64 MB Debug PCM Output Tap with ffmpeg/cmp verification commands."
   },
   {
     "versionCode": 297,
@@ -216,7 +230,7 @@
     "releaseTag": "v1.0.0-alpha.297-b297",
     "publishedAt": "2026-12-14",
     "summary": "Deep Audit, GPU Shadows & Draw-Phase Lyrics Blur",
-    "notes": "\u2022 OTA Manifest Diagnostics: Added minSupportedVersionCode: 0 compatibility and field-level manifest validation diagnostics.\n\u2022 120 Hz GPU Rendering Polish: Replaced the final live-UI CPU BlurMaskFilter in Playlists with GPU-cached stage shadows and moved Lyrics depth-of-field blur into Draw-phase RenderEffect layers.\n\u2022 Internal Hygiene: Completed SpatialCapabilityProbe naming cleanup and removed redundant non-null assertions in BeatWeave AutoMix."
+    "notes": "• OTA Manifest Diagnostics: Added minSupportedVersionCode: 0 compatibility and field-level manifest validation diagnostics.\n• 120 Hz GPU Rendering Polish: Replaced the final live-UI CPU BlurMaskFilter in Playlists with GPU-cached stage shadows and moved Lyrics depth-of-field blur into Draw-phase RenderEffect layers.\n• Internal Hygiene: Completed SpatialCapabilityProbe naming cleanup and removed redundant non-null assertions in BeatWeave AutoMix."
   },
   {
     "versionCode": 296,
@@ -225,7 +239,7 @@
     "releaseTag": "v1.0.0-alpha.296-b296",
     "publishedAt": "2026-12-14",
     "summary": "Public GitHub OTA Distribution Migration",
-    "notes": "\u2022 Migrated Stable and Beta update checks to direct public GitHub Release manifests on ggpandas-netizen/VinChordOTAUpdate with zero embedded tokens.\n\u2022 Added explicit APK byte-size verification alongside SHA-256, package ID, version code, and release signing-key continuity verification."
+    "notes": "• Migrated Stable and Beta update checks to direct public GitHub Release manifests on ggpandas-netizen/VinChordOTAUpdate with zero embedded tokens.\n• Added explicit APK byte-size verification alongside SHA-256, package ID, version code, and release signing-key continuity verification."
   },
   {
     "versionCode": 295,
@@ -234,6 +248,6 @@
     "releaseTag": "v1.0.0-alpha.295-b295",
     "publishedAt": "2026-12-14",
     "summary": "DSD 2-Stage 64-Bit Decimator Hiss Fix",
-    "notes": "\u2022 Eliminated DSD playback hiss across speakers, headphones, and USB DACs with a 2-stage 64-bit linear-phase Blackman-Harris decimator (-111.54 dB at 44.1 kHz Nyquist).\n\u2022 Updated Auto DSD USB output mode to route safely through PCM on PCM-only USB dongles while preserving explicit DoP Preferred mode."
+    "notes": "• Eliminated DSD playback hiss across speakers, headphones, and USB DACs with a 2-stage 64-bit linear-phase Blackman-Harris decimator (-111.54 dB at 44.1 kHz Nyquist).\n• Updated Auto DSD USB output mode to route safely through PCM on PCM-only USB dongles while preserving explicit DoP Preferred mode."
   }
 ]
