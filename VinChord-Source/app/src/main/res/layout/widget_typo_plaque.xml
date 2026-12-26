@@ -20,7 +20,7 @@
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
         android:paddingTop="10dp"
-        android:paddingBottom="14dp">
+        android:paddingBottom="16dp">
 
         <ImageView
             android:id="@+id/widget_micro_dash"
@@ -40,6 +40,7 @@
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
             android:breakStrategy="balanced"
+            android:ellipsize="end"
             android:fontFamily="serif"
             android:gravity="center"
             android:hyphenationFrequency="none"
@@ -61,6 +62,7 @@
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
             android:breakStrategy="balanced"
+            android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:gravity="center"
             android:hyphenationFrequency="none"

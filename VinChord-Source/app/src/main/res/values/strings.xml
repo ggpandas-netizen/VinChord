@@ -7,12 +7,9 @@
     <string name="widget_floating_sleeve_label">VinChord 4×1 · Floating Sleeve</string>
     <string name="widget_large_label">VinChord 2×2 · Disc Pocket</string>
     <string name="widget_medium_label">VinChord 4×2 · Split Gatefold</string>
-    <string name="widget_lyrics_label">VinChord 4×2 · Vinyl Live Lyrics</string>
     <string name="widget_collector_label">VinChord 4×4 · Collector Showcase</string>
     <string name="widget_empty_title">No record spinning</string>
     <string name="widget_empty_artist">Tap to open VinChord</string>
-    <string name="widget_lyrics_idle">Play a track to see synced lyrics</string>
-    <string name="widget_lyrics_instrumental">Instrumental · No synced lyrics</string>
     <string name="cd_play_pause">Play or pause</string>
     <string name="cd_previous">Previous track</string>
     <string name="cd_next">Next track</string>

@@ -80,7 +80,6 @@ import com.vinchord.player.lyrics.LrcParser
 import com.vinchord.player.lyrics.LyricsProviderSettings
 import com.vinchord.player.lyrics.LyricsSyncType
 import com.vinchord.player.lyrics.ParsedLyrics
-import com.vinchord.player.widget.WidgetLyricsLines
 import com.vinchord.player.widget.WidgetPlaybackSnapshot
 import com.vinchord.player.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -123,7 +122,6 @@ class VinChordPlaybackService : MediaLibraryService() {
     private val speakerRateGuardA = SpeakerRateGuardAudioProcessor()
     private val speakerRateGuardB = SpeakerRateGuardAudioProcessor()
     private var audioTrackStallWatchdogJob: Job? = null
-    private var widgetLyricsJob: Job? = null
     private var usbHealthClearJob: Job? = null
     @Volatile private var stallWatchdogResetNonce: Long = 0L
     @Volatile private var activeIsDeckB: Boolean = false
@@ -1167,7 +1165,6 @@ class VinChordPlaybackService : MediaLibraryService() {
                             formatLabel = buildWidgetFormatLabel(track, container.audioOutputMonitor.status.value.sourceFormat)
                         )
                     )
-                    syncLiveLyricsWidgetState(player ?: exoPlayer, container, forceRefresh = true)
                 }
             }
 
@@ -1314,7 +1311,6 @@ class VinChordPlaybackService : MediaLibraryService() {
                             formatLabel = buildWidgetFormatLabel(track, container.audioOutputMonitor.status.value.sourceFormat)
                         )
                     )
-                    syncLiveLyricsWidgetState(player ?: exoPlayer, container, forceRefresh = true)
                     if (trackId != null) {
                         container.preferencesRepository.savePlaybackCheckpoint(trackId, pos)
                     }
@@ -2314,11 +2310,6 @@ class VinChordPlaybackService : MediaLibraryService() {
                 if (activeP != null && activeP.isPlaying) {
                     container.driverWatchdog.markStable()
                     container.analyticsEngine.onPlaybackHeartbeat()
-                    // Build 266: Standard music widgets are strictly event-driven (zero 5s bitmap redraws).
-                    // Only the opt-in Live Lyrics widget runs a lightweight, screen-aware line-change sync.
-                    if (widgetLyricsJob?.isActive != true && WidgetUpdater.hasActiveLyricsWidgets(applicationContext)) {
-                        syncLiveLyricsWidgetState(activeP, container, forceRefresh = false)
-                    }
                 }
             }
         }
@@ -2429,129 +2420,6 @@ class VinChordPlaybackService : MediaLibraryService() {
         }
     }
 
-    /**
-     * Opt-in, zero-drain Live Lyrics widget synchronizer (Build 266).
-     * Runs only when at least one LiveLyricsWidgetProvider instance is pinned AND playback is active.
-     * Pauses automatically when the screen is off and pushes text-only partial updates strictly
-     * when the active lyric line index changes.
-     */
-    private fun syncLiveLyricsWidgetState(
-        exoPlayer: ExoPlayer,
-        container: com.vinchord.player.di.AppContainer,
-        forceRefresh: Boolean
-    ) {
-        if (!WidgetUpdater.hasActiveLyricsWidgets(applicationContext)) {
-            widgetLyricsJob?.cancel()
-            widgetLyricsJob = null
-            return
-        }
-        if (forceRefresh) {
-            widgetLyricsJob?.cancel()
-            widgetLyricsJob = null
-        } else if (widgetLyricsJob?.isActive == true) {
-            return
-        }
-
-        widgetLyricsJob = serviceScope.launch(Dispatchers.Main.immediate) {
-            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            var cachedTrackId = -1L
-            var cachedParsed: ParsedLyrics? = null
-            var lastPushedTrackId = -1L
-            var lastPushedLineIndex = Int.MIN_VALUE
-
-            while (isActive) {
-                if (!WidgetUpdater.hasActiveLyricsWidgets(applicationContext)) {
-                    break
-                }
-                val activeP = player ?: exoPlayer
-                val playing = activeP.isPlaying
-                val trackId = activeP.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
-                val screenOn = powerManager?.isInteractive != false
-
-                if (trackId != cachedTrackId) {
-                    cachedTrackId = trackId
-                    lastPushedLineIndex = Int.MIN_VALUE
-                    cachedParsed = if (trackId > 0L) {
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                val track = container.database.trackDao().getById(trackId)
-                                if (track != null) {
-                                    val s = container.preferencesRepository.settingsFlow.first()
-                                    val providerSettings = LyricsProviderSettings(
-                                        onlineLyricsEnabled = s.onlineLyricsEnabled,
-                                        enabledOrder = s.lyricsProviderOrder,
-                                        disabledIds = s.disabledLyricsProviders
-                                    ).reconciled()
-                                    container.lyricsRepository.loadLyricsForTrack(
-                                        track = track,
-                                        allowOnline = providerSettings.onlineLyricsEnabled,
-                                        providerSettings = providerSettings
-                                    )
-                                } else {
-                                    val entity = container.database.lyricsDao().getForTrack(trackId)
-                                    entity?.let {
-                                        LrcParser.parse(
-                                            syncedContent = it.syncedLrc,
-                                            plainLyrics = it.plainLyrics,
-                                            source = it.source,
-                                            syncOffsetMs = it.syncOffsetMs
-                                        )
-                                    }
-                                }
-                            }.getOrNull()
-                        }
-                    } else {
-                        null
-                    }
-                }
-
-                if (screenOn) {
-                    val parsed = cachedParsed
-                    val lines = parsed?.lines.orEmpty()
-                    val isSynced = parsed != null &&
-                        (parsed.syncType == LyricsSyncType.LINE_SYNCED || parsed.syncType == LyricsSyncType.WORD_SYNCED) &&
-                        lines.isNotEmpty()
-
-                    if (!isSynced) {
-                        if (lastPushedTrackId != trackId || lastPushedLineIndex != -2) {
-                            lastPushedTrackId = trackId
-                            lastPushedLineIndex = -2
-                            val fallbackCurr = lines.firstOrNull()?.text?.trim().orEmpty()
-                            val fallbackNext = lines.getOrNull(1)?.text?.trim().orEmpty()
-                            WidgetUpdater.updateLiveLyricsTextOnly(
-                                applicationContext,
-                                WidgetLyricsLines(prevLine = "", currLine = fallbackCurr, nextLine = fallbackNext)
-                            )
-                        }
-                    } else {
-                        val posMs = activeP.currentPosition.coerceAtLeast(0L) + parsed.syncOffsetMs
-                        var activeIdx = -1
-                        for (i in lines.indices) {
-                            if (lines[i].timeMs <= posMs) activeIdx = i else break
-                        }
-                        if (activeIdx < 0) activeIdx = 0
-                        if (lastPushedTrackId != trackId || activeIdx != lastPushedLineIndex) {
-                            lastPushedTrackId = trackId
-                            lastPushedLineIndex = activeIdx
-                            val prev = lines.getOrNull(activeIdx - 1)?.text?.trim().orEmpty()
-                            val curr = lines.getOrNull(activeIdx)?.text?.trim().orEmpty()
-                            val next = lines.getOrNull(activeIdx + 1)?.text?.trim().orEmpty()
-                            WidgetUpdater.updateLiveLyricsTextOnly(
-                                applicationContext,
-                                WidgetLyricsLines(prevLine = prev, currLine = curr, nextLine = next)
-                            )
-                        }
-                    }
-                }
-
-                if (!playing) {
-                    // Stop loop cleanly when paused so 0% background work runs while idle
-                    break
-                }
-                delay(if (screenOn) 500L else 2_500L)
-            }
-        }
-    }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return mediaSession
@@ -2683,8 +2551,6 @@ class VinChordPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         audioTrackStallWatchdogJob?.cancel()
         audioTrackStallWatchdogJob = null
-        widgetLyricsJob?.cancel()
-        widgetLyricsJob = null
         usbHealthClearJob?.cancel()
         usbHealthClearJob = null
         runCatching { (application as? VinChordApplication)?.container?.usbExclusiveSafetyGuard?.markSessionClosed() }

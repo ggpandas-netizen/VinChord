@@ -174,19 +174,7 @@
                 android:resource="@xml/widget_medium_info" />
         </receiver>
 
-        <receiver
-            android:name=".widget.LiveLyricsWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_lyrics_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_live_lyrics_info" />
-        </receiver>
-
-        <receiver
+<receiver
             android:name=".widget.CollectorShowcaseWidgetProvider"
             android:exported="true"
             android:label="@string/widget_collector_label">

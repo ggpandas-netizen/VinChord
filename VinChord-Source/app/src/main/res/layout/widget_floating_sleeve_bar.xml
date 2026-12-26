@@ -17,10 +17,10 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="13dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="15dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="14dp">
 
         <ImageView
             android:id="@+id/widget_artwork"
@@ -48,6 +48,7 @@
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:breakStrategy="balanced"
+                android:ellipsize="end"
                 android:fontFamily="serif"
                 android:gravity="center_vertical|start"
                 android:hyphenationFrequency="none"
@@ -69,6 +70,7 @@
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:breakStrategy="balanced"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center_vertical|start"
                 android:hyphenationFrequency="none"

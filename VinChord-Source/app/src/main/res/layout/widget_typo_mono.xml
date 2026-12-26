@@ -17,10 +17,10 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingStart="26dp"
-        android:paddingEnd="26dp"
+        android:paddingStart="28dp"
+        android:paddingEnd="28dp"
         android:paddingTop="10dp"
-        android:paddingBottom="14dp">
+        android:paddingBottom="16dp">
 
         <TextView
             android:id="@+id/widget_artist"
@@ -31,6 +31,7 @@
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
             android:breakStrategy="balanced"
+            android:ellipsize="end"
             android:fontFamily="monospace"
             android:gravity="center"
             android:hyphenationFrequency="none"
@@ -40,7 +41,7 @@
             android:maxLines="2"
             android:text="@string/widget_empty_artist"
             android:textAllCaps="true"
-            android:textColor="#A8F4F1EA"
+            android:textColor="#8A161514"
             android:typeface="monospace" />
 
         <TextView
@@ -53,6 +54,7 @@
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
             android:breakStrategy="balanced"
+            android:ellipsize="end"
             android:fontFamily="monospace"
             android:gravity="center"
             android:hyphenationFrequency="none"
@@ -61,7 +63,7 @@
             android:lineSpacingMultiplier="1.04"
             android:maxLines="2"
             android:text="@string/widget_empty_title"
-            android:textColor="#FFF4F1EA"
+            android:textColor="#FF161514"
             android:textStyle="bold"
             android:typeface="monospace" />
     </LinearLayout>

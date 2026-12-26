@@ -1,5 +1,20 @@
 [
   {
+    "versionCode": 316,
+    "versionName": "1.0.0-beta.4",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-316",
+    "publishedAt": "2026-12-26",
+    "summary": "High-Resolution Vinyl Widgets, Floating Shadows, Layout Alignment & App/System Theme Sync",
+    "notes": [
+      "Upgraded procedural vinyl discs to 768px with scale-aware micro-grooves, bumped artwork sampling to 640px, and increased widget bitmap targets for crisp rendering on high-DPI screens.",
+      "Fixed text and disc overlap on the 4x2 Split Gatefold, 2x2 Top-Pocket Disc, 4x1 Overhang Disc, and 4x4 Collector Showcase widgets with balanced spacing and end-ellipsizing.",
+      "Added 3-layer floating drop shadows under every home screen widget so cards sit cleanly elevated over any wallpaper.",
+      "Fixed 4x1 Studio Mono dark-mode inversion and wired all 7 widgets to follow in-app Light, Dark, AMOLED, and System theme settings immediately.",
+      "Removed the Live Lyrics widget and its background service polling hooks."
+    ]
+  },
+  {
     "versionCode": 315,
     "versionName": "1.0.0-beta.3",
     "channel": "BETA",

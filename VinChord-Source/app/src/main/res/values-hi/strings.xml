@@ -7,12 +7,9 @@
     <string name="widget_floating_sleeve_label">VinChord 4×1 · फ्लोटिंग स्लीव</string>
     <string name="widget_large_label">VinChord 2×2 · डिस्क पॉकेट</string>
     <string name="widget_medium_label">VinChord 4×2 · स्प्लिट गेटफोल्ड</string>
-    <string name="widget_lyrics_label">VinChord 4×2 · लाइव लिरिक्स</string>
     <string name="widget_collector_label">VinChord 4×4 · कलेक्टर शोकेस</string>
     <string name="widget_empty_title">कोई रिकॉर्ड नहीं चल रहा</string>
     <string name="widget_empty_artist">VinChord खोलने के लिए टैप करें</string>
-    <string name="widget_lyrics_idle">सिंक किए गए लिरिक्स देखने के लिए गाना चलाएं</string>
-    <string name="widget_lyrics_instrumental">इंस्ट्रूमेंटल · कोई सिंक लिरिक्स नहीं</string>
     <string name="cd_play_pause">चलाएं या रोकें</string>
     <string name="cd_previous">पिछला ट्रैक</string>
     <string name="cd_next">अगला ट्रैक</string>

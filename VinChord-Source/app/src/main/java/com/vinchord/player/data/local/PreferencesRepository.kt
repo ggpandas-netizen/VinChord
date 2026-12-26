@@ -370,7 +370,11 @@ class PreferencesRepository(private val context: Context) {
         VinChordSettings(
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             themeMode = runCatching {
-                ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name)
+                val raw = prefs[Keys.THEME_MODE] ?: syncPrefs.getString("theme_mode", null) ?: ThemeMode.LIGHT.name
+                if (syncPrefs.getString("theme_mode", null) != raw) {
+                    syncPrefs.edit().putString("theme_mode", raw).apply()
+                }
+                ThemeMode.valueOf(raw)
             }.getOrDefault(ThemeMode.LIGHT),
             highRefreshRate = prefs[Keys.HIGH_REFRESH_RATE] ?: true,
             titleFont = prefs[Keys.FONT_TITLE]?.let { runCatching { VinylFontOption.valueOf(it) }.getOrNull() } ?: VinylFontOption.SATOSHI,
@@ -508,7 +512,9 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
+        syncPrefs.edit().putString("theme_mode", mode.name).apply()
         context.vinchordDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        com.vinchord.player.widget.WidgetUpdater.refreshFromLastState(context.applicationContext)
     }
 
     suspend fun setHighRefreshRate(enabled: Boolean) {
