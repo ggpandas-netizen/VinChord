@@ -1,4 +1,4 @@
-name: Import VinChord Source ZIP
+name: Import VinChord Source ZIP (optional source-only step)
 
 on:
   workflow_dispatch:
@@ -91,7 +91,6 @@ jobs:
           rm -rf VinChord-Source
           mv .vinchord-source-import/VinChord-Source ./VinChord-Source
           rm -rf .vinchord-source-import
-          rm -f -- "$ARCHIVE"
           chmod +x VinChord-Source/gradlew
           git add -A -- VinChord-Source "$ARCHIVE"
           git diff --cached --quiet && { echo "::error::No source changes to import."; exit 1; }
