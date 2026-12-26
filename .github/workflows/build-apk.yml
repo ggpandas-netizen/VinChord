@@ -121,24 +121,30 @@ jobs:
           echo "exit_code=$STATUS" >> "$GITHUB_OUTPUT"
           exit "$STATUS"
 
-      - name: Collect exactly one release APK
+      - name: Collect release APKs for isolated signing
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          apks=(VinChord-Source/app/build/outputs/apk/release/*.apk)
-          if [[ ${#apks[@]} -ne 1 ]]; then
-            echo "::error::Expected exactly one release APK; found ${#apks[@]}."
+          apks=(VinChord-Source/app/build/outputs/apk/release/**/*.apk VinChord-Source/app/build/outputs/apk/release/*.apk)
+          # Deduplicate paths (the glob patterns can overlap).
+          mapfile -t unique_apks < <(printf '%s\\n' "${apks[@]}" | awk 'NF && !seen[$0]++')
+          if [[ ${#unique_apks[@]} -lt 1 ]]; then
+            echo "::error::No release APKs were produced."
             exit 1
           fi
           mkdir -p unsigned
-          cp "${apks[0]}" unsigned/VinChord-release-unsigned.apk
-
+          for apk in "${unique_apks[@]}"; do
+            filename="$(basename "$apk")"
+            cp "$apk" "unsigned/$filename"
+          done
+          echo "Collected ${#unique_apks[@]} release APK(s):"
+          ls -lh unsigned/
       - name: Upload unsigned APK for isolated signing
         uses: actions/upload-artifact@v7
         with:
           name: vinchord-unsigned-release
-          path: unsigned/VinChord-release-unsigned.apk
+          path: unsigned/*.apk
           if-no-files-found: error
           retention-days: 1
 
@@ -213,7 +219,7 @@ jobs:
         with:
           packages: "platform-tools build-tools;37.0.0"
 
-      - name: Sign and verify release APK
+      - name: Sign and verify every release APK
         id: sign
         shell: bash
         env:
@@ -223,7 +229,7 @@ jobs:
           VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/vinchord-sign-diagnostics"
+          mkdir -p "$RUNNER_TEMP/vinchord-sign-diagnostics" output
           for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
             [[ -n "${!name:-}" ]] || { echo "::error::Required signing secret $name is missing."; exit 1; }
           done
@@ -236,44 +242,68 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
           test -x "$ZIPALIGN" && test -x "$APKSIGNER" && test -x "$AAPT2"
-          "$ZIPALIGN" -f -v 4 unsigned/VinChord-release-unsigned.apk aligned.apk
-          mkdir -p output
-          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out output/VinChord-release.apk aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs output/VinChord-release.apk | tee "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt"
-          ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/vinchord-sign-diagnostics/apk-verification.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::APK signing certificate does not match the permanent release key."; exit 1; }
-          PACKAGE="$("$AAPT2" dump packagename output/VinChord-release.apk | tr -d '\r\n')"
-          [[ "$PACKAGE" == "com.vinchord.player" ]] || { echo "::error::Unexpected APK package ID: $PACKAGE"; exit 1; }
-          echo "sha256=$(sha256sum output/VinChord-release.apk | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "Verified package ID and permanent signing certificate."
-
-      - name: Generate OTA-compatible build metadata
+          shopt -s nullglob
+          unsigned_apks=(unsigned/*.apk)
+          [[ ${#unsigned_apks[@]} -gt 0 ]] || { echo "::error::No unsigned APKs were downloaded."; exit 1; }
+          for apk in "${unsigned_apks[@]}"; do
+            filename="$(basename "$apk")"
+            signed="output/$filename"
+            "$ZIPALIGN" -f -v 4 "$apk" "$RUNNER_TEMP/aligned-$filename"
+            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$VINCHORD_KEY_ALIAS" --ks-pass env:VINCHORD_KEYSTORE_PASSWORD --key-pass env:VINCHORD_KEY_PASSWORD --out "$signed" "$RUNNER_TEMP/aligned-$filename"
+            verification="$RUNNER_TEMP/vinchord-sign-diagnostics/$filename-verification.txt"
+            "$APKSIGNER" verify --verbose --print-certs "$signed" | tee "$verification"
+            ACTUAL_CERT="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\\1/p' "$verification" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            [[ -n "$ACTUAL_CERT" && "$ACTUAL_CERT" == "$EXPECTED_CERT" ]] || { echo "::error::Signing certificate mismatch for $filename."; exit 1; }
+            PACKAGE="$("$AAPT2" dump packagename "$signed" | tr -d '\\r\\n')"
+            [[ "$PACKAGE" == "com.vinchord.player" ]] || { echo "::error::Unexpected package ID in $filename: $PACKAGE"; exit 1; }
+            echo "Verified $filename (package=$PACKAGE, certificate=$ACTUAL_CERT)"
+          done
+          echo "signed_apk_count=${#unsigned_apks[@]}" >> "$GITHUB_OUTPUT"
+          echo "All ${#unsigned_apks[@]} APK(s) passed signature and package verification."
+      - name: Generate OTA-compatible build metadata for all APKs
         shell: bash
-        env:
-          RELEASE_SHA256: ${{ steps.sign.outputs.sha256 }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, os, re
+          import hashlib, json, re, subprocess
           from pathlib import Path
+
           gradle = Path("VinChord-Source/app/build.gradle.kts").read_text(encoding="utf-8")
           def required(pattern, label):
               match = re.search(pattern, gradle, re.MULTILINE)
               if not match:
                   raise SystemExit(f"Could not read {label} from app/build.gradle.kts")
               return match.group(1)
-          app_id = required(r'^\s*applicationId\s*=\s*"([^"]+)"', "applicationId")
-          version_code = int(required(r'^\s*versionCode\s*=\s*(\d+)', "versionCode"))
-          version_name = required(r'^\s*versionName\s*=\s*"([^"]+)"', "versionName")
-          apk = Path("output/VinChord-release.apk")
-          sha = hashlib.sha256(apk.read_bytes()).hexdigest()
-          if sha != os.environ["RELEASE_SHA256"]:
-              raise SystemExit("APK checksum changed after signing.")
+
+          app_id = required(r'^\\s*applicationId\\s*=\\s*"([^"]+)"', "applicationId")
+          version_code = int(required(r'^\\s*versionCode\\s*=\\s*(\\d+)', "versionCode"))
+          version_name = required(r'^\\s*versionName\\s*=\\s*"([^"]+)"', "versionName")
+          aapt2 = Path(__import__("os").environ["ANDROID_HOME"]) / "build-tools/37.0.0/aapt2"
+          apks = sorted(Path("output").glob("*.apk"))
+          if not apks:
+              raise SystemExit("No signed APKs are available for metadata generation.")
+
+          artifacts = []
+          for apk in apks:
+              badging = subprocess.check_output([str(aapt2), "dump", "badging", str(apk)], text=True)
+              package = re.search(r"^package: name='([^']+)'", badging, re.MULTILINE)
+              native = re.search(r"^native-code: (.+)$", badging, re.MULTILINE)
+              if not package or package.group(1) != app_id:
+                  raise SystemExit(f"Unexpected or unreadable package ID in {apk.name}.")
+              artifacts.append({
+                  "file": apk.name,
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "size": apk.stat().st_size,
+                  "nativeAbis": native.group(1).strip("'").split("' '") if native else []
+              })
+
           metadata = {
-              "appId": app_id, "versionName": version_name, "versionCode": version_code,
-              "buildVariants": "release", "releaseVerified": True,
-              "releaseApk": "VinChord-release.apk", "releaseSha256": sha,
-              "releaseSize": apk.stat().st_size
+              "appId": app_id,
+              "versionName": version_name,
+              "versionCode": version_code,
+              "buildVariants": "release",
+              "releaseVerified": True,
+              "artifacts": artifacts
           }
           Path("output/build-metadata.json").write_text(json.dumps(metadata, indent=2) + chr(10), encoding="utf-8")
           print(json.dumps(metadata, indent=2))
