@@ -541,7 +541,7 @@ Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeCreate(
         delete dec;
         return 0;
     }
-    return reinterpret_cast<jlong>(dec);
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(dec));
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -555,7 +555,7 @@ Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeDecode(
     jobject outDirectBuffer,
     jint outCapacity
 ) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     if (!dec || !inDirectBuffer || !outDirectBuffer || inOffset < 0 || inLength <= 0 || outCapacity <= 0) {
         return -1;
     }
@@ -572,30 +572,30 @@ Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeDecode(
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeGetSampleRate(JNIEnv*, jobject, jlong handle) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     return dec ? dec->sampleRate() : 0;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeGetChannelCount(JNIEnv*, jobject, jlong handle) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     return dec ? dec->channelCount() : 0;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeGetBitDepth(JNIEnv*, jobject, jlong handle) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     return dec ? dec->bitDepth() : 0;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeGetFrameLength(JNIEnv*, jobject, jlong handle) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     return dec ? dec->frameLength() : 0;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_vinchord_player_audio_decoder_NativeAlacDecoder_nativeDestroy(JNIEnv*, jobject, jlong handle) {
-    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(handle);
+    auto* dec = reinterpret_cast<vinchord::AlacDecoder*>(static_cast<uintptr_t>(handle));
     delete dec;
 }

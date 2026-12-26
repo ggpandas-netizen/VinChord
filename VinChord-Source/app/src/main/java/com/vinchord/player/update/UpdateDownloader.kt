@@ -14,6 +14,26 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 
+
+internal fun isValidResumedContentRange(
+    header: String?,
+    resumeOffset: Long,
+    expectedSize: Long,
+    responseLength: Long
+): Boolean {
+    val match = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
+        .matchEntire(header?.trim().orEmpty()) ?: return false
+    val start = match.groupValues[1].toLongOrNull() ?: return false
+    val end = match.groupValues[2].toLongOrNull() ?: return false
+    val total = match.groupValues[3].toLongOrNull() ?: return false
+    if (end < start) return false
+    val rangeLength = end - start + 1L
+    return start == resumeOffset &&
+        end == expectedSize - 1L &&
+        total == expectedSize &&
+        (responseLength <= 0L || responseLength == rangeLength)
+}
+
 /**
  * Streams signed VinChord update APKs into app-private storage (filesDir/updates/)
  * with space checks, HTTP Range resume after interruptions, duplicate-download avoidance,
@@ -35,7 +55,12 @@ class UpdateDownloader(
     }
 
     fun targetApkFile(manifest: UpdateManifest): File {
-        val safeName = "vinchord_update_${manifest.versionCode}.apk"
+        val abiSuffix = manifest.selectedAbi
+            .takeIf { it.isNotBlank() }
+            ?.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            ?.let { "_$it" }
+            .orEmpty()
+        val safeName = "vinchord_update_${manifest.versionCode}${abiSuffix}.apk"
         return File(updatesDir, safeName)
     }
 
@@ -134,7 +159,26 @@ class UpdateDownloader(
 
             val code = conn.responseCode
             val appendMode = when {
-                code == HttpURLConnection.HTTP_PARTIAL && resumeOffset > 0L -> true
+                code == HttpURLConnection.HTTP_PARTIAL && resumeOffset > 0L -> {
+                    // A 206 response is safe to append only when the server confirms
+                    // the exact byte range and total object size requested.
+                    val validRange = isValidResumedContentRange(
+                        header = conn.getHeaderField("Content-Range"),
+                        resumeOffset = resumeOffset,
+                        expectedSize = manifest.apkSizeBytes,
+                        responseLength = conn.contentLengthLong
+                    )
+                    if (!validRange) {
+                        partFile.delete()
+                        val err = UpdateDownloadState.Error(
+                            message = "Server returned an invalid resume range. The partial download was reset; tap Retry.",
+                            canRetry = true
+                        )
+                        onState(err)
+                        return@withContext err
+                    }
+                    true
+                }
                 code == HttpURLConnection.HTTP_OK -> {
                     resumeOffset = 0L
                     false

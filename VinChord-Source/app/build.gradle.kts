@@ -16,8 +16,8 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 313
-        versionName = "1.0.0-beta.1"
+        versionCode = 314
+        versionName = "1.0.0-beta.2"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
 
@@ -25,9 +25,8 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
+        // Dual-ABI APKs (arm64-v8a + armeabi-v7a) are produced via splits.abi below
+        // with identical applicationId, versionCode, and versionName.
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_SUPPRESS_REGENERATION=ON", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
@@ -91,9 +90,19 @@ android {
     }
 
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 

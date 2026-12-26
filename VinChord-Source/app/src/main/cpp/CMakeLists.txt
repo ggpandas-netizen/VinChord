@@ -25,9 +25,13 @@ target_compile_options(vinchord_audio PRIVATE
 )
 
 target_link_options(vinchord_audio PRIVATE
-    "-Wl,-z,max-page-size=16384"
     "-Wl,--gc-sections"
 )
+if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
+    target_link_options(vinchord_audio PRIVATE
+        "-Wl,-z,max-page-size=16384"
+    )
+endif()
 
 target_link_libraries(vinchord_audio
     oboe::oboe

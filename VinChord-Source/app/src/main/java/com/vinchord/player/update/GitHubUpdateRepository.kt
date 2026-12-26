@@ -79,6 +79,7 @@ class GitHubUpdateRepository(
     private val stableManifestUrl: String = STABLE_MANIFEST_URL,
     private val betaManifestUrl: String = BETA_MANIFEST_URL,
     private val userAgent: String = "VinChord-Android",
+    private val supportedAbisProvider: () -> List<String> = { UpdateManifest.defaultSupportedAbis() },
     private val httpFetcher: ((String) -> HttpResult)? = null
 ) {
     companion object {
@@ -127,15 +128,27 @@ class GitHubUpdateRepository(
         for ((url, expectedChannel) in targets) {
             when (val response = fetchUrl(url)) {
                 is HttpResult.Success -> {
-                    val (parsed, parseReason) = UpdateManifest.parseWithReason(response.body)
+                    val (parsed, parseReason) = UpdateManifest.parseWithReason(
+                        raw = response.body,
+                        supportedAbis = supportedAbisProvider()
+                    )
                     if (parsed == null) {
                         if (firstError == null) {
+                            val isUnsupportedAbi = parseReason?.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX) == true
                             val detail = parseReason?.let { " ($it)" }.orEmpty()
-                            firstError = UpdateCheckResult.Error(
-                                title = "Invalid update manifest",
-                                message = "The ${expectedChannel.label} update manifest could not be validated$detail.",
-                                retryable = true
-                            )
+                            firstError = if (isUnsupportedAbi) {
+                                UpdateCheckResult.Error(
+                                    title = "Unsupported device architecture",
+                                    message = "No compatible APK variant is published for this device$detail.",
+                                    retryable = false
+                                )
+                            } else {
+                                UpdateCheckResult.Error(
+                                    title = "Invalid update manifest",
+                                    message = "The ${expectedChannel.label} update manifest could not be validated$detail.",
+                                    retryable = true
+                                )
+                            }
                         }
                     } else if (parsed.channel != expectedChannel) {
                         if (firstError == null) {

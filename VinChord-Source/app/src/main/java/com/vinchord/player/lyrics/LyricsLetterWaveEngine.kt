@@ -766,7 +766,8 @@ object LyricsLetterWaveEngine {
             val leadStart = u.startMs.toDouble() - leadMs
             val uProg = ((positionMsExact - leadStart) / (uDur + leadMs))
                 .toFloat().coerceIn(0f, 1f)
-            val smoothU = smoothstep(uProg)
+            // Snappy vocal-onset curve (immediate linear attack + gentle ease-out) so fast syllables stay locked
+            val smoothU = (uProg * (1.28f - 0.28f * uProg)).coerceIn(0f, 1f)
 
             var idx = 0
             val glyphs = u.glyphs

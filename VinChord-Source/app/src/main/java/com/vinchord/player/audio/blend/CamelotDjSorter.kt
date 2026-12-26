@@ -119,8 +119,24 @@ object CamelotDjSorter {
             .mapNotNull { i -> summaries[tracks[i].id]?.loudnessDb?.let { db -> db to i } }
             .sortedBy { it.first }
         if (withEnergy.size > 1) {
-            withEnergy.forEachIndexed { rankIdx, (_, trackIdx) ->
-                energyRank[trackIdx] = rankIdx.toDouble() / (withEnergy.size - 1).toDouble()
+            // Tracks with identical measured loudness are tied, not distinct energy ranks.
+            // Assign the group's average rank so stable input order does not create an
+            // artificial energy penalty that can defeat artist/key transition quality.
+            var groupStart = 0
+            while (groupStart < withEnergy.size) {
+                var groupEnd = groupStart + 1
+                val groupDb = withEnergy[groupStart].first
+                while (groupEnd < withEnergy.size &&
+                    abs(withEnergy[groupEnd].first - groupDb) <= 1e-6
+                ) {
+                    groupEnd++
+                }
+                val averageRank = (groupStart + groupEnd - 1) / 2.0
+                val normalizedRank = averageRank / (withEnergy.size - 1).toDouble()
+                for (rankIndex in groupStart until groupEnd) {
+                    energyRank[withEnergy[rankIndex].second] = normalizedRank
+                }
+                groupStart = groupEnd
             }
         }
 

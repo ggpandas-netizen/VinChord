@@ -10,6 +10,17 @@ import org.junit.Test
 
 class UpdateLogicTest {
 
+    @Test
+    fun resumedContentRangeMustMatchRequestedOffsetAndManifestSize() {
+        assertTrue(isValidResumedContentRange("bytes 500-999/1000", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 499-999/1000", 500L, 1000L, 501L))
+        assertFalse(isValidResumedContentRange("bytes 500-998/1000", 500L, 1000L, 499L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/1001", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange(null, 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/*", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/1000", 500L, 1000L, 499L))
+    }
+
     private val validSha = "a".repeat(64)
     private val otherSha = "b".repeat(64)
     private val trustedCertSha = "c".repeat(64)
@@ -384,5 +395,136 @@ class UpdateLogicTest {
         assertTrue(merged[0].isLiveSynced)
         assertEquals(298, merged[1].versionCode)
         assertFalse(merged[1].isLiveSynced)
+    }
+
+    private fun dualArchManifestJson(
+        channel: String = "beta",
+        versionCode: Int = 314,
+        versionName: String = "1.0.0-beta.2"
+    ): String = """
+        {
+          "schemaVersion": 2,
+          "appId": "com.vinchord.player",
+          "channel": "$channel",
+          "versionName": "$versionName",
+          "versionCode": $versionCode,
+          "minSupportedVersionCode": 0,
+          "mandatory": false,
+          "releaseTag": "vinchord-build-$versionCode",
+          "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-$versionCode",
+          "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-arm64-v8a.apk",
+          "sha256": "$validSha",
+          "size": 25000000,
+          "source": {
+            "url": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-Source.zip",
+            "sha256": "$trustedCertSha"
+          },
+          "variants": {
+            "arm64-v8a": {
+              "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-arm64-v8a.apk",
+              "sha256": "$validSha",
+              "size": 25000000
+            },
+            "armeabi-v7a": {
+              "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-armeabi-v7a.apk",
+              "sha256": "$otherSha",
+              "size": 22000000
+            }
+          },
+          "releaseNotes": "Dual-architecture release"
+        }
+    """.trimIndent()
+
+    @Test
+    fun selectsArm64AndArmv7VariantsBySupportedAbis() {
+        val raw = dualArchManifestJson()
+
+        val arm64 = UpdateManifest.fromJson(raw, supportedAbis = listOf("arm64-v8a", "armeabi-v7a"))
+        assertNotNull(arm64)
+        assertEquals("arm64-v8a", arm64!!.selectedAbi)
+        assertEquals("VinChord-arm64-v8a.apk", arm64.apkFileName)
+        assertEquals(validSha, arm64.apkSha256)
+        assertEquals(25_000_000L, arm64.apkSizeBytes)
+        assertNotNull(arm64.sourceArchive)
+        assertEquals(trustedCertSha, arm64.sourceArchive!!.sha256)
+
+        val armv7 = UpdateManifest.fromJson(raw, supportedAbis = listOf("armeabi-v7a"))
+        assertNotNull(armv7)
+        assertEquals("armeabi-v7a", armv7!!.selectedAbi)
+        assertEquals("VinChord-armeabi-v7a.apk", armv7.apkFileName)
+        assertEquals(otherSha, armv7.apkSha256)
+        assertEquals(22_000_000L, armv7.apkSizeBytes)
+
+        val (unsupported, reason) = UpdateManifest.parseWithReason(raw, supportedAbis = listOf("x86_64", "x86"))
+        assertNull(unsupported)
+        assertNotNull(reason)
+        assertTrue(reason!!.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX))
+    }
+
+    @Test
+    fun repositoryRejectsUnsupportedAbiWithoutRetry() = runTest {
+        val repo = GitHubUpdateRepository(
+            supportedAbisProvider = { listOf("x86_64") },
+            httpFetcher = {
+                GitHubUpdateRepository.HttpResult.Success(dualArchManifestJson(channel = "beta", versionCode = 314))
+            }
+        )
+        val res = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 313,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 5000L
+        )
+        assertTrue(res is UpdateCheckResult.Error)
+        assertFalse((res as UpdateCheckResult.Error).retryable)
+    }
+
+    @Test
+    fun rejectsEmptyOrMissingMatchingVariantInDualArchManifest() {
+        val emptyVariantsJson = """
+            {
+              "schemaVersion": 2,
+              "appId": "com.vinchord.player",
+              "channel": "beta",
+              "versionName": "1.0.0-beta.2",
+              "versionCode": 314,
+              "minSupportedVersionCode": 0,
+              "mandatory": false,
+              "releaseTag": "vinchord-build-314",
+              "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-314",
+              "variants": {},
+              "releaseNotes": "Empty variants"
+            }
+        """.trimIndent()
+        val (emptyParsed, emptyReason) = UpdateManifest.parseWithReason(emptyVariantsJson, supportedAbis = listOf("arm64-v8a"))
+        assertNull(emptyParsed)
+        assertEquals("empty variants map", emptyReason)
+
+        val arm64OnlyJson = """
+            {
+              "schemaVersion": 2,
+              "appId": "com.vinchord.player",
+              "channel": "beta",
+              "versionName": "1.0.0-beta.2",
+              "versionCode": 314,
+              "minSupportedVersionCode": 0,
+              "mandatory": false,
+              "releaseTag": "vinchord-build-314",
+              "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-314",
+              "variants": {
+                "arm64-v8a": {
+                  "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-314/VinChord-arm64-v8a.apk",
+                  "sha256": "$validSha",
+                  "size": 25000000
+                }
+              },
+              "releaseNotes": "ARM64 only"
+            }
+        """.trimIndent()
+        val (armv7Parsed, armv7Reason) = UpdateManifest.parseWithReason(arm64OnlyJson, supportedAbis = listOf("armeabi-v7a"))
+        assertNull(armv7Parsed)
+        assertNotNull(armv7Reason)
+        assertTrue(armv7Reason!!.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX))
     }
 }

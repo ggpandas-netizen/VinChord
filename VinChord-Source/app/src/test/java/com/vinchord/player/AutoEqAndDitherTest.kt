@@ -52,8 +52,8 @@ class AutoEqAndDitherTest {
         val frames = 64
         val srcFmt = PcmFormat(sampleRateHz = 44_100, channelCount = 2, sampleFormat = PcmSampleFormat.FLOAT_64)
         val dstFmt = PcmFormat(sampleRateHz = 44_100, channelCount = 2, sampleFormat = PcmSampleFormat.PCM_16)
-        val src = AudioBlock(PcmBuffer.allocateDirect(srcFmt.framesToBytes(frames)), srcFmt)
-        val dst = AudioBlock(PcmBuffer.allocateDirect(dstFmt.framesToBytes(frames)), dstFmt)
+        val src = AudioBlock(PcmBuffer(srcFmt.framesToBytes(frames)), srcFmt)
+        val dst = AudioBlock(PcmBuffer(dstFmt.framesToBytes(frames)), dstFmt)
 
         val sBuf = src.buffer.byteBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until frames * 2) {

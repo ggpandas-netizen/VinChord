@@ -650,7 +650,10 @@ fun LyricsScreen(
                             }
                             val animAlpha by animateFloatAsState(
                                 targetValue = targetAlpha,
-                                animationSpec = tween(durationMillis = if (reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
+                                animationSpec = tween(
+                                    durationMillis = if (reducedMotion) 0 else if (isActive) 110 else 260,
+                                    easing = FastOutSlowInEasing
+                                ),
                                 label = "lyricLineAlphaLand"
                             )
                             val landDist = if (activeIndex >= 0) abs(idx - activeIndex) else 99
@@ -948,7 +951,10 @@ fun LyricsScreen(
                                     }
                                     val animAlpha by animateFloatAsState(
                                         targetValue = targetAlpha,
-                                        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 340, easing = FastOutSlowInEasing),
+                                        animationSpec = tween(
+                                            durationMillis = if (reducedMotion) 0 else if (isActive) 110 else 280,
+                                            easing = FastOutSlowInEasing
+                                        ),
                                         label = "lyricLineAlpha"
                                     )
 
@@ -1601,6 +1607,7 @@ internal fun CoordinatedLyricLineRow(
                     words = timedLine.words,
                     lineEndMs = timedLine.endMs,
                     playbackClock = playbackClock,
+                    syncOffsetMs = timeline.syncOffsetMs,
                     fontFamily = fontFamily,
                     fontSizeSp = effectiveFontSizeSp,
                     lineHeightSp = effectiveLineHeightSp,
@@ -1740,6 +1747,7 @@ internal fun CoordinatedLyricLineRow(
                     lineStartMs = timedLine.startMs,
                     lineEndMs = timedLine.endMs,
                     playbackClock = playbackClock,
+                    syncOffsetMs = timeline.syncOffsetMs,
                     fontFamily = fontFamily,
                     fontSizeSp = effectiveFontSizeSp,
                     lineHeightSp = effectiveLineHeightSp,
@@ -1822,6 +1830,7 @@ private fun BreathingKaraokeLine(
     words: List<TimedWordSpan>,
     lineEndMs: Long,
     playbackClock: LyricsPlaybackClock,
+    syncOffsetMs: Long = 0L,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontSizeSp: Float,
     lineHeightSp: Float,
@@ -1888,16 +1897,19 @@ private fun BreathingKaraokeLine(
             letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
         }
     }
-    val sweepShader = remember(luminousWhite, mutedWordColor, featherPx) {
-        LinearGradient(
-            -featherPx, 0f, featherPx, 0f,
-            intArrayOf(luminousWhite.toArgb(), luminousWhite.toArgb(), mutedWordColor.toArgb()),
-            floatArrayOf(0f, 0.42f, 1f),
-            Shader.TileMode.CLAMP
-        )
-    }
-    val shaderMatrix = remember { Matrix() }
     val rowBufferSize = (waveData?.lineBounds?.size ?: 1).coerceAtLeast(1)
+    // Per-row isolated LinearGradient & Matrix instances so HWUI RecordingCanvas never clobbers earlier rows
+    val rowSweepShaders = remember(luminousWhite, mutedWordColor, featherPx, rowBufferSize) {
+        Array(rowBufferSize) {
+            LinearGradient(
+                -featherPx, 0f, featherPx, 0f,
+                intArrayOf(luminousWhite.toArgb(), luminousWhite.toArgb(), mutedWordColor.toArgb()),
+                floatArrayOf(0f, 0.42f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+    }
+    val rowShaderMatrices = remember(rowBufferSize) { Array(rowBufferSize) { Matrix() } }
     val rowStartedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
     val rowCompletedBuf = remember(rowBufferSize) { BooleanArray(rowBufferSize) }
     val rowSweepXBuf = remember(rowBufferSize) { FloatArray(rowBufferSize) }
@@ -1906,7 +1918,7 @@ private fun BreathingKaraokeLine(
     Text(
         text = lineText,
         fontFamily = fontFamily,
-        color = Color.Transparent,
+        color = if (textLayout == null || waveData == null) mutedWordColor else Color.Transparent,
         fontSize = fontSizeSp.sp,
         fontWeight = fontWeight,
         letterSpacing = (-0.5).sp,
@@ -1916,10 +1928,14 @@ private fun BreathingKaraokeLine(
         textAlign = textAlign,
         onTextLayout = { textLayout = it },
         modifier = modifier.drawWithContent {
-            val layout = textLayout ?: return@drawWithContent
-            val data = waveData ?: return@drawWithContent
+            val layout = textLayout
+            val data = waveData
+            if (layout == null || data == null) {
+                drawContent()
+                return@drawWithContent
+            }
             val timeline = data.timeline
-            val posMsExact = playbackClock.positionMsExact
+            val posMsExact = playbackClock.positionMsExact + syncOffsetMs.toDouble()
 
             if (reducedMotion || timeline.visibleGlyphCount == 0) {
                 drawText(textLayoutResult = layout, color = luminousWhite)
@@ -2119,9 +2135,14 @@ private fun BreathingKaraokeLine(
                                     lastMatrixLine = -1
                                 }
                             } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
-                                fgPaint.shader = sweepShader
-                                shaderMatrix.setTranslate(safeSweepX[lIdx], 0f)
-                                sweepShader.setLocalMatrix(shaderMatrix)
+                                val shaderIdx = lIdx.coerceIn(0, rowSweepShaders.lastIndex)
+                                val rowShader = rowSweepShaders[shaderIdx]
+                                val rowMatrix = rowShaderMatrices[shaderIdx]
+                                // Reset paint alpha to 255 so mutedWordColor's 34% alpha never multiplies the shader
+                                fgPaint.color = android.graphics.Color.WHITE
+                                rowMatrix.setTranslate(safeSweepX[lIdx], 0f)
+                                rowShader.setLocalMatrix(rowMatrix)
+                                fgPaint.shader = rowShader
                                 lastShaderMode = 2
                                 lastMatrixLine = lIdx
                             }
@@ -2168,9 +2189,14 @@ private fun BreathingKaraokeLine(
                                     lastMatrixLine = -1
                                 }
                             } else if (lastShaderMode != 2 || lIdx != lastMatrixLine) {
-                                fgPaint.shader = sweepShader
-                                shaderMatrix.setTranslate(safeSweepX[lIdx], 0f)
-                                sweepShader.setLocalMatrix(shaderMatrix)
+                                val shaderIdx = lIdx.coerceIn(0, rowSweepShaders.lastIndex)
+                                val rowShader = rowSweepShaders[shaderIdx]
+                                val rowMatrix = rowShaderMatrices[shaderIdx]
+                                // Reset paint alpha to 255 so mutedWordColor's 34% alpha never multiplies the shader
+                                fgPaint.color = android.graphics.Color.WHITE
+                                rowMatrix.setTranslate(safeSweepX[lIdx], 0f)
+                                rowShader.setLocalMatrix(rowMatrix)
+                                fgPaint.shader = rowShader
                                 lastShaderMode = 2
                                 lastMatrixLine = lIdx
                             }
@@ -2245,6 +2271,7 @@ private fun WaterfallLineSyncedText(
     lineStartMs: Long,
     lineEndMs: Long,
     playbackClock: LyricsPlaybackClock,
+    syncOffsetMs: Long = 0L,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontSizeSp: Float,
     lineHeightSp: Float,
@@ -2289,20 +2316,23 @@ private fun WaterfallLineSyncedText(
             letterSpacing = (-0.5f / fontSizeSp.coerceAtLeast(1f))
         }
     }
-    val waterfallShader = remember(luminousWhite, edgeShimmerColor, featherPx) {
-        LinearGradient(
-            0f, -featherPx, 0f, featherPx * 0.45f,
-            intArrayOf(luminousWhite.toArgb(), edgeShimmerColor.toArgb(), android.graphics.Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
+    val wfRowCount = (textLayout?.lineCount ?: 1).coerceAtLeast(1)
+    val waterfallShaders = remember(luminousWhite, edgeShimmerColor, featherPx, wfRowCount) {
+        Array(wfRowCount) {
+            LinearGradient(
+                0f, -featherPx, 0f, featherPx * 0.45f,
+                intArrayOf(luminousWhite.toArgb(), edgeShimmerColor.toArgb(), android.graphics.Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
     }
-    val shaderMatrix = remember { Matrix() }
+    val waterfallMatrices = remember(wfRowCount) { Array(wfRowCount) { Matrix() } }
 
     Text(
         text = text,
         fontFamily = fontFamily,
-        color = Color.Transparent,
+        color = if (textLayout == null) mutedWordColor else Color.Transparent,
         fontSize = fontSizeSp.sp,
         fontWeight = fontWeight,
         letterSpacing = (-0.5).sp,
@@ -2310,9 +2340,13 @@ private fun WaterfallLineSyncedText(
         textAlign = textAlign,
         onTextLayout = { textLayout = it },
         modifier = modifier.drawWithContent {
-            val layout = textLayout ?: return@drawWithContent
+            val layout = textLayout
+            if (layout == null) {
+                drawContent()
+                return@drawWithContent
+            }
             val rowCount = layout.lineCount.coerceAtLeast(1)
-            val posMsExact = playbackClock.positionMsExact
+            val posMsExact = playbackClock.positionMsExact + syncOffsetMs.toDouble()
 
             drawIntoCanvas { composeCanvas ->
                 val nc = composeCanvas.nativeCanvas
@@ -2346,9 +2380,13 @@ private fun WaterfallLineSyncedText(
                             fillPaint.clearShadowLayer()
                         } else {
                             val fillY = top + (bottom - top) * rowFill
-                            shaderMatrix.setTranslate(0f, fillY)
-                            waterfallShader.setLocalMatrix(shaderMatrix)
-                            fillPaint.shader = waterfallShader
+                            val sIdx = r.coerceIn(0, waterfallShaders.lastIndex)
+                            val rowWfShader = waterfallShaders[sIdx]
+                            val rowWfMatrix = waterfallMatrices[sIdx]
+                            fillPaint.color = android.graphics.Color.WHITE
+                            rowWfMatrix.setTranslate(0f, fillY)
+                            rowWfShader.setLocalMatrix(rowWfMatrix)
+                            fillPaint.shader = rowWfShader
                             fillPaint.setShadowLayer(glowBlurPx, 0f, 0f, glowColor.copy(alpha = glowAlpha).toArgb())
                             nc.drawText(rowText, left, baseline, fillPaint)
                             fillPaint.clearShadowLayer()

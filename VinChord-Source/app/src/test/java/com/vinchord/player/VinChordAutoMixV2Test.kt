@@ -182,7 +182,8 @@ class VinChordAutoMixV2Test {
     fun crossover3Band64_isBitExactNeutralAndAttenuatesBassWhenCut() {
         val crossover = DjCrossover3Band64(220.0, 2800.0)
         crossover.configure(48_000)
-        val frames = 512
+        // Allow the documented 10ms gain smoother to settle before measuring attenuation.
+        val frames = 8_192
         val neutral = DoubleArray(frames * 2) { idx -> sin(2.0 * PI * 80.0 * (idx / 2) / 48_000.0) * 0.5 }
         val original = neutral.copyOf()
 
@@ -193,8 +194,9 @@ class VinChordAutoMixV2Test {
 
         val cut = original.copyOf()
         crossover.processInPlaceFloat64(cut, frames, 2, 0.0, 1.0, 1.0)
-        val tailEnergyOrig = original.drop(frames).sumOf { abs(it) }
-        val tailEnergyCut = cut.drop(frames).sumOf { abs(it) }
+        val settledTailStart = (frames / 2) * 2
+        val tailEnergyOrig = original.drop(settledTailStart).sumOf { abs(it) }
+        val tailEnergyCut = cut.drop(settledTailStart).sumOf { abs(it) }
         assertTrue("80Hz sub-bass should be strongly attenuated when lowGain=0", tailEnergyCut < tailEnergyOrig * 0.25)
     }
 

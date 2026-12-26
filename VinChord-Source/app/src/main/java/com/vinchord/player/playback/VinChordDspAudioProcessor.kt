@@ -414,7 +414,10 @@ class VinChordDspAudioProcessor : BaseAudioProcessor() {
             if (absPeak <= LIMITER_KNEE) return absPeak
             val excess = absPeak - LIMITER_KNEE
             val headroom = 1.0f - LIMITER_KNEE
-            return LIMITER_KNEE + headroom * tanh((excess / headroom).toDouble()).toFloat()
+            val limited = LIMITER_KNEE + headroom * tanh((excess / headroom).toDouble()).toFloat()
+            // tanh() can round to exactly 1.0f for very hot inputs; retain a strict
+            // sub-full-scale ceiling so downstream integer conversion never clips.
+            return minOf(limited, java.lang.Math.nextDown(1.0f))
         }
     }
 }

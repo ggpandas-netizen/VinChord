@@ -248,31 +248,35 @@ data class LyricsProviderSettings(
     }
 
     fun enableProvider(id: String): LyricsProviderSettings {
-        val rec = reconciled()
-        if (id in rec.enabledOrder) return rec
-        return rec.copy(
-            enabledOrder = rec.enabledOrder + id,
-            disabledIds = rec.disabledIds - id
+        // Apply the user's action to the explicitly persisted order first. Reconciliation is
+        // intentionally deferred until persistence/resolution so newly-added default providers
+        // cannot jump ahead of a provider the user just enabled.
+        if (id !in LyricsProviderCatalog.BY_ID) return this
+        if (id in enabledOrder) return copy(disabledIds = disabledIds - id)
+        return copy(
+            enabledOrder = enabledOrder + id,
+            disabledIds = disabledIds - id
         )
     }
 
     fun disableProvider(id: String): LyricsProviderSettings {
-        val rec = reconciled()
-        return rec.copy(
-            enabledOrder = rec.enabledOrder.filterNot { it == id },
-            disabledIds = rec.disabledIds + id
+        if (id !in LyricsProviderCatalog.BY_ID) return this
+        return copy(
+            enabledOrder = enabledOrder.filterNot { it == id },
+            disabledIds = disabledIds + id
         )
     }
 
     fun moveEnabled(fromIndex: Int, toIndex: Int): LyricsProviderSettings {
-        val rec = reconciled()
-        if (fromIndex !in rec.enabledOrder.indices || toIndex !in rec.enabledOrder.indices || fromIndex == toIndex) {
-            return rec
+        // Do not reconcile here: that would append catalog defaults before the user finishes
+        // reordering and changes the meaning of the indices they acted on.
+        if (fromIndex !in enabledOrder.indices || toIndex !in enabledOrder.indices || fromIndex == toIndex) {
+            return this
         }
-        val mutable = rec.enabledOrder.toMutableList()
+        val mutable = enabledOrder.toMutableList()
         val item = mutable.removeAt(fromIndex)
         mutable.add(toIndex, item)
-        return rec.copy(enabledOrder = mutable)
+        return copy(enabledOrder = mutable)
     }
 
     companion object {

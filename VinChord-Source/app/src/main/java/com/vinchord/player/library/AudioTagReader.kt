@@ -158,10 +158,11 @@ object AudioTagReader {
 
     fun isCachedArtworkHealthy(uriStr: String): Boolean {
         if (uriStr.isBlank()) return false
-        if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) return true
-        if (uriStr.startsWith("file://")) {
-            return runCatching {
-                val path = java.net.URI(uriStr).path ?: return@runCatching false
+        val parsed = runCatching { java.net.URI(uriStr) }.getOrNull() ?: return false
+        return when (parsed.scheme?.lowercase()) {
+            "http", "https" -> true
+            "file" -> runCatching {
+                val path = parsed.path ?: return@runCatching false
                 val f = File(path)
                 if (!f.exists() || !f.isFile || f.length() < 32L) return@runCatching false
                 val head = ByteArray(32)
@@ -170,8 +171,11 @@ object AudioTagReader {
                 }
                 isValidImageBytes(head)
             }.getOrDefault(false)
+            // Content-provider URIs cannot be validated without a Context/ContentResolver;
+            // stale MediaStore album-art URIs are handled separately by isStaleMediaStoreAlbumArt.
+            "content" -> true
+            else -> false
         }
-        return true
     }
 
     fun cacheArtworkBytes(context: Context, bytes: ByteArray?): String {

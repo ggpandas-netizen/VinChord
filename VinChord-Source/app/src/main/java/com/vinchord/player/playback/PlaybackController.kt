@@ -375,7 +375,7 @@ class PlaybackController(
                     val nearBlendCue = maybeTriggerAutoCrossfade(c, pos, dur)
                     val tickDelay = when {
                         nearAbLoop || nearBlendCue -> 50L
-                        uiVisible -> 200L
+                        uiVisible -> 60L
                         else -> 2_000L
                     }
                     delay(tickDelay)

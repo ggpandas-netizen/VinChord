@@ -14,7 +14,7 @@ import java.io.File
 class BetaReadinessTest {
 
     @Test
-    fun bundledChangelogJson_containsBuild303Beta1AndDescendingOrder() {
+    fun bundledChangelogJson_containsCurrentBuild314Beta2AndDescendingOrder() {
         val candidates = listOf(
             File("src/main/assets/changelog.json"),
             File("app/src/main/assets/changelog.json")
@@ -26,8 +26,8 @@ class BetaReadinessTest {
         assertTrue("Expected at least 1 changelog entry", arr.length() >= 1)
 
         val latest = arr.getJSONObject(0)
-        assertEquals(310, latest.getInt("versionCode"))
-        assertEquals("1.0.0-beta.1", latest.getString("versionName"))
+        assertEquals(314, latest.getInt("versionCode"))
+        assertEquals("1.0.0-beta.2", latest.getString("versionName"))
         assertTrue(latest.getJSONArray("notes").length() >= 3)
 
         var prevCode = Int.MAX_VALUE
