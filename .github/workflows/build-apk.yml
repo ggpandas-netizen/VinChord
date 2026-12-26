@@ -296,6 +296,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           tag="vinchord-build-$VERSION_CODE"
           git tag -a "$tag" -m "VinChord successful release build $VERSION_CODE"
           git push origin "refs/tags/$tag"
