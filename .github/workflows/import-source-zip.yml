@@ -1,92 +1,108 @@
-name: Import source ZIP
+name: Import VinChord Source ZIP
 
 on:
   workflow_dispatch:
     inputs:
       archive_path:
-        description: "Repository path of the uploaded ZIP"
-        required: true
-        default: "incoming/VinChord_312_Final_SourceMigration.zip"
+        description: "Optional ZIP path in incoming/. Leave blank if only one ZIP is there."
+        required: false
+        default: ""
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: source-zip-import
+  group: vinchord-source-import
   cancel-in-progress: false
 
 jobs:
   import:
     if: github.ref == 'refs/heads/migration/source-folder-build-312'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout migration branch
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: migration/source-folder-build-312
           fetch-depth: 0
 
-      - name: Validate and extract source archive
+      - name: Validate and extract ZIP
+        id: source
         env:
-          ARCHIVE_PATH: ${{ inputs.archive_path }}
+          REQUESTED: ${{ inputs.archive_path }}
+        shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, pathlib, zipfile
-          raw_path = os.environ["ARCHIVE_PATH"]
-          archive = pathlib.Path(raw_path)
-          if archive.is_absolute() or ".." in archive.parts or not raw_path.startswith("incoming/"):
-              raise SystemExit("archive_path must be a safe relative path inside incoming/")
-          if not archive.is_file() or archive.suffix.lower() != ".zip":
-              raise SystemExit(f"ZIP not found: {archive}")
-          destination = pathlib.Path(".__source_import")
-          destination.mkdir(exist_ok=True)
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os,pathlib,shutil,stat,zipfile,re
+          requested=os.environ.get("REQUESTED","").strip()
+          if requested:
+              p=pathlib.PurePosixPath(requested.replace("\\","/"))
+              if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0]!="incoming": raise SystemExit("archive_path must be inside incoming/")
+              archive=pathlib.Path(*p.parts)
+          else:
+              files=sorted(pathlib.Path("incoming").glob("*.zip")) if pathlib.Path("incoming").is_dir() else []
+              if len(files)!=1: raise SystemExit(f"Expected one ZIP in incoming/, found {len(files)}.")
+              archive=files[0]
+          if not archive.is_file(): raise SystemExit(f"ZIP not found: {archive}")
+          temp=pathlib.Path(".vinchord-source-import")
+          if temp.exists(): shutil.rmtree(temp)
+          temp.mkdir()
+          count=0
           with zipfile.ZipFile(archive) as z:
-              bad = z.testzip()
-              if bad:
-                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              bad=z.testzip()
+              if bad: raise SystemExit(f"Corrupt ZIP member: {bad}")
               for info in z.infolist():
-                  name = info.filename.replace("\\", "/")
-                  p = pathlib.PurePosixPath(name)
-                  if p.is_absolute() or ".." in p.parts or ".git" in p.parts:
-                      raise SystemExit(f"Unsafe ZIP path: {name}")
-                  if info.is_dir():
-                      continue
-                  target = destination.joinpath(*p.parts)
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  with z.open(info) as src, target.open("wb") as dst:
-                      dst.write(src.read())
-          if not any(destination.iterdir()):
-              raise SystemExit("ZIP contains no files")
-          print(f"Extracted {sum(1 for p in destination.rglob('*') if p.is_file())} files")
+                  name=info.filename.replace("\\","/")
+                  p=pathlib.PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts or ".git" in p.parts: raise SystemExit(f"Unsafe ZIP path: {name}")
+                  if info.is_dir(): continue
+                  if not p.parts or p.parts[0]!="VinChord-Source": raise SystemExit(f"Unexpected ZIP root: {name}")
+                  if ((info.external_attr>>16)&0o170000)==stat.S_IFLNK: raise SystemExit(f"Symlink rejected: {name}")
+                  target=temp.joinpath(*p.parts); target.parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(info) as src,target.open("wb") as dst: shutil.copyfileobj(src,dst)
+                  count+=1
+                  if count>20000: raise SystemExit("Too many files in source ZIP.")
+          src=temp/"VinChord-Source"
+          required=["gradlew","gradle/wrapper/gradle-wrapper.jar","gradle/wrapper/gradle-wrapper.properties","settings.gradle.kts","build.gradle.kts","gradle.properties","app/build.gradle.kts","app/src/main/cpp/CMakeLists.txt"]
+          missing=[x for x in required if not (src/x).is_file()]
+          if missing: raise SystemExit("Missing required project files: "+", ".join(missing))
+          text=(src/"app/build.gradle.kts").read_text()
+          def get(p):
+              m=re.search(p,text,re.M)
+              if not m: raise SystemExit("Could not parse application version.")
+              return m.group(1)
+          app=get(r'^\s*applicationId\s*=\s*"([^"]+)"')
+          code=get(r'^\s*versionCode\s*=\s*(\d+)')
+          name=get(r'^\s*versionName\s*=\s*"([^"]+)"')
+          if app!="com.vinchord.player" or int(code)<1: raise SystemExit("Unexpected app ID or versionCode.")
+          print(f"archive_path={archive.as_posix()}")
+          print(f"version_code={code}")
+          print(f"version_name={name}")
           PY
 
-      - name: Install extracted source
+      - name: Replace old source tree and remove uploaded ZIP
         env:
-          ARCHIVE_PATH: ${{ inputs.archive_path }}
+          ARCHIVE: ${{ steps.source.outputs.archive_path }}
         run: |
           set -euo pipefail
-          # Keep repository workflow files unchanged: GITHUB_TOKEN cannot push workflow changes.
-          rm -rf .__source_import/.github
-          cp -a .__source_import/. .
-          rm -rf .__source_import
-          rm -f -- "$ARCHIVE_PATH"
-          test -f VinChord-Source/gradlew
-          test -f VinChord-Source/settings.gradle.kts
-          test -f VinChord-Source/app/build.gradle.kts
+          test -d .vinchord-source-import/VinChord-Source
+          rm -rf VinChord-Source
+          mv .vinchord-source-import/VinChord-Source ./VinChord-Source
+          rm -rf .vinchord-source-import
+          rm -f -- "$ARCHIVE"
           chmod +x VinChord-Source/gradlew
-          git status --short
+          git add -A -- VinChord-Source "$ARCHIVE"
+          git diff --cached --quiet && { echo "::error::No source changes to import."; exit 1; }
 
-      - name: Commit imported source
+      - name: Commit source import (does not start a build)
+        env:
+          VERSION_CODE: ${{ steps.source.outputs.version_code }}
+          VERSION_NAME: ${{ steps.source.outputs.version_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No changes to import."
-            exit 1
-          fi
-          git commit -m "Import VinChord source migration"
+          git commit -m "Import VinChord $VERSION_NAME source (build $VERSION_CODE)"
           git push origin HEAD:migration/source-folder-build-312

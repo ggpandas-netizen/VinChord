@@ -1,37 +1,11 @@
-name: Publish VinChord OTA Update
+name: Recover VinChord OTA Publication
 
 on:
   workflow_dispatch:
     inputs:
       build_run_id:
-        description: "Successful build workflow run ID"
+        description: "Successful Build and Publish VinChord Release run ID"
         required: true
-        type: string
-      artifact_name:
-        description: "Exact APK artifact name from that build run"
-        required: true
-        type: string
-      channel:
-        description: "Update channel to publish"
-        required: true
-        default: beta
-        type: choice
-        options:
-          - beta
-          - stable
-      release_notes:
-        description: "What changed in this version"
-        required: true
-        type: string
-      mandatory_update:
-        description: "Mark this update as mandatory"
-        required: false
-        default: false
-        type: boolean
-      min_supported_version_code:
-        description: "Minimum app versionCode allowed (0 means no minimum)"
-        required: false
-        default: "0"
         type: string
 
 permissions:
@@ -39,225 +13,133 @@ permissions:
   actions: read
 
 concurrency:
-  group: vinchord-ota-${{ inputs.channel }}
+  group: vinchord-ota-recovery
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Verify and publish OTA
+  recover:
+    if: github.ref == 'refs/heads/migration/source-folder-build-312'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - name: Validate source build run
-        shell: bash
+      - name: Validate successful build run
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          BUILD_RUN_ID: ${{ inputs.build_run_id }}
-          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        shell: bash
         run: |
           set -euo pipefail
-          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
-          RUN_JSON="$(gh api "repos/$REPOSITORY/actions/runs/$BUILD_RUN_ID")"
-          [[ "$(jq -r '.status' <<<"$RUN_JSON")" == "completed" ]] || { echo "::error::Selected build run is not completed."; exit 1; }
-          [[ "$(jq -r '.conclusion' <<<"$RUN_JSON")" == "success" ]] || { echo "::error::Selected build run did not succeed."; exit 1; }
-          [[ "$(jq -r '.head_branch' <<<"$RUN_JSON")" == "main" ]] || { echo "::error::Only builds from main can be published."; exit 1; }
-          [[ "$(jq -r '.path' <<<"$RUN_JSON")" == .github/workflows/build-apk.yml* ]] || { echo "::error::Run did not originate from the VinChord APK build workflow."; exit 1; }
-          RUN_REPO="$(jq -r '.repository.full_name' <<<"$RUN_JSON")"
-          [[ "$RUN_REPO" == "$REPOSITORY" ]] || { echo "::error::Build run repository mismatch."; exit 1; }
-          ARTIFACTS="$(gh api "repos/$REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts")"
-          if ! jq -e --arg name "$ARTIFACT_NAME" '.artifacts[] | select(.name == $name and .expired == false)' <<<"$ARTIFACTS" >/dev/null; then
-            echo "::error::The named artifact does not exist or has expired in the selected run."
-            exit 1
-          fi
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Run ID must be numeric."; exit 1; }
+          r="$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID")"
+          [[ "$(jq -r .status <<<"$r")" == completed && "$(jq -r .conclusion <<<"$r")" == success ]] || { echo "::error::Build run did not succeed."; exit 1; }
+          [[ "$(jq -r .head_branch <<<"$r")" == migration/source-folder-build-312 && "$(jq -r .path <<<"$r")" == .github/workflows/build-apk.yml* ]] || { echo "::error::Run is not the migration-branch VinChord build."; exit 1; }
 
-      - name: Download selected build artifact
-        uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v7
         with:
-          name: ${{ inputs.artifact_name }}
-          path: downloaded
+          name: VinChord-release
+          path: recovered
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Validate build metadata and release APK
-        id: metadata
-        shell: bash
-        env:
-          MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
-        run: |
-          set -euo pipefail
-          META="downloaded/build-metadata.json"
-          [[ -s "$META" ]] || { echo "::error::build-metadata.json is missing."; exit 1; }
-          [[ "$MIN_SUPPORTED" =~ ^[0-9]+$ ]] || { echo "::error::Minimum supported versionCode must be a non-negative integer."; exit 1; }
-          jq -e '.releaseVerified == true and (.versionCode|type == "number") and (.versionName|type == "string") and (.appId|type == "string") and (.releaseApk|type == "string") and (.releaseSha256|type == "string")' "$META" >/dev/null
-          APK_NAME="$(basename "$(jq -r '.releaseApk' "$META")")"
-          [[ -n "$APK_NAME" && "$APK_NAME" != "." && "$APK_NAME" != "/" ]] || { echo "::error::Invalid release APK path in metadata."; exit 1; }
-          APK="downloaded/$APK_NAME"
-          [[ -s "$APK" ]] || { echo "::error::Release APK named in metadata is missing."; exit 1; }
-          ACTUAL_SHA="$(sha256sum "$APK" | awk '{print $1}')"
-          EXPECTED_SHA="$(jq -r '.releaseSha256' "$META")"
-          [[ "$ACTUAL_SHA" == "$EXPECTED_SHA" ]] || { echo "::error::APK SHA-256 does not match build metadata."; exit 1; }
-          VERSION_CODE="$(jq -r '.versionCode' "$META")"
-          VERSION_NAME="$(jq -r '.versionName' "$META")"
-          APP_ID="$(jq -r '.appId' "$META")"
-          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid versionCode."; exit 1; }
-          [[ "$APP_ID" == "com.vinchord.player" ]] || { echo "::error::Unexpected application ID."; exit 1; }
-          if [[ "$MIN_SUPPORTED" -gt "$VERSION_CODE" ]]; then
-            echo "::error::Minimum supported versionCode cannot exceed the published version."
-            exit 1
-          fi
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
-          echo "size=$(stat -c '%s' "$APK")" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
-          echo "min_supported=$MIN_SUPPORTED" >> "$GITHUB_OUTPUT"
-
-      - name: Normalize release notes formatting
-        id: notes
-        shell: bash
-        env:
-          RAW_RELEASE_NOTES: ${{ inputs.release_notes }}
-        run: |
-          set -euo pipefail
-          NOTES_FILE="$RUNNER_TEMP/vinchord-release-notes.md"
-          python3 - "$NOTES_FILE" <<'PY'
-          import os, sys
-          raw = os.environ.get("RAW_RELEASE_NOTES", "")
-          escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}
-          decoded = []
-          i = 0
-          while i < len(raw):
-              if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] in escapes:
-                  decoded.append(escapes[raw[i + 1]])
-                  i += 2
-              else:
-                  decoded.append(raw[i])
-                  i += 1
-          notes = "".join(decoded).strip()
-          with open(sys.argv[1], "w", encoding="utf-8", newline="") as stream:
-              stream.write(notes + "\n")
-          PY
-          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Android SDK verification tools
-        uses: android-actions/setup-android@v3
+      - uses: actions/setup-java@v5
         with:
-          packages: "platform-tools build-tools;37.0.0"
+          distribution: temurin
+          java-version: "17"
 
-      - name: Verify APK package and permanent signing certificate
-        shell: bash
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;37.0.0"
+
+      - name: Verify artifact and permanent signature
+        id: meta
         env:
-          APK: ${{ steps.metadata.outputs.apk }}
-          APP_ID: ${{ steps.metadata.outputs.app_id }}
+          GH_TOKEN: ${{ github.token }}
           VINCHORD_KEYSTORE_BASE64: ${{ secrets.VINCHORD_KEYSTORE_BASE64 }}
           VINCHORD_KEYSTORE_PASSWORD: ${{ secrets.VINCHORD_KEYSTORE_PASSWORD }}
           VINCHORD_KEY_ALIAS: ${{ secrets.VINCHORD_KEY_ALIAS }}
-          VINCHORD_KEY_PASSWORD: ${{ secrets.VINCHORD_KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
-          for name in VINCHORD_KEYSTORE_BASE64 VINCHORD_KEYSTORE_PASSWORD VINCHORD_KEY_ALIAS VINCHORD_KEY_PASSWORD; do
-            [[ -n "${!name:-}" ]] || { echo "::error::Required signing secret $name is missing."; exit 1; }
+          m=recovered/build-metadata.json
+          jq -e '.releaseVerified == true and .schemaVersion == 2 and .appId == "com.vinchord.player" and (.artifacts|length==2)' "$m" >/dev/null
+          key="$RUNNER_TEMP/key.jks"
+          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$key"
+          expected="$(keytool -exportcert -keystore "$key" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
+          for pair in "arm64-v8a|VinChord-arm64-v8a.apk" "armeabi-v7a|VinChord-armeabi-v7a.apk"; do
+            abi="${pair%%|*}"; file="${pair#*|}"; apk="recovered/$file"
+            test -s "$apk"
+            sha="$(sha256sum "$apk" | awk '{print $1}')"
+            [[ "$sha" == "$(jq -r --arg a "$abi" '.artifacts[]|select(.abi==$a)|.sha256' "$m")" ]]
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/verify.txt" 2>&1
+            cert="$(sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' "$RUNNER_TEMP/verify.txt" | head -1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            [[ "$cert" == "$expected" ]] || { echo "::error::APK signature mismatch."; exit 1; }
           done
-          KEYSTORE="$RUNNER_TEMP/vinchord-release.jks"
-          printf '%s' "$VINCHORD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          chmod 600 "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD >/dev/null
-          EXPECTED="$(keytool -exportcert -keystore "$KEYSTORE" -alias "$VINCHORD_KEY_ALIAS" -storepass:env VINCHORD_KEYSTORE_PASSWORD | sha256sum | awk '{print tolower($1)}')"
-          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
-          [[ -x "$APKSIGNER" && -x "$AAPT2" ]] || { echo "::error::Android verification tools unavailable."; exit 1; }
-          ACTUAL="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | sed -nE 's/^.*certificate SHA-256 digest: *([0-9A-Fa-f:]+).*$/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          [[ -n "$EXPECTED" && "$ACTUAL" == "$EXPECTED" ]] || { echo "::error::APK signing certificate mismatch."; exit 1; }
-          PACKAGE="$("$AAPT2" dump packagename "$APK" | tr -d '\r\n')"
-          [[ "$PACKAGE" == "$APP_ID" ]] || { echo "::error::APK package ID mismatch."; exit 1; }
+          srcsha="$(sha256sum recovered/VinChord-Source.zip | awk '{print $1}')"
+          [[ "$srcsha" == "$(jq -r '.sourceArchive.sha256' "$m")" ]]
+          tag="$(jq -r .publicReleaseTag "$m")"
+          mkdir -p "$RUNNER_TEMP/public-source"
+          gh release download "$tag" --repo ggpandas-netizen/VinChord --pattern VinChord-Source.zip --dir "$RUNNER_TEMP/public-source"
+          [[ "$srcsha" == "$(sha256sum "$RUNNER_TEMP/public-source/VinChord-Source.zip" | awk '{print $1}')" ]]
+          echo "channel=$(jq -r .channel "$m")" >> "$GITHUB_OUTPUT"
+          echo "version_name=$(jq -r .versionName "$m")" >> "$GITHUB_OUTPUT"
+          echo "version_code=$(jq -r .versionCode "$m")" >> "$GITHUB_OUTPUT"
+          echo "ota_tag=$(jq -r .otaReleaseTag "$m")" >> "$GITHUB_OUTPUT"
+          echo "public_tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Publish immutable version release or verify existing one
-        id: release
-        shell: bash
+      - name: Publish OTA assets and manifest
         env:
           GH_TOKEN: ${{ secrets.OTA_PUBLISH_TOKEN }}
-          REPOSITORY: ggpandas-netizen/VinChordOTAUpdate
-          CHANNEL: ${{ inputs.channel }}
-          APK: ${{ steps.metadata.outputs.apk }}
-          APK_NAME: ${{ steps.metadata.outputs.apk_name }}
-          VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
-          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
-          SHA256: ${{ steps.metadata.outputs.sha256 }}
-          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
-        run: |
-          set -euo pipefail
-          [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
-          TAG="${CHANNEL}-v${VERSION_NAME}-b${VERSION_CODE}"
-          ASSET_URL="https://github.com/$REPOSITORY/releases/download/$TAG/$APK_NAME"
-          RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; verifying it before retry recovery."
-            EXISTING_ASSET="$RUNNER_TEMP/existing-release-asset"
-            mkdir -p "$EXISTING_ASSET"
-            gh release download "$TAG" --repo "$REPOSITORY" --pattern "$APK_NAME" --dir "$EXISTING_ASSET"
-            EXISTING_APK="$EXISTING_ASSET/$APK_NAME"
-            [[ -s "$EXISTING_APK" ]] || { echo "::error::Existing immutable release has no expected APK asset."; exit 1; }
-            EXISTING_SHA="$(sha256sum "$EXISTING_APK" | awk '{print $1}')"
-            [[ "$EXISTING_SHA" == "$SHA256" ]] || { echo "::error::Existing release APK checksum differs; refusing to overwrite immutable release."; exit 1; }
-          else
-            ARGS=("$TAG" "$APK" --repo "$REPOSITORY" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes-file "$NOTES_FILE")
-            if [[ "$CHANNEL" == "beta" ]]; then ARGS+=(--prerelease); fi
-            gh release create "${ARGS[@]}"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "asset_url=$ASSET_URL" >> "$GITHUB_OUTPUT"
-          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
-
-      - name: Generate channel manifest
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          OTA_TAG: ${{ steps.meta.outputs.ota_tag }}
+          PUBLIC_TAG: ${{ steps.meta.outputs.public_tag }}
         shell: bash
-        env:
-          CHANNEL: ${{ inputs.channel }}
-          APP_ID: ${{ steps.metadata.outputs.app_id }}
-          VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
-          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
-          APK_URL: ${{ steps.release.outputs.asset_url }}
-          SHA256: ${{ steps.metadata.outputs.sha256 }}
-          APK_SIZE: ${{ steps.metadata.outputs.size }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_URL: ${{ steps.release.outputs.release_url }}
-          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
-          MANDATORY: ${{ inputs.mandatory_update }}
-          MIN_SUPPORTED: ${{ steps.metadata.outputs.min_supported }}
         run: |
           set -euo pipefail
+          repo=ggpandas-netizen/VinChordOTAUpdate
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::OTA_PUBLISH_TOKEN is missing."; exit 1; }
+          if ! gh release view "$OTA_TAG" --repo "$repo" >/dev/null 2>&1; then
+            args=("$OTA_TAG" recovered/VinChord-arm64-v8a.apk recovered/VinChord-armeabi-v7a.apk --repo "$repo" --title "VinChord $VERSION_NAME ($CHANNEL)" --notes "Recovered OTA publication.")
+            [[ "$CHANNEL" != beta ]] || args+=(--prerelease)
+            gh release create "${args[@]}"
+          else
+            mkdir -p "$RUNNER_TEMP/existing"
+            gh release download "$OTA_TAG" --repo "$repo" --pattern 'VinChord-*.apk' --dir "$RUNNER_TEMP/existing"
+            for f in VinChord-arm64-v8a.apk VinChord-armeabi-v7a.apk; do
+              [[ "$(sha256sum "recovered/$f"|awk '{print $1}')" == "$(sha256sum "$RUNNER_TEMP/existing/$f"|awk '{print $1}')" ]]
+            done
+          fi
+          a=recovered/VinChord-arm64-v8a.apk; b=recovered/VinChord-armeabi-v7a.apk
+          export AURL="https://github.com/$repo/releases/download/$OTA_TAG/VinChord-arm64-v8a.apk"
+          export BURL="https://github.com/$repo/releases/download/$OTA_TAG/VinChord-armeabi-v7a.apk"
+          export ASHA="$(sha256sum "$a"|awk '{print $1}')" BSHA="$(sha256sum "$b"|awk '{print $1}')"
+          export ASIZE="$(stat -c %s "$a")" BSIZE="$(stat -c %s "$b")"
+          export SOURCE_SHA="$(jq -r '.sourceArchive.sha256' recovered/build-metadata.json)"
+          export SOURCE_URL="https://github.com/ggpandas-netizen/VinChord/releases/download/$PUBLIC_TAG/VinChord-Source.zip"
+          export RELEASE_URL="https://github.com/$repo/releases/tag/$OTA_TAG"
+          export NOTES="$(jq -r '.releaseNotes // ""' recovered/build-metadata.json)"
+          export MANDATORY="$(jq -r '.mandatory // false' recovered/build-metadata.json)"
+          export MIN_SUPPORTED="$(jq -r '.minSupportedVersionCode // 0' recovered/build-metadata.json)"
+          export RELEASE_TAG="$OTA_TAG" PUBLISHED_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           python3 - <<'PY'
-          import json, os
-          data = {
-              "appId": os.environ["APP_ID"], "channel": os.environ["CHANNEL"],
-              "versionName": os.environ["VERSION_NAME"], "versionCode": int(os.environ["VERSION_CODE"]),
-              "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED"]), "apkUrl": os.environ["APK_URL"],
-              "sha256": os.environ["SHA256"], "size": int(os.environ["APK_SIZE"]),
-              "releaseNotes": open(os.environ["NOTES_FILE"], encoding="utf-8").read().rstrip("\n"),
-              "mandatory": os.environ["MANDATORY"].lower() == "true",
-              "releaseTag": os.environ["RELEASE_TAG"], "releaseUrl": os.environ["RELEASE_URL"]
-          }
-          filename = "stable.json" if data["channel"] == "stable" else "beta.json"
-          with open(filename, "w", encoding="utf-8") as stream:
-              json.dump(data, stream, ensure_ascii=False, indent=2)
-              stream.write("\n")
+          import json,os
+          m={"schemaVersion":2,"appId":"com.vinchord.player","channel":os.environ["CHANNEL"],
+             "versionName":os.environ["VERSION_NAME"],"versionCode":int(os.environ["VERSION_CODE"]),
+             "minSupportedVersionCode":int(os.environ["MIN_SUPPORTED"]),
+             "apkFileName":"VinChord-arm64-v8a.apk","apkUrl":os.environ["AURL"],"sha256":os.environ["ASHA"],"size":int(os.environ["ASIZE"]),
+             "variants":{"arm64-v8a":{"apkUrl":os.environ["AURL"],"sha256":os.environ["ASHA"],"size":int(os.environ["ASIZE"])},
+                         "armeabi-v7a":{"apkUrl":os.environ["BURL"],"sha256":os.environ["BSHA"],"size":int(os.environ["BSIZE"])}},
+             "source":{"url":os.environ["SOURCE_URL"],"sha256":os.environ["SOURCE_SHA"]},
+             "releaseNotes":os.environ["NOTES"],"mandatory":os.environ["MANDATORY"].lower()=="true",
+             "releaseTag":os.environ["RELEASE_TAG"],"releaseUrl":os.environ["RELEASE_URL"],"publishedAt":os.environ["PUBLISHED_AT"]}
+          name="stable.json" if m["channel"]=="stable" else "beta.json"
+          open(name,"w").write(json.dumps(m,ensure_ascii=False,indent=2)+"\n")
           PY
-
-      - name: Update rolling channel manifest
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.OTA_PUBLISH_TOKEN }}
-          REPOSITORY: ggpandas-netizen/VinChordOTAUpdate
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          set -euo pipefail
-          [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::OTA_PUBLISH_TOKEN secret is missing."; exit 1; }
-          if [[ "$CHANNEL" == "stable" ]]; then POINTER_TAG="ota-stable"; MANIFEST="stable.json"; else POINTER_TAG="ota-beta"; MANIFEST="beta.json"; fi
-          if gh release view "$POINTER_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$POINTER_TAG" "$MANIFEST" --repo "$REPOSITORY" --clobber
+          if [[ "$CHANNEL" == stable ]]; then pointer=ota-stable; manifest=stable.json; else pointer=ota-beta; manifest=beta.json; fi
+          if gh release view "$pointer" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$pointer" "$manifest" --repo "$repo" --clobber
           else
-            gh release create "$POINTER_TAG" "$MANIFEST" --repo "$REPOSITORY" --title "VinChord $CHANNEL update channel" --notes "Rolling manifest pointer for the VinChord $CHANNEL OTA channel."
+            gh release create "$pointer" "$manifest" --repo "$repo" --title "VinChord $CHANNEL update channel" --notes "Rolling OTA manifest."
           fi
-          echo "Published manifest URL: https://github.com/$REPOSITORY/releases/download/$POINTER_TAG/$MANIFEST" >> "$GITHUB_STEP_SUMMARY"
