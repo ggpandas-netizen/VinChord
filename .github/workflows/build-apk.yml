@@ -125,10 +125,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          apks=(VinChord-Source/app/build/outputs/apk/release/**/*.apk VinChord-Source/app/build/outputs/apk/release/*.apk)
-          # Deduplicate paths (the glob patterns can overlap).
-          mapfile -t unique_apks < <(printf '%s\\n' "${apks[@]}" | awk 'NF && !seen[$0]++')
+          mapfile -t unique_apks < <(find VinChord-Source/app/build/outputs/apk/release -type f -name '*.apk' -print | sort)
           if [[ ${#unique_apks[@]} -lt 1 ]]; then
             echo "::error::No release APKs were produced."
             exit 1
