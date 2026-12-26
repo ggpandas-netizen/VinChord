@@ -57,7 +57,7 @@ jobs:
           if len(archives)!=1:
               raise SystemExit(f"Upload exactly one source ZIP to incoming/ before starting the build; found {len(archives)}.")
           archive=archives[0]
-          if not re.fullmatch(r"[A-Za-z0-9._-]+\\.zip",archive.name):
+          if not re.fullmatch(r"[A-Za-z0-9._-]+\.zip",archive.name):
               raise SystemExit("ZIP filename may contain only letters, numbers, dot, underscore and hyphen.")
           temp=pathlib.Path(".vinchord-source-import")
           if temp.exists(): shutil.rmtree(temp)
@@ -67,7 +67,7 @@ jobs:
               bad=z.testzip()
               if bad: raise SystemExit(f"Corrupt ZIP member: {bad}")
               for info in z.infolist():
-                  name=info.filename.replace("\\\\","/")
+                  name=info.filename.replace("\\","/")
                   p=pathlib.PurePosixPath(name)
                   if p.is_absolute() or ".." in p.parts or ".git" in p.parts:
                       raise SystemExit(f"Unsafe ZIP path: {name}")
@@ -90,9 +90,9 @@ jobs:
               m=re.search(pattern,text,re.M)
               if not m: raise SystemExit("Could not parse application version from app/build.gradle.kts")
               return m.group(1)
-          app=get(r'^\\s*applicationId\\s*=\\s*"([^"]+)"')
-          code=get(r'^\\s*versionCode\\s*=\\s*(\\d+)')
-          name=get(r'^\\s*versionName\\s*=\\s*"([^"]+)"')
+          app=get(r'^\s*applicationId\s*=\s*"([^"]+)"')
+          code=get(r'^\s*versionCode\s*=\s*(\d+)')
+          name=get(r'^\s*versionName\s*=\s*"([^"]+)"')
           if app!="com.vinchord.player" or int(code)<1:
               raise SystemExit("Unexpected applicationId or versionCode in source ZIP.")
           print("imported=true")
