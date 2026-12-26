@@ -45,6 +45,75 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
+      - name: Import the uploaded source ZIP
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > "$RUNNER_TEMP/source-import.env"
+          import os,pathlib,re,shutil,stat,zipfile
+          incoming=pathlib.Path("incoming")
+          archives=sorted(p for p in incoming.glob("*.zip") if p.is_file())
+          if len(archives)!=1:
+              raise SystemExit(f"Upload exactly one source ZIP to incoming/ before starting the build; found {len(archives)}.")
+          archive=archives[0]
+          if not re.fullmatch(r"[A-Za-z0-9._-]+\\.zip",archive.name):
+              raise SystemExit("ZIP filename may contain only letters, numbers, dot, underscore and hyphen.")
+          temp=pathlib.Path(".vinchord-source-import")
+          if temp.exists(): shutil.rmtree(temp)
+          temp.mkdir()
+          count=0; expanded=0
+          with zipfile.ZipFile(archive) as z:
+              bad=z.testzip()
+              if bad: raise SystemExit(f"Corrupt ZIP member: {bad}")
+              for info in z.infolist():
+                  name=info.filename.replace("\\\\","/")
+                  p=pathlib.PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts or ".git" in p.parts:
+                      raise SystemExit(f"Unsafe ZIP path: {name}")
+                  if info.is_dir(): continue
+                  if not p.parts or p.parts[0]!="VinChord-Source":
+                      raise SystemExit(f"ZIP must contain only VinChord-Source/: {name}")
+                  if ((info.external_attr>>16)&0o170000)==stat.S_IFLNK:
+                      raise SystemExit(f"Symlink rejected: {name}")
+                  expanded+=info.file_size; count+=1
+                  if count>20000 or expanded>1024*1024*1024:
+                      raise SystemExit("Source ZIP exceeds extraction limits.")
+                  target=temp.joinpath(*p.parts); target.parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(info) as src,target.open("wb") as dst: shutil.copyfileobj(src,dst)
+          src=temp/"VinChord-Source"
+          required=["gradlew","gradle/wrapper/gradle-wrapper.jar","gradle/wrapper/gradle-wrapper.properties","settings.gradle.kts","build.gradle.kts","gradle.properties","app/build.gradle.kts","app/src/main/cpp/CMakeLists.txt"]
+          missing=[x for x in required if not (src/x).is_file()]
+          if missing: raise SystemExit("ZIP is missing required files: "+", ".join(missing))
+          text=(src/"app/build.gradle.kts").read_text()
+          def get(pattern):
+              m=re.search(pattern,text,re.M)
+              if not m: raise SystemExit("Could not parse application version from app/build.gradle.kts")
+              return m.group(1)
+          app=get(r'^\\s*applicationId\\s*=\\s*"([^"]+)"')
+          code=get(r'^\\s*versionCode\\s*=\\s*(\\d+)')
+          name=get(r'^\\s*versionName\\s*=\\s*"([^"]+)"')
+          if app!="com.vinchord.player" or int(code)<1:
+              raise SystemExit("Unexpected applicationId or versionCode in source ZIP.")
+          print("imported=true")
+          print(f"archive_name={archive.name}")
+          print(f"version_code={code}")
+          print(f"version_name={name}")
+          PY
+          source "$RUNNER_TEMP/source-import.env"
+          rm -rf VinChord-Source
+          mv .vinchord-source-import/VinChord-Source ./VinChord-Source
+          rm -rf .vinchord-source-import
+          rm -f -- "incoming/$archive_name"
+          chmod +x VinChord-Source/gradlew
+          git add -A -- VinChord-Source "incoming/$archive_name"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import VinChord $version_name source (build $version_code)"
+          git push origin HEAD:migration/source-folder-build-312
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "imported=true" >> "$GITHUB_OUTPUT"
+
       - name: Preflight
         id: meta
         env:
@@ -142,6 +211,7 @@ jobs:
           RELEASE_NOTES: ${{ inputs.release_notes }}
           MANDATORY: ${{ inputs.mandatory_update }}
           MIN_SUPPORTED: ${{ inputs.min_supported_version_code }}
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -169,7 +239,7 @@ jobs:
           }
           verify release-assets/VinChord-arm64-v8a.apk arm64-v8a
           verify release-assets/VinChord-armeabi-v7a.apk armeabi-v7a
-          git archive --format=zip --prefix=VinChord-Source/ -o release-assets/VinChord-Source.zip "$GITHUB_SHA" VinChord-Source
+          git archive --format=zip --prefix=VinChord-Source/ -o release-assets/VinChord-Source.zip "$SOURCE_SHA" VinChord-Source
           python3 - <<'PY'
           import hashlib,json,os
           from pathlib import Path
@@ -185,7 +255,7 @@ jobs:
              "channel":os.environ["CHANNEL"],"releaseNotes":os.environ.get("RELEASE_NOTES","").strip(),
              "mandatory":os.environ["MANDATORY"].lower()=="true","minSupportedVersionCode":int(os.environ["MIN_SUPPORTED"]),
              "artifacts":artifacts,"sourceArchive":{"file":"VinChord-Source.zip","sha256":hashlib.sha256(src).hexdigest(),"size":len(src)},
-             "sourceCommit":os.environ["GITHUB_SHA"],
+             "sourceCommit":os.environ["SOURCE_SHA"],
              "publicReleaseTag":f"vinchord-v{os.environ['VERSION_NAME']}-b{os.environ['VERSION_CODE']}",
              "otaReleaseTag":f"{os.environ['CHANNEL']}-v{os.environ['VERSION_NAME']}-b{os.environ['VERSION_CODE']}"}
           (d/"build-metadata.json").write_text(json.dumps(m,indent=2)+"\n")
@@ -207,6 +277,7 @@ jobs:
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           NOTES: ${{ inputs.release_notes }}
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -221,7 +292,7 @@ jobs:
               }
             done
           else
-            args=("$tag" release-assets/VinChord-arm64-v8a.apk release-assets/VinChord-armeabi-v7a.apk release-assets/VinChord-Source.zip --repo "$repo" --title "VinChord $VERSION_NAME" --notes "$NOTES" --target "$GITHUB_SHA")
+            args=("$tag" release-assets/VinChord-arm64-v8a.apk release-assets/VinChord-armeabi-v7a.apk release-assets/VinChord-Source.zip --repo "$repo" --title "VinChord $VERSION_NAME" --notes "$NOTES" --target "$SOURCE_SHA")
             [[ "$CHANNEL" != beta ]] || args+=(--prerelease)
             gh release create "${args[@]}"
           fi
