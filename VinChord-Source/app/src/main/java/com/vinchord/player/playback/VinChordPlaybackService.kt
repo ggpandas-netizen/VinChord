@@ -126,28 +126,53 @@ class VinChordPlaybackService : MediaLibraryService() {
     @Volatile private var stallWatchdogResetNonce: Long = 0L
     @Volatile private var activeIsDeckB: Boolean = false
     @Volatile private var suppressTransitionSeekUntilMs: Long = 0L
+    private var peerUsbAudioSink: VinChordUsbAudioSink? = null
     private var serviceAudioFocusRequest: AudioFocusRequest? = null
     @Volatile private var hasServiceAudioFocus: Boolean = false
+    @Volatile private var wasPlayingBeforeTransientLoss: Boolean = false
+    @Volatile private var duckOnShortFocusLossEnabled: Boolean = true
 
     private val serviceAudioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+            AudioManager.AUDIOFOCUS_LOSS -> {
                 hasServiceAudioFocus = false
+                wasPlayingBeforeTransientLoss = false
                 serviceScope.launch(Dispatchers.Main.immediate) {
                     pingPongHost?.pauseBothDecks()
                     player?.pause()
                 }
             }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasServiceAudioFocus = false
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    val activeP = player
+                    wasPlayingBeforeTransientLoss = activeP?.playWhenReady == true || activeP?.isPlaying == true
+                    pingPongHost?.pauseBothDecks()
+                    activeP?.pause()
+                }
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 serviceScope.launch(Dispatchers.Main.immediate) {
-                    player?.volume = 0.25f
+                    if (duckOnShortFocusLossEnabled) {
+                        primaryDeckA?.volume = 0.25f
+                        peerDeckB?.volume = 0.25f
+                    } else {
+                        val activeP = player
+                        wasPlayingBeforeTransientLoss = activeP?.playWhenReady == true || activeP?.isPlaying == true
+                        pingPongHost?.pauseBothDecks()
+                        activeP?.pause()
+                    }
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasServiceAudioFocus = true
                 serviceScope.launch(Dispatchers.Main.immediate) {
-                    player?.volume = 1.0f
+                    val activeP = player
+                    activeP?.volume = 1.0f
+                    if (wasPlayingBeforeTransientLoss) {
+                        wasPlayingBeforeTransientLoss = false
+                        activeP?.play()
+                    }
                 }
             }
         }
@@ -219,6 +244,69 @@ class VinChordPlaybackService : MediaLibraryService() {
             .build()
     }
 
+    private fun buildDsdRenderPolicy(
+        container: com.vinchord.player.di.AppContainer,
+        dsdRateHz: Int
+    ): DsdRenderPolicy {
+        val prof = latestUsbDriverProfile
+        val isUsbExcl = NativeUsbAudioTransport.isActive()
+        val isBypass = container.dspAudioProcessor.currentConfig().bypassedForBitPerfect
+        val dopCarrierHz = dsdRateHz / 16
+        val dacSupportsDopRate = container.usbDacManager.discoveredDac.value
+            ?.capabilities
+            ?.streamingAltSettings
+            ?.any { it.supportsRate(dopCarrierHz) && it.subslotSizeBytes >= 3 } == true
+        // DoP v1.1 requires bit-exact 0x05/0xFA markers — never engage if SW volume < 100% is attenuating PCM
+        val dopGainSafe = hwVolumeSupportedForSession || lastSyncedVolumePct >= 100 || lastSyncedVolumePct < 0
+        val useDop = when (prof.dsdOutputMode) {
+            DsdOutputMode.PCM_64BIT -> false
+            DsdOutputMode.DOP_PREFERRED -> isUsbExcl && isBypass && dacSupportsDopRate && dopGainSafe
+            DsdOutputMode.AUTO_DOP_OR_PCM -> false
+        }
+        return DsdRenderPolicy(
+            useDop11 = useDop,
+            sacdGainDb = if (prof.dsdSacdGain6Db) 6.0f else 0.0f,
+            lowPassHz = 40_000
+        )
+    }
+
+    private fun attachAudioTrackAnalyticsListener(
+        targetPlayer: ExoPlayer,
+        deckTag: String,
+        container: com.vinchord.player.di.AppContainer
+    ) {
+        targetPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioTrackInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                audioTrackConfig: AudioSink.AudioTrackConfig
+            ) {
+                val tok = handoffTokenCounter.get()
+                val info = "${audioTrackConfig.sampleRate}Hz enc=${audioTrackConfig.encoding} chMask=${audioTrackConfig.channelConfig}"
+                VinChordLogger.log("TRACK", "AudioTrack initialized [$deckTag] tok=$tok ts=${eventTime.realtimeMs} ($info)")
+                container.audioOutputMonitor.updateAudioTrackDiagnostics(true, info, tok)
+            }
+
+            override fun onAudioTrackReleased(
+                eventTime: AnalyticsListener.EventTime,
+                audioTrackConfig: AudioSink.AudioTrackConfig
+            ) {
+                val tok = handoffTokenCounter.get()
+                VinChordLogger.log("TRACK", "AudioTrack released [$deckTag] tok=$tok ts=${eventTime.realtimeMs}")
+                container.audioOutputMonitor.updateAudioTrackDiagnostics(false, "released", tok)
+            }
+
+            override fun onAudioSinkError(
+                eventTime: AnalyticsListener.EventTime,
+                audioSinkError: Exception
+            ) {
+                val tok = handoffTokenCounter.get()
+                VinChordLogger.log("TRACK", "AudioSink error [$deckTag] tok=$tok: ${audioSinkError::class.java.simpleName}: ${audioSinkError.message}")
+                container.audioOutputMonitor.recordAudioSinkError()
+                container.audioOutputMonitor.updateAudioTrackDiagnostics(false, "error: ${audioSinkError.message ?: audioSinkError::class.java.simpleName}", tok)
+            }
+        })
+    }
+
     private fun buildPeerDeckB(container: com.vinchord.player.di.AppContainer): ExoPlayer {
         val peerRenderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioRenderers(
@@ -233,8 +321,8 @@ class VinChordPlaybackService : MediaLibraryService() {
             ) {
                 out.add(AlacAudioRenderer(eventHandler, eventListener, audioSink))
                 out.add(
-                    DsdAudioRenderer(eventHandler, eventListener, audioSink) {
-                        DsdRenderPolicy(useDop11 = false, sacdGainDb = 0.0f, lowPassHz = 40_000)
+                    DsdAudioRenderer(eventHandler, eventListener, audioSink) { dsdRateHz ->
+                        buildDsdRenderPolicy(container, dsdRateHz)
                     }
                 )
                 super.buildAudioRenderers(
@@ -249,15 +337,15 @@ class VinChordPlaybackService : MediaLibraryService() {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 val peerDelegateSink = DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(speakerRateGuardB))
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
                 return VinChordUsbAudioSink(
                     delegate = peerDelegateSink,
                     isBitPerfectBypass = { peerDspProcessorB.currentConfig().bypassedForBitPerfect },
-                    dspProcessor = peerDspProcessorB
-                )
+                    dspProcessor = peerDspProcessorB,
+                    speakerRateGuard = speakerRateGuardB
+                ).also { peerUsbAudioSink = it }
             }
         }
         val peerExtractorsFactory = ExtractorsFactory {
@@ -283,6 +371,9 @@ class VinChordPlaybackService : MediaLibraryService() {
             .setAudioAttributes(peerAttrs, false) // Peer deck never steals audio focus during overlap
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+            .also { builtPeer ->
+                attachAudioTrackAnalyticsListener(builtPeer, "DeckB", container)
+            }
     }
 
     private fun ensurePrimaryDeckActiveForExclusive() {
@@ -561,6 +652,7 @@ class VinChordPlaybackService : MediaLibraryService() {
         }
     }
     @Volatile private var lastSyncedVolumePct: Int = -1
+    @Volatile private var preSessionUsbVolumePct: Int = -1
     @Volatile private var hwVolumeSupportedForSession: Boolean = false
     private var volumeReceiver: BroadcastReceiver? = null
     private var volumeObserver: ContentObserver? = null
@@ -615,8 +707,19 @@ class VinChordPlaybackService : MediaLibraryService() {
         }
         val modeTag = if (decision.isFineMode) "Fine 100-Step" else "USB"
         val capTag = if (decision.capApplied) " · Safe Cap" else ""
+        if (preSessionUsbVolumePct < 0) {
+            preSessionUsbVolumePct = sysPct.coerceIn(0, 100)
+        }
         val fuId = activeUsbFeatureUnitId
         val allowHw = usbProf.volumeType != DriverVolumeType.SOFTWARE && fuId > 0
+        if (allowHw && !usbProf.syncHardwareVolume && !force && lastSyncedVolumePct < 0) {
+            hwVolumeSupportedForSession = true
+            lastSyncedVolumePct = pct
+            NativeUsbAudioTransport.setSoftwareGain(1.0f)
+            monitor.updateVolumeControlSummary("USB HW Volume (DAC Retained)")
+            VinChordLogger.log("VOL", "HW USB volume retained (syncHardwareVolume=false, fu=$fuId)")
+            return
+        }
         val hwOk = allowHw && NativeUsbAudioTransport.setHardwareVolume(fuId, activeUsbUacVersion, pct)
         if (hwOk) {
             hwVolumeSupportedForSession = true
@@ -693,28 +796,7 @@ class VinChordPlaybackService : MediaLibraryService() {
                 out.add(AlacAudioRenderer(eventHandler, eventListener, audioSink))
                 out.add(
                     DsdAudioRenderer(eventHandler, eventListener, audioSink) { dsdRateHz ->
-                        val prof = latestUsbDriverProfile
-                        val isUsbExcl = NativeUsbAudioTransport.isActive()
-                        val isBypass = container.dspAudioProcessor.currentConfig().bypassedForBitPerfect
-                        val dopCarrierHz = dsdRateHz / 16
-                        val dacSupportsDopRate = container.usbDacManager.discoveredDac.value
-                            ?.capabilities
-                            ?.streamingAltSettings
-                            ?.any { it.supportsRate(dopCarrierHz) && it.subslotSizeBytes >= 3 } == true
-                        // DoP v1.1 requires bit-exact 0x05/0xFA markers — never engage if SW volume < 100% is attenuating PCM
-                        val dopGainSafe = hwVolumeSupportedForSession || lastSyncedVolumePct >= 100 || lastSyncedVolumePct < 0
-                        val useDop = when (prof.dsdOutputMode) {
-                            DsdOutputMode.PCM_64BIT -> false
-                            // Only send raw DoP v1.1 markers when explicitly requested by the user for a confirmed DSD DAC;
-                            // AUTO_DOP_OR_PCM uses the 2-stage 64-bit PCM decimator so PCM-only USB dongles (e.g. CX31993) never play DoP static.
-                            DsdOutputMode.DOP_PREFERRED -> isUsbExcl && isBypass && dacSupportsDopRate && dopGainSafe
-                            DsdOutputMode.AUTO_DOP_OR_PCM -> false
-                        }
-                        DsdRenderPolicy(
-                            useDop11 = useDop,
-                            sacdGainDb = if (prof.dsdSacdGain6Db) 6.0f else 0.0f,
-                            lowPassHz = 40_000
-                        )
+                        buildDsdRenderPolicy(container, dsdRateHz)
                     }
                 )
                 super.buildAudioRenderers(
@@ -738,7 +820,6 @@ class VinChordPlaybackService : MediaLibraryService() {
                 speakerRateGuardA.updateRoute(initialRoute.routeKind, initialRoute.reportedSampleRatesHz)
                 speakerRateGuardB.updateRoute(initialRoute.routeKind, initialRoute.reportedSampleRatesHz)
                 val delegateSink = DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(speakerRateGuardA))
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
@@ -746,6 +827,7 @@ class VinChordPlaybackService : MediaLibraryService() {
                     delegate = delegateSink,
                     isBitPerfectBypass = { container.dspAudioProcessor.currentConfig().bypassedForBitPerfect },
                     dspProcessor = container.dspAudioProcessor,
+                    speakerRateGuard = speakerRateGuardA,
                     onDecodedFormatChanged = { rateHz, ch, bits ->
                         lastDecodedRateHz = rateHz
                         lastDecodedChannels = ch
@@ -771,6 +853,19 @@ class VinChordPlaybackService : MediaLibraryService() {
                             reason = reason,
                             targetState = OutputPipelineState.FALLBACK
                         ) {
+                            if (latestUsbDriverProfile.restoreHardwareVolumeOnRelease &&
+                                hwVolumeSupportedForSession &&
+                                activeUsbFeatureUnitId > 0 &&
+                                preSessionUsbVolumePct in 0..100
+                            ) {
+                                NativeUsbAudioTransport.setHardwareVolume(
+                                    activeUsbFeatureUnitId,
+                                    activeUsbUacVersion,
+                                    preSessionUsbVolumePct
+                                )
+                                VinChordLogger.log("VOL", "Restored USB HW volume on release -> $preSessionUsbVolumePct%")
+                            }
+                            preSessionUsbVolumePct = -1
                             NativeUsbAudioTransport.stop()
                             container.usbDacManager.releaseActiveConnection()
                             activeDirectUsbKey = null
@@ -804,36 +899,7 @@ class VinChordPlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
-        exoPlayer.addAnalyticsListener(object : AnalyticsListener {
-            override fun onAudioTrackInitialized(
-                eventTime: AnalyticsListener.EventTime,
-                audioTrackConfig: AudioSink.AudioTrackConfig
-            ) {
-                val tok = handoffTokenCounter.get()
-                val info = "${audioTrackConfig.sampleRate}Hz enc=${audioTrackConfig.encoding} chMask=${audioTrackConfig.channelConfig}"
-                VinChordLogger.log("TRACK", "AudioTrack initialized tok=$tok ts=${eventTime.realtimeMs} ($info)")
-                container.audioOutputMonitor.updateAudioTrackDiagnostics(true, info, tok)
-            }
-
-            override fun onAudioTrackReleased(
-                eventTime: AnalyticsListener.EventTime,
-                audioTrackConfig: AudioSink.AudioTrackConfig
-            ) {
-                val tok = handoffTokenCounter.get()
-                VinChordLogger.log("TRACK", "AudioTrack released tok=$tok ts=${eventTime.realtimeMs}")
-                container.audioOutputMonitor.updateAudioTrackDiagnostics(false, "released", tok)
-            }
-
-            override fun onAudioSinkError(
-                eventTime: AnalyticsListener.EventTime,
-                audioSinkError: Exception
-            ) {
-                val tok = handoffTokenCounter.get()
-                VinChordLogger.log("TRACK", "AudioSink error tok=$tok: ${audioSinkError::class.java.simpleName}: ${audioSinkError.message}")
-                container.audioOutputMonitor.recordAudioSinkError()
-                container.audioOutputMonitor.updateAudioTrackDiagnostics(false, "error: ${audioSinkError.message ?: audioSinkError::class.java.simpleName}", tok)
-            }
-        })
+        attachAudioTrackAnalyticsListener(exoPlayer, "DeckA", container)
 
         val crashFallback = container.driverWatchdog.consumeCrashFallbackIfAny()
         if (crashFallback != null) {
@@ -1042,6 +1108,7 @@ class VinChordPlaybackService : MediaLibraryService() {
                         }
                     }
                     peerDeckB = null
+                    peerUsbAudioSink = null
                     peerDspProcessorB.resetDjMixState()
                 } else {
                     primaryDeckA?.let {
@@ -1494,8 +1561,36 @@ class VinChordPlaybackService : MediaLibraryService() {
                 .map { it.route.routeKind }
                 .distinctUntilChanged()
             val signalTriggers = combine(usbDecodedTrigger, eqStudioTrigger, currentSpatialFormatFlow) { _, _, sp -> sp }
+            val audioRelevantSettingsFlow = container.preferencesRepository.settingsFlow
+                .distinctUntilChanged { old, new ->
+                    old.audioOutputMode == new.audioOutputMode &&
+                        old.resamplingPolicy == new.resamplingPolicy &&
+                        old.perRouteProfilesEnabled == new.perRouteProfilesEnabled &&
+                        old.routeOutputModes == new.routeOutputModes &&
+                        old.routeDrivers == new.routeDrivers &&
+                        old.driverProfiles == new.driverProfiles &&
+                        old.globalStrictBitPerfect == new.globalStrictBitPerfect &&
+                        old.globalPipeline64Bit == new.globalPipeline64Bit &&
+                        old.globalFollowTrackRate == new.globalFollowTrackRate &&
+                        old.spatialAudioEnabled == new.spatialAudioEnabled &&
+                        old.replayGainMode == new.replayGainMode &&
+                        old.replayGainPreampDb == new.replayGainPreampDb &&
+                        old.replayGainFallbackDb == new.replayGainFallbackDb &&
+                        old.dspPreampDb == new.dspPreampDb &&
+                        old.limiterEnabled == new.limiterEnabled &&
+                        old.balance == new.balance &&
+                        old.monoDownmix == new.monoDownmix &&
+                        old.swapChannels == new.swapChannels &&
+                        old.crossfeedEnabled == new.crossfeedEnabled &&
+                        old.crossfeedStrength == new.crossfeedStrength &&
+                        old.fadePlayPauseMs == new.fadePlayPauseMs &&
+                        old.duckOnShortFocusLoss == new.duckOnShortFocusLoss &&
+                        old.gaplessPlayback == new.gaplessPlayback &&
+                        old.blendSettings == new.blendSettings &&
+                        old.cloudServers == new.cloudServers
+                }
             combine(
-                container.preferencesRepository.settingsFlow,
+                audioRelevantSettingsFlow,
                 container.equalizerEngine.state,
                 currentTrackReplayGain,
                 activeRouteFlow,
@@ -1549,7 +1644,7 @@ class VinChordPlaybackService : MediaLibraryService() {
                         androidSupportsBitPerfectMixer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
                         routeSupportsBitPerfectMixer = currentRouteCaps.supportsBitPerfectMixer,
                         dspHasActiveProcessing = eqStudioActive || eq.enabled ||
-                            kotlin.math.abs(exoPlayer.playbackParameters.speed - 1.0f) > 0.01f ||
+                            kotlin.math.abs((player ?: exoPlayer).playbackParameters.speed - 1.0f) > 0.01f ||
                             kotlin.math.abs(settings.dspPreampDb) > 0.05f ||
                             kotlin.math.abs(settings.balance) > 0.02f ||
                             settings.monoDownmix ||
@@ -1557,15 +1652,16 @@ class VinChordPlaybackService : MediaLibraryService() {
                             (settings.crossfeedEnabled && settings.crossfeedStrength > 0.01f)
                     )
                 )
-                container.audioOutputMonitor.updatePolicyDecision(policyDecision)
+                // Batched into single AudioOutputMonitor.updateServiceBatch() below to avoid 5x AudioManager IPC bursts
                 val bypassForBp = policyDecision.bypassDsp
                 if (bypassForBp) {
                     ensurePrimaryDeckActiveForExclusive()
                     if (eq.enabled) {
                         container.equalizerEngine.setEnabled(false)
                     }
-                    if (kotlin.math.abs(exoPlayer.playbackParameters.speed - 1.0f) > 0.01f) {
-                        exoPlayer.setPlaybackSpeed(1.0f)
+                    val activeSpeedPlayer = player ?: exoPlayer
+                    if (kotlin.math.abs(activeSpeedPlayer.playbackParameters.speed - 1.0f) > 0.01f) {
+                        activeSpeedPlayer.setPlaybackSpeed(1.0f)
                     }
                     val usbExclOn = settings.driverForRoute(AudioRouteKind.USB_DAC) == AudioOutputDriver.USB_EXCLUSIVE
                     usbExclusiveSelectedForRoute = usbExclOn
@@ -1655,13 +1751,9 @@ class VinChordPlaybackService : MediaLibraryService() {
                     runCatching { exoPlayer.setAudioAttributes(updatedAttrs, false) }
                     runCatching { peerDeckB?.setAudioAttributes(updatedAttrs, false) }
                 }
-                container.audioOutputMonitor.updateSpatialState(
-                    format = detectedSpatial,
-                    enabledInSettings = settings.spatialAudioEnabled,
-                    capability = spatialCaps,
-                    bypassActive = spatialBypassActive
-                )
-                updateBitPerfectWakeLock(exoPlayer.isPlaying && (bypassForBp || NativeUsbAudioTransport.isActive()))
+                val activePlaybackPlayer = player ?: exoPlayer
+                duckOnShortFocusLossEnabled = settings.duckOnShortFocusLoss
+                updateBitPerfectWakeLock(activePlaybackPlayer.isPlaying && (bypassForBp || NativeUsbAudioTransport.isActive()))
 
                 val extraLabels = mutableListOf<String>()
                 if (!bypassForBp) {
@@ -1673,14 +1765,6 @@ class VinChordPlaybackService : MediaLibraryService() {
                     if (settings.crossfeedEnabled && settings.crossfeedStrength > 0.01f) extraLabels.add("Crossfeed ${(settings.crossfeedStrength * 100f).toInt()}%")
                 }
 
-                container.audioOutputMonitor.updateDspTelemetry(
-                    extraDspActive = dspCfg.hasActiveProcessing(),
-                    extraDspLabel = extraLabels.joinToString(" · "),
-                    activeProfileLabel = profileLabel,
-                    replayGainDb = resolvedRgDb,
-                    limiterEngagedCount = container.dspAudioProcessor.limiterEngagedCount(),
-                    dspEngineSummary = container.dspAudioProcessor.activeEngineSummary()
-                )
                 val blendAllowed = BlendEligibility.isBlendAllowed(
                     driver = activeDriver,
                     isBitPerfectActive = bypassForBp,
@@ -1692,18 +1776,29 @@ class VinChordPlaybackService : MediaLibraryService() {
                     activeDriver = activeDriver,
                     isBitPerfectActive = bypassForBp,
                     isUsbExclusiveActive = NativeUsbAudioTransport.isActive(),
-                    isReplayGainActive = settings.replayGainMode != ReplayGainMode.OFF
+                    isReplayGainActive = settings.replayGainMode != ReplayGainMode.OFF,
+                    fadePlayPauseMs = settings.fadePlayPauseMs,
+                    gaplessPlayback = settings.gaplessPlayback
                 )
-                container.audioOutputMonitor.updateDriverProfile(
+                container.audioOutputMonitor.updateServiceBatch(
+                    policyDecision = policyDecision,
+                    spatialFormat = detectedSpatial,
+                    spatialEnabledInSettings = settings.spatialAudioEnabled,
+                    spatialCapability = spatialCaps,
+                    spatialBypassActive = spatialBypassActive,
+                    extraDspActive = dspCfg.hasActiveProcessing(),
+                    extraDspLabel = extraLabels.joinToString(" · "),
+                    activeProfileLabel = profileLabel,
+                    replayGainDb = resolvedRgDb,
+                    limiterEngagedCount = container.dspAudioProcessor.limiterEngagedCount(),
+                    dspEngineSummary = container.dspAudioProcessor.activeEngineSummary(),
                     driver = activeDriver,
                     profile = activeDriverProfile,
-                    globalFollowTrack = settings.globalFollowTrackRate
-                )
-                container.audioOutputMonitor.updateSettings(
+                    globalFollowTrack = settings.globalFollowTrackRate,
                     mode = effectiveMode,
                     resamplingPolicy = settings.resamplingPolicy,
                     eqEnabled = eqStudioActive || eq.enabled,
-                    playbackSpeed = exoPlayer.playbackParameters.speed
+                    playbackSpeed = activePlaybackPlayer.playbackParameters.speed
                 )
 
                 // Live Direct USB Exclusive activation / clean fallback
@@ -2446,6 +2541,7 @@ class VinChordPlaybackService : MediaLibraryService() {
             var highWaterPosMs = -1L
             var lastPosMs = -1L
             var stalledWindowMs = 0L
+            var healthyProgressMs = 0L
             var attemptsForTrack = 0
             val pollMs = 600L
 
@@ -2459,8 +2555,9 @@ class VinChordPlaybackService : MediaLibraryService() {
                     lastPosMs = -1L
                     continue
                 }
-                if (usbAudioSink?.isDisconnectHeld() == true ||
-                    usbAudioSink?.isDriverHandoffHeld() == true ||
+                val activeSink = if (activeIsDeckB) peerUsbAudioSink else usbAudioSink
+                if (activeSink?.isDisconnectHeld() == true ||
+                    activeSink?.isDriverHandoffHeld() == true ||
                     NativeUsbAudioTransport.isActive()
                 ) {
                     stalledWindowMs = 0L
@@ -2507,7 +2604,12 @@ class VinChordPlaybackService : MediaLibraryService() {
                     highWaterPosMs = curPos
                     lastPosMs = curPos
                     stalledWindowMs = 0L
+                    healthyProgressMs += pollMs
+                    if (healthyProgressMs >= 10_000L && attemptsForTrack > 0) {
+                        attemptsForTrack = 0
+                    }
                 } else {
+                    healthyProgressMs = 0L
                     lastPosMs = curPos
                     stalledWindowMs += pollMs
                     val stallThresholdMs = if (pState == Player.STATE_BUFFERING) 3_000L else 2_400L

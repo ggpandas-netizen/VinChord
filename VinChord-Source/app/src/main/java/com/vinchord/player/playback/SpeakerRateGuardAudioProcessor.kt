@@ -56,7 +56,7 @@ class SpeakerRateGuardAudioProcessor : BaseAudioProcessor() {
         }
     }
 
-    private fun resolveSafeSpeakerTargetRate(inputRateHz: Int): Int? {
+    fun resolveSafeSpeakerTargetRate(inputRateHz: Int): Int? {
         if (activeRouteKind != AudioRouteKind.BUILTIN_SPEAKER) return null
         if (NativeUsbAudioTransport.isActive()) return null
 
@@ -175,6 +175,20 @@ class SpeakerRateGuardAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
+        resampler.reset()
+        tailDrained = false
+    }
+
+    fun processDirectResample(inBlock: AudioBlock, outBlock: AudioBlock, targetFormat: PcmFormat): Int {
+        outBlock.reset(targetFormat, inBlock.presentationTimeUs)
+        return resampler.processBlock(
+            src = inBlock,
+            dst = outBlock,
+            applyTpdfDither = false
+        )
+    }
+
+    fun resetDirect() {
         resampler.reset()
         tailDrained = false
     }

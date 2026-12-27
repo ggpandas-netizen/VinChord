@@ -962,6 +962,8 @@ fun SettingsScreen(
                                             Text("Open EQ Studio (10/15/31-Band & Parametric)", textAlign = TextAlign.Center)
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                        var preampSlider by remember(settings.dspPreampDb) { mutableStateOf(settings.dspPreampDb) }
+                                        var preampCommitMs by remember { mutableStateOf(0L) }
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -970,14 +972,25 @@ fun SettingsScreen(
                                             ) {
                                                 Text("Preamp Gain", style = MaterialTheme.typography.titleSmall)
                                                 Text(
-                                                    text = String.format("%+.1f dB", settings.dspPreampDb),
+                                                    text = String.format("%+.1f dB", preampSlider),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
                                             VinChordSlider(
-                                                value = settings.dspPreampDb,
-                                                onValueChange = audioCallbacks.onDspPreampChanged,
+                                                value = preampSlider,
+                                                onValueChange = { v ->
+                                                    preampSlider = v
+                                                    val now = android.os.SystemClock.elapsedRealtime()
+                                                    if (now - preampCommitMs >= 120L) {
+                                                        preampCommitMs = now
+                                                        audioCallbacks.onDspPreampChanged(v)
+                                                    }
+                                                },
+                                                onValueChangeFinished = {
+                                                    preampCommitMs = android.os.SystemClock.elapsedRealtime()
+                                                    audioCallbacks.onDspPreampChanged(preampSlider)
+                                                },
                                                 valueRange = -12f..12f
                                             )
                                         }
@@ -997,7 +1010,9 @@ fun SettingsScreen(
                                         modifier = Modifier.padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        val balPct = (settings.balance * 100f).roundToInt()
+                                        var balSlider by remember(settings.balance) { mutableStateOf(settings.balance) }
+                                        var balCommitMs by remember { mutableStateOf(0L) }
+                                        val balPct = (balSlider * 100f).roundToInt()
                                         val balLabel = when {
                                             balPct == 0 -> "Center"
                                             balPct < 0 -> "${-balPct}% Left"
@@ -1017,8 +1032,19 @@ fun SettingsScreen(
                                                 )
                                             }
                                             VinChordSlider(
-                                                value = settings.balance,
-                                                onValueChange = audioCallbacks.onBalanceChanged,
+                                                value = balSlider,
+                                                onValueChange = { v ->
+                                                    balSlider = v
+                                                    val now = android.os.SystemClock.elapsedRealtime()
+                                                    if (now - balCommitMs >= 120L) {
+                                                        balCommitMs = now
+                                                        audioCallbacks.onBalanceChanged(v)
+                                                    }
+                                                },
+                                                onValueChangeFinished = {
+                                                    balCommitMs = android.os.SystemClock.elapsedRealtime()
+                                                    audioCallbacks.onBalanceChanged(balSlider)
+                                                },
                                                 valueRange = -1f..1f
                                             )
                                         }
@@ -1070,16 +1096,42 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
-                                Text("ReplayGain Preamp (${String.format("%+.1f dB", settings.replayGainPreampDb)})", style = MaterialTheme.typography.titleMedium)
+                                var rgPreampSlider by remember(settings.replayGainPreampDb) { mutableStateOf(settings.replayGainPreampDb) }
+                                var rgPreampCommitMs by remember { mutableStateOf(0L) }
+                                Text("ReplayGain Preamp (${String.format("%+.1f dB", rgPreampSlider)})", style = MaterialTheme.typography.titleMedium)
                                 VinChordSlider(
-                                    value = settings.replayGainPreampDb,
-                                    onValueChange = audioCallbacks.onReplayGainPreampChanged,
+                                    value = rgPreampSlider,
+                                    onValueChange = { v ->
+                                        rgPreampSlider = v
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - rgPreampCommitMs >= 120L) {
+                                            rgPreampCommitMs = now
+                                            audioCallbacks.onReplayGainPreampChanged(v)
+                                        }
+                                    },
+                                    onValueChangeFinished = {
+                                        rgPreampCommitMs = android.os.SystemClock.elapsedRealtime()
+                                        audioCallbacks.onReplayGainPreampChanged(rgPreampSlider)
+                                    },
                                     valueRange = -6f..6f
                                 )
-                                Text("Fallback Gain for Untagged Tracks (${String.format("%+.1f dB", settings.replayGainFallbackDb)})", style = MaterialTheme.typography.titleMedium)
+                                var rgFallbackSlider by remember(settings.replayGainFallbackDb) { mutableStateOf(settings.replayGainFallbackDb) }
+                                var rgFallbackCommitMs by remember { mutableStateOf(0L) }
+                                Text("Fallback Gain for Untagged Tracks (${String.format("%+.1f dB", rgFallbackSlider)})", style = MaterialTheme.typography.titleMedium)
                                 VinChordSlider(
-                                    value = settings.replayGainFallbackDb,
-                                    onValueChange = audioCallbacks.onReplayGainFallbackChanged,
+                                    value = rgFallbackSlider,
+                                    onValueChange = { v ->
+                                        rgFallbackSlider = v
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - rgFallbackCommitMs >= 120L) {
+                                            rgFallbackCommitMs = now
+                                            audioCallbacks.onReplayGainFallbackChanged(v)
+                                        }
+                                    },
+                                    onValueChangeFinished = {
+                                        rgFallbackCommitMs = android.os.SystemClock.elapsedRealtime()
+                                        audioCallbacks.onReplayGainFallbackChanged(rgFallbackSlider)
+                                    },
                                     valueRange = -6f..6f
                                 )
                                 OutlinedButton(

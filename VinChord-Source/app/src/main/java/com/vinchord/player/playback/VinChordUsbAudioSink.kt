@@ -17,6 +17,7 @@ import com.vinchord.player.audio.pcm.SrcQuality
 import com.vinchord.player.audio.usb.NativeUsbAudioTransport
 import com.vinchord.player.audio.usb.UsbOutputStatus
 import com.vinchord.player.audio.usb.UsbWriteResult
+import com.vinchord.player.audio.VinChordLogger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -85,7 +86,8 @@ class VinChordUsbAudioSink(
     private val onFallbackRequested: (reason: String) -> Unit = {},
     private val onExclusiveOutputLost: (status: UsbOutputStatus, reason: String) -> Unit = { _, _ -> },
     private val transport: UsbTransportBridge = NativeUsbTransportBridge,
-    private val dspProcessor: VinChordDspAudioProcessor? = null
+    private val dspProcessor: VinChordDspAudioProcessor? = null,
+    private val speakerRateGuard: SpeakerRateGuardAudioProcessor? = null
 ) : ForwardingAudioSink(delegate) {
 
     private val outputLossLock = Any()
@@ -181,7 +183,10 @@ class VinChordUsbAudioSink(
     }
     private var scratchInBlock: AudioBlock? = null
     private var scratchDspBlock: AudioBlock? = null
+    private var scratchSpeakerGuardBlock: AudioBlock? = null
     private var scratchUsbBlock: AudioBlock? = null
+    private var delegateSpeakerTargetFormat: PcmFormat? = null
+    private var delegatePendingOutBuf: ByteBuffer? = null
     private var delegateDspPending: Boolean = false
     private var delegateDspPendingBytes: Int = 0
     private var delegateDspPendingPtsUs: Long = C.TIME_UNSET
@@ -433,7 +438,33 @@ class VinChordUsbAudioSink(
         pendingAudioQueue.clear(resetEosState = true, releaseStorage = false)
         polyphaseResampler.reset()
         delegateDspPending = false
+        delegatePendingOutBuf = null
         dspProcessor?.flushDirect()
+        speakerRateGuard?.resetDirect()
+
+        val speakerTargetRateHz = if (newInput != null && newInput.channelCount in 1..2 &&
+            (inputRawEncoding == C.ENCODING_PCM_16BIT ||
+                inputRawEncoding == C.ENCODING_PCM_24BIT ||
+                inputRawEncoding == C.ENCODING_PCM_32BIT ||
+                inputRawEncoding == C.ENCODING_PCM_FLOAT)
+        ) {
+            speakerRateGuard?.resolveSafeSpeakerTargetRate(newInput.sampleRateHz)
+        } else {
+            null
+        }
+        val delegateConfig = if (newInput != null && speakerTargetRateHz != null && speakerTargetRateHz != newInput.sampleRateHz) {
+            delegateSpeakerTargetFormat = newInput.copy(sampleRateHz = speakerTargetRateHz)
+            VinChordLogger.log(
+                "GUARD",
+                "Pre-sink built-in speaker rate guard active: ${newInput.sampleRateHz}Hz -> ${speakerTargetRateHz}Hz (${newInput.channelCount}ch, ${newInput.sampleFormat})"
+            )
+            AudioSink.AudioSinkConfig.Builder(
+                inputFormat.buildUpon().setSampleRate(speakerTargetRateHz).build()
+            ).build()
+        } else {
+            delegateSpeakerTargetFormat = null
+            config
+        }
 
         if (newInput != null) {
             val bits = when (sampleFmt) {
@@ -444,7 +475,7 @@ class VinChordUsbAudioSink(
             }
             onDecodedFormatChanged(newInput.sampleRateHz, newInput.channelCount, bits)
         }
-        super.configure(config)
+        super.configure(delegateConfig)
     }
 
     override fun play() {
@@ -492,7 +523,9 @@ class VinChordUsbAudioSink(
         pendingAudioQueue.clear(resetEosState = true, releaseStorage = true)
         polyphaseResampler.reset()
         delegateDspPending = false
+        delegatePendingOutBuf = null
         dspProcessor?.flushDirect()
+        speakerRateGuard?.resetDirect()
         // Media3 1.4.1 DefaultAudioSink.flush() releases the pre-detach AudioTrack via
         // releaseAudioTrackAsync() and sets audioTrack = null for lazy recreation on next write.
         super.flush()
@@ -514,7 +547,10 @@ class VinChordUsbAudioSink(
         pendingAudioQueue.clear(resetEosState = true, releaseStorage = true)
         polyphaseResampler.reset()
         delegateDspPending = false
+        delegatePendingOutBuf = null
+        delegateSpeakerTargetFormat = null
         dspProcessor?.flushDirect()
+        speakerRateGuard?.resetDirect()
         super.reset()
         if (driverHandoffHold) {
             val tok = activeHandoffToken
@@ -528,7 +564,9 @@ class VinChordUsbAudioSink(
         pendingAudioQueue.clear(resetEosState = true, releaseStorage = false)
         polyphaseResampler.reset()
         delegateDspPending = false
+        delegatePendingOutBuf = null
         dspProcessor?.flushDirect()
+        speakerRateGuard?.resetDirect()
         super.handleDiscontinuity()
     }
 
@@ -785,27 +823,44 @@ class VinChordUsbAudioSink(
             inputRawEncoding == C.ENCODING_PCM_32BIT ||
             inputRawEncoding == C.ENCODING_PCM_FLOAT
 
-        if (proc == null || inFmt == null || !isLittleEndianPcm || inFmt.channelCount > 2 || isBitPerfectBypass()) {
+        val guardTarget = delegateSpeakerTargetFormat
+        val needsSpeakerResample = guardTarget != null &&
+            speakerRateGuard != null &&
+            inFmt != null &&
+            inFmt.sampleRateHz != guardTarget.sampleRateHz &&
+            isLittleEndianPcm &&
+            inFmt.channelCount in 1..2
+        val needsDsp = proc != null &&
+            inFmt != null &&
+            isLittleEndianPcm &&
+            inFmt.channelCount <= 2 &&
+            !isBitPerfectBypass() &&
+            proc.isProcessingNeeded()
+
+        if (inFmt == null || (!needsDsp && !needsSpeakerResample)) {
             delegateDspPending = false
+            delegatePendingOutBuf = null
             return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
 
         if (delegateDspPending && delegateDspPendingPtsUs == presentationTimeUs) {
-            val dspBuf = scratchDspBlock?.buffer?.byteBuffer
-            if (dspBuf != null && dspBuf.hasRemaining()) {
-                val accepted = super.handleBuffer(dspBuf, presentationTimeUs, encodedAccessUnitCount)
+            val outBuf = delegatePendingOutBuf
+            if (outBuf != null && outBuf.hasRemaining()) {
+                val accepted = super.handleBuffer(outBuf, presentationTimeUs, encodedAccessUnitCount)
                 if (accepted) {
                     buffer.position((buffer.position() + delegateDspPendingBytes).coerceAtMost(buffer.limit()))
                     delegateDspPending = false
+                    delegatePendingOutBuf = null
                 }
                 return accepted
             }
             delegateDspPending = false
+            delegatePendingOutBuf = null
         }
 
         val remaining = buffer.remaining()
         val frames = inFmt.bytesToFrames(remaining)
-        if (frames <= 0 || !proc.isProcessingNeeded()) {
+        if (frames <= 0) {
             return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
 
@@ -826,24 +881,55 @@ class VinChordUsbAudioSink(
         buffer.position(origPos)
         inBlock.setValidFrames(frames)
 
-        val dspBlock = ensureBlock(scratchDspBlock, alignedBytes, inFmt, direct = true).also {
-            scratchDspBlock = it
-        }
-        if (!proc.processDirectBlock(inBlock, dspBlock)) {
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        val postDspBlock = if (needsDsp && proc != null) {
+            val dspBlock = ensureBlock(scratchDspBlock, alignedBytes, inFmt, direct = true).also {
+                scratchDspBlock = it
+            }
+            if (proc.processDirectBlock(inBlock, dspBlock)) dspBlock else inBlock
+        } else {
+            inBlock
         }
 
-        val dspBuf = dspBlock.buffer.byteBuffer
-        dspBuf.order(ByteOrder.LITTLE_ENDIAN)
-        dspBuf.position(0)
-        dspBuf.limit(dspBlock.validByteCount.coerceAtMost(alignedBytes))
+        val finalBlock: AudioBlock
+        val finalLimitBytes: Int
+        if (needsSpeakerResample && guardTarget != null && speakerRateGuard != null) {
+            val estOutFrames = ((postDspBlock.frameCount.toLong() * guardTarget.sampleRateHz.toLong() + (inFmt.sampleRateHz / 2L)) /
+                inFmt.sampleRateHz.toLong()).toInt().coerceAtLeast(1) + 8
+            val outCapBytes = guardTarget.framesToBytes(estOutFrames)
+            val guardBlock = ensureBlock(scratchSpeakerGuardBlock, outCapBytes, guardTarget, direct = true).also {
+                scratchSpeakerGuardBlock = it
+            }
+            val producedFrames = speakerRateGuard.processDirectResample(postDspBlock, guardBlock, guardTarget)
+            val producedBytes = guardTarget.framesToBytes(producedFrames)
+            if (producedBytes <= 0) {
+                buffer.position((origPos + alignedBytes).coerceAtMost(origLimit))
+                delegateDspPending = false
+                delegatePendingOutBuf = null
+                return true
+            }
+            finalBlock = guardBlock
+            finalLimitBytes = producedBytes
+        } else {
+            if (postDspBlock === inBlock) {
+                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            }
+            finalBlock = postDspBlock
+            finalLimitBytes = postDspBlock.validByteCount.coerceAtMost(alignedBytes)
+        }
 
-        val accepted = super.handleBuffer(dspBuf, presentationTimeUs, encodedAccessUnitCount)
+        val outBuf = finalBlock.buffer.byteBuffer
+        outBuf.order(ByteOrder.LITTLE_ENDIAN)
+        outBuf.position(0)
+        outBuf.limit(finalLimitBytes)
+
+        val accepted = super.handleBuffer(outBuf, presentationTimeUs, encodedAccessUnitCount)
         if (accepted) {
             buffer.position((origPos + alignedBytes).coerceAtMost(origLimit))
             delegateDspPending = false
+            delegatePendingOutBuf = null
         } else {
             delegateDspPending = true
+            delegatePendingOutBuf = outBuf
             delegateDspPendingBytes = alignedBytes
             delegateDspPendingPtsUs = presentationTimeUs
         }

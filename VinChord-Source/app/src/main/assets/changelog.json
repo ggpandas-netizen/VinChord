@@ -1,5 +1,20 @@
 [
   {
+    "versionCode": 320,
+    "versionName": "1.0.0-beta.8",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-320",
+    "publishedAt": "2026-12-27",
+    "summary": "Phone Speaker Anti-Freeze Pipeline, Main-Thread IPC Storm Fix & Full Audio Parameter Wiring",
+    "notes": [
+      "Moved Built-in Speaker Sample-Rate Guard resampling pre-sink inside VinChordUsbAudioSink so 24-bit, 32-bit, and Float32 hi-res tracks are never bypassed by Media3 float output on OEM phone speaker HALs.",
+      "Brought Deck B to full parity with Deck A (AudioTrack AnalyticsListener, shared DSD render policy, active-deck wake lock & speed tracking, and active-sink stall watchdog with automatic attempt reset after 10s of healthy playback).",
+      "Fixed transient audio focus interruptions so playback automatically resumes after brief system chimes/notifications, and wired the Duck on Short Focus Loss toggle across both decks.",
+      "Eliminated Main-Thread Binder IPC storms during UI & slider interactions by filtering settingsFlow to audio-relevant fields, batching AudioOutputMonitor updates into a single refresh, caching SpatialCapabilityProbe, skipping no-op DSP reconfigs, and throttling live DSP sliders.",
+      "Wired previously inactive parameters: Play/Pause Fade ramp (fadePlayPauseMs), Gapless Playback toggle, Manual Vinyl Scrubbing on the exposed spinning platter, 64-bit vs 32-bit DSP pipeline precision, and USB Hardware Volume Sync & Restore on Release."
+    ]
+  },
+  {
     "versionCode": 319,
     "versionName": "1.0.0-beta.7",
     "channel": "BETA",

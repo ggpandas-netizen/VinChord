@@ -81,6 +81,7 @@ data class DspConfig(
         swapChannels = swapChannels,
         crossfeedEnabled = crossfeedEnabled,
         crossfeedStrength = crossfeedStrength.coerceIn(0f, 0.7f),
+        pipeline64Bit = pipeline64Bit,
         ditherOnQuantization = ditherMode != DitherMode.OFF,
         ditherMode = ditherMode,
         djLowGain = djLowGain,
@@ -124,6 +125,7 @@ class VinChordDspAudioProcessor : BaseAudioProcessor() {
     @Volatile private var automationProgressVal: Float = 0f
 
     fun updateConfig(newConfig: DspConfig) {
+        if (newConfig == pendingConfig) return
         pendingConfig = newConfig
         configVersion += 1L
     }

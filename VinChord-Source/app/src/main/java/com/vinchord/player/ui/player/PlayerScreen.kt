@@ -449,6 +449,12 @@ fun PlayerScreen(
                             isScrubbing = isScrubbingSlider,
                             hasActiveTrack = track != null,
                             pauseBehavior = settings.pauseBehavior,
+                            manualVinylScrubbing = settings.manualVinylScrubbing,
+                            onVinylScrubDeltaMs = { deltaMs ->
+                                val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                            },
                             reducedMotion = settings.reducedMotion,
                             externalScrubRotationDeg = externalScrubDeg,
                             spin = spin,
@@ -555,6 +561,12 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -738,6 +750,12 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                                    onVinylScrubDeltaMs = { deltaMs ->
+                                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                    },
                                     reducedMotion = settings.reducedMotion,
                                     externalScrubRotationDeg = externalScrubDeg,
                                     spin = spin,
@@ -840,6 +858,12 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                                    onVinylScrubDeltaMs = { deltaMs ->
+                                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                    },
                                     reducedMotion = settings.reducedMotion,
                                     externalScrubRotationDeg = externalScrubDeg,
                                     spin = spin,
@@ -1089,6 +1113,12 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -1330,6 +1360,12 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -2096,6 +2132,12 @@ fun PlayerScreen(
                     isScrubbing = isScrubbingSlider,
                     hasActiveTrack = track != null,
                     pauseBehavior = settings.pauseBehavior,
+                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                    onVinylScrubDeltaMs = { deltaMs ->
+                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                    },
                     reducedMotion = settings.reducedMotion,
                     externalScrubRotationDeg = externalScrubDeg,
                     spin = spin,
