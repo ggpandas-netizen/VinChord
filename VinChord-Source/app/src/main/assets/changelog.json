@@ -1,5 +1,18 @@
 [
   {
+    "versionCode": 317,
+    "versionName": "1.0.0-beta.5",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-317",
+    "publishedAt": "2026-12-27",
+    "summary": "Clean Blurred Lyrics Descenders, Morphing Multi-Select Dock & Instant .nomedia Thumbnail Cache",
+    "notes": [
+      "Fixed vertical downward streak artifacts on blurred inactive lyrics lines by switching RenderEffect blur from CLAMP to DECAL with unclipped breathing padding.",
+      "Fixed the floating bottom navbar and mini-player colliding with the library multi-select bar: entering selection now smoothly morphs the navbar out and docks the selection pill into that exact bottom slot right below the mini-player without intercepting taps.",
+      "Added a unified app-private .nomedia WebP thumbnail cache covering MediaStore content:// album art, embedded art, and custom artwork with async startup indexing so images render instantly on launch without blocking library refresh or OTA checks, and everything is automatically wiped on uninstall."
+    ]
+  },
+  {
     "versionCode": 316,
     "versionName": "1.0.0-beta.4",
     "channel": "BETA",

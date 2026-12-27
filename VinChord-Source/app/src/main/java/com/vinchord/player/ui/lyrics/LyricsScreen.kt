@@ -1554,6 +1554,7 @@ internal fun CoordinatedLyricLineRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
+                clip = false
                 alpha = lineAlphaProvider() * (if (isBackingVocal) 0.86f else 1f)
                 val s = animLineScaleState.value
                 scaleX = s
@@ -1564,14 +1565,17 @@ internal fun CoordinatedLyricLineRow(
                     val quantizedDp = (animBlurDpState.value * 2f).toInt() * 0.5f
                     renderEffect = if (quantizedDp > 0.25f) {
                         val px = quantizedDp.dp.toPx().coerceAtLeast(0.5f)
+                        // DECAL fades out cleanly to transparency outside bounds so descenders
+                        // (g, y, p, q) never smear/stretch downward as vertical edge streaks.
                         AndroidRenderEffect
-                            .createBlurEffect(px, px, Shader.TileMode.CLAMP)
+                            .createBlurEffect(px, px, Shader.TileMode.DECAL)
                             .asComposeRenderEffect()
                     } else {
                         null
                     }
                 }
             }
+            .padding(vertical = 4.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

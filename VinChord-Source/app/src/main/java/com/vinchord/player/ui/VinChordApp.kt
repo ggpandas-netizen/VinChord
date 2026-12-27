@@ -328,6 +328,7 @@ fun VinChordApp(
         )
     }
     var navBarHidden by remember { mutableStateOf(false) }
+    var libraryMultiSelectActive by remember { mutableStateOf(false) }
     val crateSpotlightProgress = remember { mutableFloatStateOf(0f) }
     var showProfileOverlay by remember { mutableStateOf(false) }
     val downloadedCloudIds by container.cloudOfflineCache.downloadedIds.collectAsStateWithLifecycle()
@@ -605,20 +606,24 @@ fun VinChordApp(
     }
     LaunchedEffect(activeTab, settings.autoHideNavBar) {
         navBarHidden = false
+        libraryMultiSelectActive = false
         crateSpotlightProgress.floatValue = 0f
     }
+    LaunchedEffect(libraryMultiSelectActive) {
+        if (libraryMultiSelectActive) navBarHidden = false
+    }
     val navHideProgressState = animateFloatAsState(
-        targetValue = if (settings.autoHideNavBar && navBarHidden) 1f else 0f,
+        targetValue = if (settings.autoHideNavBar && navBarHidden && !libraryMultiSelectActive) 1f else 0f,
         animationSpec = Motion.smooth(),
         label = "navAutoHide"
     )
     val showCollapsedOrbs by remember {
-        derivedStateOf { navHideProgressState.value > 0.05f }
+        derivedStateOf { navHideProgressState.value > 0.05f && !libraryMultiSelectActive }
     }
     val autoHideScrollConnection = remember(settings.autoHideNavBar) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (settings.autoHideNavBar) {
+                if (settings.autoHideNavBar && !libraryMultiSelectActive) {
                     if (available.y < -14f) navBarHidden = true
                     else if (available.y > 14f) navBarHidden = false
                 }
@@ -785,7 +790,6 @@ fun VinChordApp(
                 }
                 val anchors = remember { DiscAnchors() }
                 val saveable = rememberSaveableStateHolder()
-                var libraryMultiSelectActive by remember { mutableStateOf(false) }
                 val multiSelectDockHideState = animateFloatAsState(
                     targetValue = if (libraryMultiSelectActive && activeTab != NavTabType.HOME) 1f else 0f,
                     animationSpec = Motion.snappy(),
@@ -1871,12 +1875,18 @@ fun VinChordApp(
                                     ?.takeUnless { activeTab == NavTabType.SETTINGS }
                                     ?: navItems.firstOrNull()
 
-                                // Phone Portrait floating bottom glass navbar (left pill only; right Settings orb stays stationary!)
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover) {
+                                val navBarInteractive = !libraryMultiSelectActive && multiSelectDockHideState.value < 0.85f
+
+                                // Phone Portrait floating bottom glass navbar (morphs out when multi-select takes this exact slot)
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && multiSelectDockHideState.value < 0.96f) {
                                     BouncyFloatingNavBar(
                                         items = navItems,
                                         selectedIndex = selectedIdx,
-                                        onSelect = { idx -> activeNavTabs.getOrNull(idx)?.let { activeTab = it } },
+                                        onSelect = { idx ->
+                                            if (navBarInteractive) {
+                                                activeNavTabs.getOrNull(idx)?.let { activeTab = it }
+                                            }
+                                        },
                                         activeAccentColor = if (currentTrack != null || cachedMiniTrack != null) activeNavAccent else null,
                                         showRightSettingsOrb = false,
                                         modifier = Modifier
@@ -1886,30 +1896,30 @@ fun VinChordApp(
                                                 val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
                                                 val combinedHide = maxOf(collapse, msHide)
                                                 val playerP = effectivePlayerVisualProgress()
-                                                // Uniform 1:1 scale anchored to left edge (zero icon deformation!)
-                                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                                val s = lerp(1f, 0.94f, combinedHide)
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                                val s = lerp(1f, 0.92f, combinedHide)
                                                 scaleX = s
                                                 scaleY = s
-                                                translationY = playerP * 36.dp.toPx() + msHide * 18.dp.toPx()
-                                                alpha = ((1f - combinedHide * 1.45f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
+                                                alpha = ((1f - combinedHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
                                             }
                                     )
                                 }
 
-                                // Collapsed State B left orb: uniform 58.dp circle mirroring the active tab icon
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs) {
+                                // Collapsed State B left orb: hidden whenever multi-select owns the bottom slot
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs && multiSelectDockHideState.value < 0.5f) {
                                     FloatingNavOrb(
                                         icon = dynamicLeftItem.icon,
                                         contentDescription = dynamicLeftItem.label,
                                         highlighted = activeTab != NavTabType.SETTINGS,
-                                        onClick = { navBarHidden = false },
+                                        onClick = { if (navBarInteractive) navBarHidden = false },
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .padding(start = 16.dp, bottom = 0.dp)
                                             .graphicsLayer {
                                                 val c = ((navHideProgressState.value - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                                                alpha = c
+                                                val msVis = (1f - multiSelectDockHideState.value * 2f).coerceIn(0f, 1f)
+                                                alpha = c * msVis
                                                 val s = lerp(0.88f, 1f, c)
                                                 scaleX = s
                                                 scaleY = s
@@ -1918,18 +1928,20 @@ fun VinChordApp(
                                     )
                                 }
 
-                                // Single Stationary Right Settings Orb (58.dp): stays rock-solid in both expanded & collapsed states (zero ghosting!)
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover) {
+                                // Single Stationary Right Settings Orb (58.dp): unmounts during multi-select so it never blocks touches
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && multiSelectDockHideState.value < 0.96f) {
                                     FloatingNavOrb(
                                         icon = Icons.Default.Settings,
                                         contentDescription = "Settings",
                                         highlighted = activeTab == NavTabType.SETTINGS,
                                         onClick = {
-                                            navBarHidden = false
-                                            if (NavTabType.SETTINGS in activeNavTabs) {
-                                                activeTab = NavTabType.SETTINGS
-                                            } else {
-                                                showSettingsOverlay = true
+                                            if (navBarInteractive) {
+                                                navBarHidden = false
+                                                if (NavTabType.SETTINGS in activeNavTabs) {
+                                                    activeTab = NavTabType.SETTINGS
+                                                } else {
+                                                    showSettingsOverlay = true
+                                                }
                                             }
                                         },
                                         modifier = Modifier
@@ -1938,8 +1950,11 @@ fun VinChordApp(
                                             .graphicsLayer {
                                                 val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
                                                 val playerP = effectivePlayerVisualProgress()
-                                                alpha = ((1f - msHide * 1.35f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
-                                                translationY = playerP * 36.dp.toPx() + msHide * 18.dp.toPx()
+                                                val s = lerp(1f, 0.88f, msHide)
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = ((1f - msHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
                                             }
                                     )
                                 }

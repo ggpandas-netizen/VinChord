@@ -86,6 +86,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -309,6 +310,9 @@ fun LibraryScreen(
         selectedTrackIds = selectedTrackIds + trackId
     }
     LaunchedEffect(multiSelectActive) { onMultiSelectActiveChanged(multiSelectActive) }
+    DisposableEffect(Unit) {
+        onDispose { onMultiSelectActiveChanged(false) }
+    }
     var deleteConfirmTitle by remember { mutableStateOf<String?>(null) }
     var deleteConfirmTracks by remember { mutableStateOf<List<TrackEntity>?>(null) }
     var cloudRefreshNonce by remember { mutableStateOf(0) }
@@ -1999,17 +2003,19 @@ fun LibraryScreen(
                 .align(Alignment.BottomCenter)
                 .zIndex(300f)
                 .navigationBarsPadding()
-                .padding(start = 16.dp + railStartInset, end = 16.dp, bottom = 14.dp)
+                .padding(start = 16.dp + railStartInset, end = 16.dp, bottom = 12.dp)
         ) {
             QuietGlassSurface(
                 shape = RoundedCornerShape(999.dp),
                 shadowElevation = 10.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
             ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {

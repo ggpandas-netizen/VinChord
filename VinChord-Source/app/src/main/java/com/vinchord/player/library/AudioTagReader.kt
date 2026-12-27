@@ -189,7 +189,7 @@ object AudioTagReader {
                 valid[0] == 0x52.toByte() && valid[8] == 'W'.code.toByte() -> "webp"
                 else -> "jpg"
             }
-            val dir = File(context.filesDir, "art_cache").apply { mkdirs() }
+            val dir = File(context.filesDir, "art_cache").apply { mkdirs(); ArtPyramidCache.ensureNoMedia(this) }
             val target = File(dir, "$hash.$ext")
             if (!target.exists() || target.length() < 32L) {
                 target.writeBytes(valid)

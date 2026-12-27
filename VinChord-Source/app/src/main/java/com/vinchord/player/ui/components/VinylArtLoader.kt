@@ -38,7 +38,7 @@ fun buildVinylArtRequest(
     crossfadeMs: Int = 0
 ): ImageRequest {
     val key = vinylArtCacheKey(uri, bucket)
-    val resolvedModel = AvatarCatalog.resolveCoilModel(uri) ?: ArtPyramidCache.resolveBucketUri(uri, bucket.px)
+    val resolvedModel = AvatarCatalog.resolveCoilModel(uri) ?: ArtPyramidCache.resolveBucketUri(uri, bucket.px, context)
     val memCache = context.imageLoader.memoryCache
     val targetInRam = memCache?.get(MemoryCache.Key(key)) != null
 

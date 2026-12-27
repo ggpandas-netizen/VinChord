@@ -10,7 +10,7 @@ import java.io.FileOutputStream
 class ArtworkRepository(private val context: Context) {
 
     private val artworkDir: File
-        get() = File(context.filesDir, "custom_artwork").apply { mkdirs() }
+        get() = File(context.filesDir, "custom_artwork").apply { mkdirs(); ArtPyramidCache.ensureNoMedia(this) }
 
     suspend fun saveCustomImage(sourceUri: Uri, prefix: String, id: Long): String? = withContext(Dispatchers.IO) {
         runCatching {
