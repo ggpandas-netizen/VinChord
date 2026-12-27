@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.components.MinimalGlowProgressBar
 import kotlin.math.abs
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -384,11 +385,19 @@ fun LyricsScreen(
     }
 
     val rootLyricsAdaptive = LocalVinylAdaptiveLayout.current
-    if (rootLyricsAdaptive.isShortLandscape) {
+    if (rootLyricsAdaptive.useDualPaneLyrics) {
         val safeDuration = playbackState.durationMs.coerceAtLeast(1L)
         val liveFraction = (playbackState.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
         val displayFraction = if (sliderDragFraction >= 0f) sliderDragFraction else liveFraction
         val displayPosMs = (displayFraction * safeDuration).toLong()
+        val isWideDualPane = !rootLyricsAdaptive.isShortLandscape
+        val dualPaneGap = if (rootLyricsAdaptive.effectiveHingeGapDp > 0.dp) {
+            rootLyricsAdaptive.effectiveHingeGapDp
+        } else if (isWideDualPane) {
+            22.dp
+        } else {
+            16.dp
+        }
 
         Row(
             modifier = Modifier
@@ -396,8 +405,11 @@ fun LyricsScreen(
                 .background(Color.Black)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(
+                    horizontal = if (isWideDualPane) 24.dp else 16.dp,
+                    vertical = if (isWideDualPane) 16.dp else 10.dp
+                ),
+            horizontalArrangement = Arrangement.spacedBy(dualPaneGap)
         ) {
             // LEFT PANE: Compact Studio Deck (Back, Artwork, Title, Sync Offset, Seek & Transport)
             Surface(
@@ -467,7 +479,7 @@ fun LyricsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(74.dp)
+                                .size(if (isWideDualPane) 96.dp else 74.dp)
                                 .shadow(10.dp, VinylSleeveShape)
                                 .clip(VinylSleeveShape)
                                 .background(Color(0xFF22201E)),
@@ -622,11 +634,33 @@ fun LyricsScreen(
                         }
                     }
                 } else {
+                    val hasRightCircularTools = translationManager != null && timeline.lines.isNotEmpty()
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 42.dp, bottom = 44.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.fillMaxSize()
+                        contentPadding = PaddingValues(
+                            start = if (isWideDualPane) 16.dp else 10.dp,
+                            end = if (hasRightCircularTools) 58.dp else 12.dp,
+                            top = if (isWideDualPane) 52.dp else 42.dp,
+                            bottom = if (isWideDualPane) 56.dp else 44.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (isWideDualPane) 18.dp else 16.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                val edgeBrush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.10f to Color.Black,
+                                        0.88f to Color.Black,
+                                        1.00f to Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height
+                                )
+                                drawRect(brush = edgeBrush, blendMode = BlendMode.DstIn)
+                            }
                     ) {
                         itemsIndexed(
                             items = timeline.lines,
@@ -724,28 +758,89 @@ fun LyricsScreen(
                         IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylIvory, modifier = Modifier.size(16.dp))
                         }
-                        if (translationManager != null && timeline.lines.isNotEmpty()) {
-                            IconButton(
-                                onClick = { romanizationEnabled = !romanizationEnabled },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Text(
-                                    text = "Aa",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (romanizationEnabled) LocalVinylDynamicAccent.current else VinylIvory
-                                )
+                    }
+                }
+
+                // Right-side vertical circular buttons for Romanization & Translation (keeps lyrics style intact)
+                if (translationManager != null && timeline.lines.isNotEmpty()) {
+                    val trAccent = LocalVinylDynamicAccent.current
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 4.dp)
+                    ) {
+                        // Circular Romanize button (Aa)
+                        Surface(
+                            onClick = { romanizationEnabled = !romanizationEnabled },
+                            shape = CircleShape,
+                            color = if (romanizationEnabled) trAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(
+                                width = 0.85.dp,
+                                color = if (romanizationEnabled) trAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
+                            ),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isRomanizing) {
+                                    VinylSpinLoader(size = 16.dp, accentColor = trAccent)
+                                } else {
+                                    Text(
+                                        text = "Aa",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                    )
+                                }
                             }
-                            IconButton(
-                                onClick = { translationEnabled = !translationEnabled },
-                                modifier = Modifier.size(30.dp)
+                        }
+
+                        // Circular Translate button
+                        Surface(
+                            onClick = { translationEnabled = !translationEnabled },
+                            shape = CircleShape,
+                            color = if (translationEnabled) trAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
+                            border = BorderStroke(
+                                width = 0.85.dp,
+                                color = if (translationEnabled) trAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
+                            ),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isTranslating) {
+                                    VinylSpinLoader(size = 16.dp, accentColor = trAccent)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Translate,
+                                        contentDescription = "Translate lyrics",
+                                        tint = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Circular Regenerate button when either layer is active
+                        if ((translationEnabled || romanizationEnabled) && !isTranslating && !isRomanizing) {
+                            Surface(
+                                onClick = {
+                                    if (translationEnabled) runTranslation(true)
+                                    if (romanizationEnabled) runRomanization(true)
+                                },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.11f),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Translate,
-                                    contentDescription = "Translate lyrics",
-                                    tint = if (translationEnabled) LocalVinylDynamicAccent.current else VinylIvory,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Regenerate lyrics layers",
+                                        tint = VinylIvory.copy(alpha = 0.86f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
                     }

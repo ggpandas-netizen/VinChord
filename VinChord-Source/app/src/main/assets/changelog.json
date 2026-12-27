@@ -1,5 +1,18 @@
 [
   {
+    "versionCode": 319,
+    "versionName": "1.0.0-beta.7",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-319",
+    "publishedAt": "2026-12-27",
+    "summary": "Landscape Circular Lyrics Controls & Multi-Screen Landscape/Portrait UI Parity",
+    "notes": [
+      "Added dedicated circular Romanize (Aa), Translate, and Regenerate buttons along the right side of the landscape lyrics display with loading indicators and clean text clearance, keeping the current lyrics style intact.",
+      "Extended the dual-pane landscape lyrics layout with smooth top/bottom vertical fade and hinge-safe spacing across phone landscape, tablet landscape, and unfolded foldables.",
+      "Aligned the multi-select floating dock across portrait phones, portrait tablets, landscape phones, tablets, and foldables so it never overlaps the bottom-right mini-player in nav-rail layouts."
+    ]
+  },
+  {
     "versionCode": 318,
     "versionName": "1.0.0-beta.6",
     "channel": "BETA",

@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -114,6 +115,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -1993,6 +1995,7 @@ fun LibraryScreen(
         val selectedList = remember(displayedTracks, selectedTrackIds) {
             displayedTracks.filter { it.id in selectedTrackIds }
         }
+        val selAdaptive = LocalVinylAdaptiveLayout.current
         AnimatedVisibility(
             visible = multiSelectActive,
             enter = slideInVertically(animationSpec = Motion.viewModeSpring()) { it / 2 } +
@@ -2002,16 +2005,27 @@ fun LibraryScreen(
                 fadeOut(tween(180, easing = FastOutSlowInEasing)) +
                 scaleOut(targetScale = 0.94f, animationSpec = tween(190, easing = FastOutSlowInEasing)),
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(if (selAdaptive.useNavRail) Alignment.BottomStart else Alignment.BottomCenter)
                 .zIndex(300f)
                 .navigationBarsPadding()
-                .padding(start = 16.dp + railStartInset, end = 16.dp, bottom = 12.dp)
+                .padding(
+                    start = 16.dp + railStartInset,
+                    end = 16.dp,
+                    bottom = if (selAdaptive.isShortLandscape) 8.dp else 12.dp
+                )
         ) {
             QuietGlassSurface(
                 shape = RoundedCornerShape(999.dp),
                 shadowElevation = 10.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .then(
+                        when {
+                            selAdaptive.isShortLandscape -> Modifier.widthIn(max = 340.dp).fillMaxWidth()
+                            selAdaptive.useNavRail -> Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                            selAdaptive.isTabletPortrait -> Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                            else -> Modifier.fillMaxWidth()
+                        }
+                    )
                     .height(58.dp)
             ) {
                 Row(
