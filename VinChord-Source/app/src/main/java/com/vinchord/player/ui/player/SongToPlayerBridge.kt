@@ -71,7 +71,7 @@ private val AppleWeightedDockEasing = CubicBezierEasing(0.32f, 0.0f, 0.18f, 1.0f
 private val TuckDiscEasing = CubicBezierEasing(0.25f, 0.90f, 0.35f, 1.0f)
 
 private const val STAGE_CORNER_DP = 4f
-private const val MINI_CORNER_DP = 4f
+private const val MINI_CORNER_DP = 11f
 
 /**
  * Single-Owner Apple-Fluid Hero Sleeve & Weighted Collapse Engine:
@@ -485,7 +485,9 @@ fun SleeveFlightBridgeOverlay(
 
                     val fromCorner = if (isClosing) STAGE_CORNER_DP else req.sourceCornerDp
                     val toCorner = if (isClosing) MINI_CORNER_DP else STAGE_CORNER_DP
-                    shape = Motion.roundedCornerShape(lerp(fromCorner, toCorner, p).coerceIn(4f, 18f))
+                    val visualCornerDp = lerp(fromCorner, toCorner, p)
+                    val unscaledCornerDp = (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                    shape = Motion.roundedCornerShape(unscaledCornerDp)
                     clip = true
                 }
                 .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -587,7 +589,9 @@ fun ScrubbableSleeveToDiscOverlay(
                     scaleY = uniformScale
                     shadowElevation = 0f
 
-                    shape = Motion.roundedCornerShape(lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c).coerceIn(4f, 16f))
+                    val visualCornerDp = lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c)
+                    val unscaledCornerDp = (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                    shape = Motion.roundedCornerShape(unscaledCornerDp)
                     clip = true
                 }
                 .background(MaterialTheme.colorScheme.surfaceVariant),

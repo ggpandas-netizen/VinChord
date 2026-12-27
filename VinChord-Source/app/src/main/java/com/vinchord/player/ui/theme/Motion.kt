@@ -53,7 +53,17 @@ val LocalMotionPrefs = staticCompositionLocalOf { MotionPrefs() }
 @Composable
 fun <T> motionSpec(spec: SpringSpec<T>): SpringSpec<T> {
     val prefs = LocalMotionPrefs.current
-    return if (prefs.reduced || prefs.lowPower) Motion.reduced() else spec
+    if (prefs.reduced || prefs.lowPower) return Motion.reduced()
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    if (abs(intensity - 1f) < 0.02f) return spec
+    val baseBounce = (1f - spec.dampingRatio).coerceIn(0f, 0.8f)
+    val scaledDamping = (1f - baseBounce * intensity).coerceIn(0.25f, 1f)
+    val scaledStiffness = (spec.stiffness * (0.75f + 0.25f * intensity)).coerceAtLeast(80f)
+    return androidx.compose.animation.core.spring(
+        dampingRatio = scaledDamping,
+        stiffness = scaledStiffness,
+        visibilityThreshold = spec.visibilityThreshold
+    )
 }
 
 /**
@@ -120,8 +130,8 @@ object Motion {
         return sign(distance) * (1f - 1f / (absDist * constant / dimension + 1f)) * dimension
     }
 
-    /** Pre-allocated 0..34dp RoundedCornerShapes for zero-GC-allocation 120Hz graphicsLayer morphs. */
-    private val cachedCornerShapes = Array(35) { RoundedCornerShape(it.dp) }
+    /** Pre-allocated 0..120dp RoundedCornerShapes for zero-GC-allocation 120Hz graphicsLayer morphs. */
+    private val cachedCornerShapes = Array(121) { RoundedCornerShape(it.dp) }
 
     fun roundedCornerShape(dp: Float): RoundedCornerShape =
         cachedCornerShapes[dp.roundToInt().coerceIn(0, cachedCornerShapes.lastIndex)]
@@ -151,7 +161,8 @@ fun Modifier.vinylPress(
     val onClickState by rememberUpdatedState(onClick)
     val onLongState by rememberUpdatedState(onLongClick)
     val deferMs = if (inScrollContainer) 90L else 0L
-    val target = if (lowPower) 1f else pressedScale.coerceIn(0.90f, 0.995f)
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val target = if (lowPower) 1f else (1f - (1f - pressedScale) * intensity).coerceIn(0.90f, 0.995f)
 
     this
         .graphicsLayer {

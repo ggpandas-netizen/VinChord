@@ -60,6 +60,10 @@ import com.vinchord.player.ui.components.QuietGlassMode
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberUpdatedState
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
@@ -95,9 +99,25 @@ fun MiniPlayerBar(
     val track = playbackState.currentTrack ?: return
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
-    val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
+    val motionPrefs = LocalMotionPrefs.current
+    val reducedMotion = motionPrefs.reduced
+    val lowPower = motionPrefs.lowPower || reducedMotion || LocalPowerRenderPolicy.current.isLowBatteryMode
     val density = LocalDensity.current
     val tracker = remember { VelocityTracker() }
+    val latestDurationMs by rememberUpdatedState(playbackState.durationMs)
+    val latestPositionMs by rememberUpdatedState(playbackState.positionMs)
+    val latestClockTickFlow by rememberUpdatedState(clockTickFlow)
+    val latestHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+    val latestOnExpandDrag by rememberUpdatedState(onExpandDrag)
+    val latestOnExpandDragEnd by rememberUpdatedState(onExpandDragEnd)
+    val clickInteraction = remember { MutableInteractionSource() }
+    val isPressed by clickInteraction.collectIsPressedAsState()
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed && !lowPower) 0.985f else 1f,
+        animationSpec = if (lowPower) Motion.reduced() else Motion.interactive(),
+        label = "miniPressScale"
+    )
 
     var gestureLock by remember { mutableStateOf(MiniGestureLock.NONE) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
@@ -138,14 +158,15 @@ fun MiniPlayerBar(
             .graphicsLayer {
                 val sy = landingScaleY.value
                 val dy = landingShiftDp.value
-                if (sy != 1f || dy != 0f) {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleY = sy
-                    scaleX = 1f + (1f - sy) * 0.35f
+                val ps = pressScaleState.value
+                if (sy != 1f || dy != 0f || ps != 1f) {
+                    transformOrigin = if (sy != 1f || dy != 0f) TransformOrigin(0.5f, 1f) else TransformOrigin.Center
+                    scaleY = sy * ps
+                    scaleX = (1f + (1f - sy) * 0.35f) * ps
                     translationY = dy.dp.toPx()
                 }
             }
-            .pointerInput(track.id, playbackState.durationMs) {
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
@@ -153,18 +174,18 @@ fun MiniPlayerBar(
                         totalDragX = 0f
                         totalDragY = 0f
                         previewSeekMs = -1L
-                        lastHapticBucket = (clockTickFlow?.value?.positionMs ?: playbackState.positionMs) / 2_500L
+                        lastHapticBucket = (latestClockTickFlow?.value?.positionMs ?: latestPositionMs) / 2_500L
                     },
                     onDragEnd = {
                         when (gestureLock) {
                             MiniGestureLock.HORIZONTAL_SCRUB -> {
                                 if (previewSeekMs >= 0L) {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSeekTo(previewSeekMs)
+                                    if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnSeekTo(previewSeekMs)
                                 }
                             }
                             MiniGestureLock.VERTICAL_EXPAND -> {
-                                onExpandDragEnd(tracker.calculateVelocity().y)
+                                latestOnExpandDragEnd(tracker.calculateVelocity().y)
                             }
                             MiniGestureLock.NONE -> Unit
                         }
@@ -173,7 +194,7 @@ fun MiniPlayerBar(
                     },
                     onDragCancel = {
                         if (gestureLock == MiniGestureLock.VERTICAL_EXPAND) {
-                            onExpandDragEnd(0f)
+                            latestOnExpandDragEnd(0f)
                         }
                         gestureLock = MiniGestureLock.NONE
                         previewSeekMs = -1L
@@ -186,7 +207,7 @@ fun MiniPlayerBar(
                         if (gestureLock == MiniGestureLock.NONE) {
                             if (abs(totalDragX) > horizontalThresholdPx && abs(totalDragX) > abs(totalDragY) * 1.85f) {
                                 gestureLock = MiniGestureLock.HORIZONTAL_SCRUB
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             } else if (totalDragY < -verticalStartThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.6f) {
                                 gestureLock = MiniGestureLock.VERTICAL_EXPAND
                             }
@@ -194,27 +215,27 @@ fun MiniPlayerBar(
 
                         if (gestureLock == MiniGestureLock.HORIZONTAL_SCRUB) {
                             change.consume()
-                            val safeDur = playbackState.durationMs.coerceAtLeast(1L)
+                            val safeDur = latestDurationMs.coerceAtLeast(1L)
                             val deltaMs = (totalDragX * 140f).toLong()
-                            val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                            val livePos = latestClockTickFlow?.value?.positionMs ?: latestPositionMs
                             val target = (livePos + deltaMs).coerceIn(0L, safeDur)
                             previewSeekMs = target
                             spin.addAngle(dragAmount.x * 0.65f)
                             val bucket = target / 2_500L
                             if (bucket != lastHapticBucket) {
                                 lastHapticBucket = bucket
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         } else if (gestureLock == MiniGestureLock.VERTICAL_EXPAND) {
                             change.consume()
-                            onExpandDrag(dragAmount.y)
+                            latestOnExpandDrag(dragAmount.y)
                         }
                     }
                 )
             }
             .clip(RoundedCornerShape(MINI_CAPSULE_CORNER_DP))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = clickInteraction,
                 indication = null
             ) { onExpand() }
     ) {
@@ -300,7 +321,8 @@ fun MiniPlayerBar(
                 accentColor = miniAccent,
                 onClick = onTogglePlayPause,
                 buttonSize = 38.dp,
-                iconSize = 18.dp
+                iconSize = 18.dp,
+                reducedMotion = reducedMotion
             )
 
             if (!compactBetweenOrbs) {

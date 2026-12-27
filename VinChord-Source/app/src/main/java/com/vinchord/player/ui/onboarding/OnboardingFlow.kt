@@ -2,6 +2,11 @@ package com.vinchord.player.ui.onboarding
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.lerp as lerpColor
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,10 +111,16 @@ fun VinChordRegularSplash(
         }
     }
 
-    LaunchedEffect(totalDurationMs) {
+    val powerPolicy = LocalPowerRenderPolicy.current
+    val minFrameStepNanos = if (powerPolicy.discSpinMaxFps <= 30) 1_000_000_000L / 30L else 0L
+
+    LaunchedEffect(totalDurationMs, minFrameStepNanos) {
         val startNanos = withFrameNanos { it }
+        var lastEmitNanos = 0L
         while (true) {
             val now = withFrameNanos { it }
+            if (lastEmitNanos != 0L && minFrameStepNanos > 0L && (now - lastEmitNanos) < minFrameStepNanos) continue
+            lastEmitNanos = now
             val ms = ((now - startNanos) / 1_000_000f).coerceAtLeast(0f)
             elapsedMs.floatValue = ms
             if (ms >= totalDurationMs) break
@@ -117,7 +128,9 @@ fun VinChordRegularSplash(
         onFinished()
     }
 
-    val bg = if (isDarkTheme) VinylDarkBg else VinylIvory
+    val isSystemDark = isSystemInDarkTheme()
+    val systemSplashBg = if (isSystemDark) Color(0xFF1E1F22) else VinylIvory
+    val bg = MaterialTheme.colorScheme.background
     val fg = if (isDarkTheme) VinylIvory else VinylCharcoal
     val density = LocalDensity.current
 
@@ -142,7 +155,7 @@ fun VinChordRegularSplash(
         val exitStartMs = if (reducedMotion) 180f else 480f
         val exitDurMs = (totalDurationMs - exitStartMs).coerceAtLeast(1f)
 
-        // Backdrop & Wordmark layer
+        // Backdrop & Wordmark layer (smoothly morphs from OS splash color to in-app/AMOLED theme bg with zero flash)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -151,7 +164,10 @@ fun VinChordRegularSplash(
                     val ex = exitGlideEasing.transform(exRaw)
                     alpha = (1f - ex * 1.15f).coerceIn(0f, 1f)
                 }
-                .background(bg),
+                .drawBehind {
+                    val blendT = (elapsedMs.floatValue / 180f).coerceIn(0f, 1f)
+                    drawRect(lerpColor(systemSplashBg, bg, blendT))
+                },
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -191,7 +207,7 @@ fun VinChordRegularSplash(
                     rotationZ = if (reducedMotion) 0f else smoothOutEasing.transform(norm) * (if (hasCachedTrack) 420f else 320f)
 
                     val holdScale = lerp(1.0f, 0.84f, settle)
-                    if (hasCachedTrack && !reducedMotion) {
+                    if (hasCachedTrack && !reducedMotion && miniDiscBounds != null && miniDiscBounds.width >= 8f) {
                         val curScale = lerp(holdScale, targetMiniScale, ex)
                         scaleX = curScale
                         scaleY = curScale

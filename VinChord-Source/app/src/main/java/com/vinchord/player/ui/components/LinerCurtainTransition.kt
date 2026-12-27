@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 
 /**
  * VinChord signature Liner Curtain transition with a traveling floating-depth hairline edge:
@@ -137,8 +138,13 @@ fun <T> LinerCurtainHost(
             }
         }
     ) { state ->
+        val lowPower = LocalMotionPrefs.current.lowPower
+        val revealEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
         val reveal by transition.animateFloat(
-            transitionSpec = { spring(dampingRatio = 0.90f, stiffness = if (isHierarchical) 250f else 275f) },
+            transitionSpec = {
+                val dur = if (reducedMotion || lowPower) 110 else if (isHierarchical) 290 else 255
+                tween(durationMillis = dur, easing = revealEase)
+            },
             label = "linerCurtainReveal"
         ) { enterExit ->
             when (enterExit) {
@@ -156,10 +162,10 @@ fun <T> LinerCurtainHost(
 
         // Restrict the physical curtain clipRect strictly to hierarchical push/pop transitions.
         // Peer tab switches use full-width spring glide + crossfade with zero mid-screen clip seam.
-        val drawCurtainOnThisLayer = isHierarchical && !reducedMotion && !isSettled && (
+        val drawCurtainOnThisLayer = isHierarchical && !reducedMotion && !lowPower && !isSettled && (
             (lastDir >= 0 && isEntering) || (lastDir < 0 && isExiting)
             )
-        val wipeFromRight = lastDir >= 0 || isHierarchical
+        val wipeFromRight = lastDir >= 0
 
         Box(
             modifier = Modifier

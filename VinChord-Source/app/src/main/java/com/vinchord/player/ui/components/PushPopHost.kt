@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.vinchord.player.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -77,28 +78,32 @@ class PushPopState<T>(
 
     /** 1f = top fully shown, 0f = previous page revealed. */
     val progress = Animatable(1f)
+    private var activeJob: Job? = null
 
     val top: T get() = stack.last()
     val below: T? get() = stack.getOrNull(stack.lastIndex - 1)
     val canPop: Boolean get() = stack.size > 1
 
     fun push(next: T, reduced: Boolean = false) {
+        activeJob?.cancel()
         stack = stack + next
-        scope.launch {
+        activeJob = scope.launch {
             progress.snapTo(0f)
             progress.animateTo(1f, if (reduced) Motion.reduced() else Motion.sheet())
         }
     }
 
     fun dragBack(p: Float) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        activeJob?.cancel()
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.snapTo(p.coerceIn(0f, 1f))
         }
     }
 
     fun finishPop(velocity: Float = 0f, reduced: Boolean = false) {
         if (!canPop) return
-        scope.launch {
+        activeJob?.cancel()
+        activeJob = scope.launch {
             progress.animateTo(
                 targetValue = 0f,
                 animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
@@ -112,7 +117,8 @@ class PushPopState<T>(
     }
 
     fun cancelPop(velocity: Float = 0f, reduced: Boolean = false) {
-        scope.launch {
+        activeJob?.cancel()
+        activeJob = scope.launch {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),

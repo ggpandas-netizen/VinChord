@@ -44,6 +44,12 @@ private val Context.vinchordDataStore: DataStore<Preferences> by preferencesData
 
 enum class ThemeMode { LIGHT, DARK, AMOLED, SYSTEM }
 
+enum class GlassSurfaceStyle(val label: String, val subtitle: String) {
+    FROSTED("Frosted", "Calm satin backdrop blur on floating glass elements"),
+    GLASSMORPHISM("Glassmorphism", "Refractive liquid glass with crisp specular rim"),
+    MATERIAL("Material", "Clean solid Material 3 tonal surfaces with zero blur overhead")
+}
+
 enum class VinylFontOption(val label: String, val tagline: String) {
     SATOSHI("Satoshi", "Clean geometric sans"),
     LORA("Lora", "Editorial warm serif"),
@@ -167,6 +173,7 @@ val DEFAULT_NAV_TABS = listOf(
 data class VinChordSettings(
     val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val glassSurfaceStyle: GlassSurfaceStyle = GlassSurfaceStyle.FROSTED,
     val highRefreshRate: Boolean = true,
     val titleFont: VinylFontOption = VinylFontOption.SATOSHI,
     val subtitleFont: VinylFontOption = VinylFontOption.SATOSHI,
@@ -263,6 +270,7 @@ class PreferencesRepository(private val context: Context) {
     private object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val GLASS_SURFACE_STYLE = stringPreferencesKey("glass_surface_style")
         val HIGH_REFRESH_RATE = booleanPreferencesKey("high_refresh_rate")
         val PAUSE_BEHAVIOR = stringPreferencesKey("pause_behavior")
         val MANUAL_SCRUB = booleanPreferencesKey("manual_scrub")
@@ -376,6 +384,9 @@ class PreferencesRepository(private val context: Context) {
                 }
                 ThemeMode.valueOf(raw)
             }.getOrDefault(ThemeMode.LIGHT),
+            glassSurfaceStyle = runCatching {
+                GlassSurfaceStyle.valueOf(prefs[Keys.GLASS_SURFACE_STYLE] ?: GlassSurfaceStyle.FROSTED.name)
+            }.getOrDefault(GlassSurfaceStyle.FROSTED),
             highRefreshRate = prefs[Keys.HIGH_REFRESH_RATE] ?: true,
             titleFont = prefs[Keys.FONT_TITLE]?.let { runCatching { VinylFontOption.valueOf(it) }.getOrNull() } ?: VinylFontOption.SATOSHI,
             subtitleFont = prefs[Keys.FONT_SUBTITLE]?.let { runCatching { VinylFontOption.valueOf(it) }.getOrNull() } ?: VinylFontOption.SATOSHI,
@@ -515,6 +526,10 @@ class PreferencesRepository(private val context: Context) {
         syncPrefs.edit().putString("theme_mode", mode.name).apply()
         context.vinchordDataStore.edit { it[Keys.THEME_MODE] = mode.name }
         com.vinchord.player.widget.WidgetUpdater.refreshFromLastState(context.applicationContext)
+    }
+
+    suspend fun setGlassSurfaceStyle(style: GlassSurfaceStyle) {
+        context.vinchordDataStore.edit { it[Keys.GLASS_SURFACE_STYLE] = style.name }
     }
 
     suspend fun setHighRefreshRate(enabled: Boolean) {

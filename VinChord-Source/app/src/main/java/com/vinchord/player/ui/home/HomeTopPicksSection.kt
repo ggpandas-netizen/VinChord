@@ -56,14 +56,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazePerformanceMode
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -221,7 +213,6 @@ fun TopPicksForYouSection(
                         )
                 ) {
                     val isAbstract = pick.useAnimatedAbstract || pick.artworkUri.isBlank()
-                    val cardHazeState = remember(pick.id) { HazeState() }
 
                     if (isAbstract) {
                         val seedOffset = remember(pick.id) { (kotlin.math.abs(pick.id.hashCode()) % 360) * (PI / 180.0).toFloat() }
@@ -397,9 +388,7 @@ fun TopPicksForYouSection(
                             model = rememberVinylArtRequest(pick.artworkUri, VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160),
                             contentDescription = pick.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .hazeSource(state = cardHazeState)
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         // Top badge row over artwork
@@ -431,25 +420,12 @@ fun TopPicksForYouSection(
                             )
                         }
 
-                        // Seamless progressive hazy bottom blur + eased atmospheric scrim (zero hard seam)
-                        val useRealBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            !LocalPowerRenderPolicy.current.isLowBatteryMode
+                        // Smooth atmospheric bottom scrim (avoids nested hazeSource double-pass while scrolling Home)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .fillMaxHeight(0.58f)
-                                .then(
-                                    if (useRealBlur) {
-                                        Modifier.hazeBlur(
-                                            input = HazeInput.Sources(cardHazeState),
-                                            style = TopPickCardBlurStyle,
-                                            performanceMode = HazePerformanceMode.Performance
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .fillMaxHeight(0.60f)
                                 .background(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
@@ -741,17 +717,3 @@ private fun buildHabitTopPicks(
     return result
 }
 
-private val TopPickCardBlurStyle = HazeBlurStyle {
-    blurEnabled(true)
-    blurRadius(26.dp)
-    backgroundColor(Color(0xFF0E1014))
-    colorEffects(emptyList())
-    fallbackColorEffect(HazeColorEffect.tint(Color(0xFF0E1014).copy(alpha = 0.62f)))
-    noiseFactor(0.03f)
-    progressive(
-        HazeProgressive.verticalGradient(
-            startIntensity = 0f,
-            endIntensity = 1f
-        )
-    )
-}

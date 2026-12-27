@@ -140,6 +140,7 @@ import com.vinchord.player.data.local.HomeCategory
 import com.vinchord.player.data.local.NavTabType
 import com.vinchord.player.data.local.PauseBehavior
 import com.vinchord.player.data.local.StartupScreen
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.ThemeMode
 import com.vinchord.player.data.local.VinylFontOption
 import com.vinchord.player.data.local.VinChordSettings
@@ -299,6 +300,7 @@ fun SettingsScreen(
     settings: VinChordSettings,
     onBack: () -> Unit,
     onThemeModeChanged: (ThemeMode) -> Unit,
+    onGlassSurfaceStyleChanged: (GlassSurfaceStyle) -> Unit = {},
     onHighRefreshRateChanged: (Boolean) -> Unit,
     onHomeCategoriesChanged: (List<HomeCategory>) -> Unit,
     onNavBarTabsChanged: (List<NavTabType>) -> Unit,
@@ -1437,7 +1439,7 @@ fun SettingsScreen(
                             // =========================================================================
                             SettingsPage.CAT_APPEARANCE -> {
                                 val items = listOf(
-                                    SettingsNavItem(Icons.Default.Palette, "Theme & Display", "${when (settings.themeMode) { ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.AMOLED -> "AMOLED"; ThemeMode.SYSTEM -> "System" }} · ${if (settings.highRefreshRate) "Peak Refresh Rate" else "Standard Refresh"}") { currentPage = SettingsPage.APPEARANCE_THEME },
+                                    SettingsNavItem(Icons.Default.Palette, "Theme & Display", "${when (settings.themeMode) { ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.AMOLED -> "AMOLED"; ThemeMode.SYSTEM -> "System" }} · ${settings.glassSurfaceStyle.label} · ${if (settings.highRefreshRate) "Peak Refresh Rate" else "Standard Refresh"}") { currentPage = SettingsPage.APPEARANCE_THEME },
                                     SettingsNavItem(Icons.Default.FontDownload, "Typography", "Title: ${settings.titleFont.label} · Body: ${settings.uiTextFont.label}") { currentPage = SettingsPage.APPEARANCE_TYPOGRAPHY },
                                     SettingsNavItem(Icons.Default.Vibration, "Motion & Player Visuals", "${if (settings.reducedMotion) "Reduced Motion" else "${(settings.animationIntensity.coerceIn(0f, 1f) * 100).roundToInt()}% intensity"} · Sleeve behavior") { currentPage = SettingsPage.APPEARANCE_MOTION },
                                     SettingsNavItem(Icons.Default.Home, "Home Screen", "${settings.heroCarouselStyle.title} · ${settings.heroCarouselMode.title}") { currentPage = SettingsPage.APPEARANCE_HOME },
@@ -1463,6 +1465,24 @@ fun SettingsScreen(
                                             selected = settings.themeMode == mode,
                                             onClick = { onThemeModeChanged(mode) },
                                             label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                SettingsSectionHeading("Glass & Floating Surfaces")
+                                Text(
+                                    text = settings.glassSurfaceStyle.subtitle + " (only affects floating glass elements, not the main UI theme).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    GlassSurfaceStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = settings.glassSurfaceStyle == style,
+                                            onClick = { onGlassSurfaceStyleChanged(style) },
+                                            label = { Text(style.label) }
                                         )
                                     }
                                 }

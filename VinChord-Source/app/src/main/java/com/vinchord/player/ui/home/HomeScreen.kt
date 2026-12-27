@@ -1928,6 +1928,7 @@ private fun HomeCategoryFullView(
                 }
                 LazyColumn(
                     state = fullListState,
+                    flingBehavior = rememberAppleFling(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 165.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()

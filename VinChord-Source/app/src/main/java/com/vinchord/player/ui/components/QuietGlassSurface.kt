@@ -63,7 +63,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Brush
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import com.vinchord.player.ui.theme.Motion
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
@@ -82,6 +87,12 @@ import androidx.compose.runtime.compositionLocalOf
  * sample one single backdrop capture with zero nested blur passes.
  */
 val LocalQuietGlassHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * User-selected surface treatment for floating glass elements ONLY (navbar, mini-player,
+ * menus, floating dialogs). Leaves the main app theme untouched.
+ */
+val LocalGlassSurfaceStyle = staticCompositionLocalOf { GlassSurfaceStyle.FROSTED }
 
 /**
  * True while a full-screen interactive gesture/transition (Mini-Player ↔ Player drag,
@@ -234,7 +245,11 @@ fun QuietGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = QuietGlassDefaults.resolveTokens()
+    val surfaceStyle = LocalGlassSurfaceStyle.current
     val themeBg = MaterialTheme.colorScheme.background
+    val isDarkSurface = themeBg.luminance() < 0.5f
+    val materialTonalBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val materialOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.45f else 0.60f)
     val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
     val interactiveMotion = LocalQuietGlassInteractiveMotion.current
     val resolvedPerformanceMode = if (interactiveMotion) {
@@ -250,7 +265,14 @@ fun QuietGlassSurface(
     val resolvedBorder = if (borderColor == Color.Unspecified) tokens.borderColor else borderColor
     val cappedShadow = shadowElevation.coerceAtMost(8.dp)
 
-    val useHardwareBlur = blurEnabled &&
+    val effectiveGlassMode = when (surfaceStyle) {
+        GlassSurfaceStyle.GLASSMORPHISM -> QuietGlassMode.LIQUID_GLASS
+        GlassSurfaceStyle.FROSTED -> QuietGlassMode.FROSTED_BLUR
+        GlassSurfaceStyle.MATERIAL -> QuietGlassMode.FROSTED_BLUR
+    }
+
+    val useHardwareBlur = surfaceStyle != GlassSurfaceStyle.MATERIAL &&
+        blurEnabled &&
         !lowPower &&
         hazeState != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -279,6 +301,26 @@ fun QuietGlassSurface(
         }
     }
 
+    val glassmorphismBorderBrush = remember(isDarkSurface) {
+        if (isDarkSurface) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.White.copy(alpha = 0.16f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.85f),
+                    Color.White.copy(alpha = 0.30f),
+                    Color.Black.copy(alpha = 0.10f)
+                )
+            )
+        }
+    }
+
     val surfaceModifier = modifier
         .then(
             if (cappedShadow > 0.dp) {
@@ -295,27 +337,53 @@ fun QuietGlassSurface(
         )
         .clip(shape)
         .then(
-            if (useHardwareBlur && hazeState != null) {
-                if (glassMode == QuietGlassMode.LIQUID_GLASS) {
-                    Modifier.hazeGlass(
-                        input = HazeInput.Sources(hazeState),
-                        style = liquidGlassStyle,
-                        performanceMode = resolvedPerformanceMode
-                    )
-                } else {
-                    Modifier.hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = blurStyle,
-                        performanceMode = resolvedPerformanceMode
+            when {
+                surfaceStyle == GlassSurfaceStyle.MATERIAL -> {
+                    Modifier.background(color = materialTonalBg, shape = shape)
+                }
+                useHardwareBlur && hazeState != null -> {
+                    if (effectiveGlassMode == QuietGlassMode.LIQUID_GLASS) {
+                        Modifier.hazeGlass(
+                            input = HazeInput.Sources(hazeState),
+                            style = liquidGlassStyle,
+                            performanceMode = resolvedPerformanceMode
+                        )
+                    } else {
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = blurStyle,
+                            performanceMode = resolvedPerformanceMode
+                        )
+                    }
+                }
+                surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM -> {
+                    Modifier.background(
+                        color = resolvedFallback.copy(alpha = if (isDarkSurface) 0.78f else 0.82f),
+                        shape = shape
                     )
                 }
-            } else {
-                Modifier.background(color = resolvedFallback, shape = shape)
+                else -> {
+                    Modifier.background(color = resolvedFallback, shape = shape)
+                }
             }
         )
         .then(
             if (showBorder && borderWidth > 0.dp) {
-                Modifier.border(width = borderWidth, color = resolvedBorder, shape = shape)
+                when (surfaceStyle) {
+                    GlassSurfaceStyle.GLASSMORPHISM -> {
+                        Modifier.border(
+                            width = (borderWidth + 0.35.dp),
+                            brush = glassmorphismBorderBrush,
+                            shape = shape
+                        )
+                    }
+                    GlassSurfaceStyle.MATERIAL -> {
+                        Modifier.border(width = borderWidth, color = materialOutline, shape = shape)
+                    }
+                    GlassSurfaceStyle.FROSTED -> {
+                        Modifier.border(width = borderWidth, color = resolvedBorder, shape = shape)
+                    }
+                }
             } else {
                 Modifier
             }
@@ -343,75 +411,99 @@ fun QuietGlassDropdownPanel(
 ) {
     val host = LocalFrostedOverlayHost.current
     val callerHazeState = LocalQuietGlassHazeState.current
+    val motionPrefs = LocalMotionPrefs.current
+    val lowPower = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
     val overlayId = remember { Any() }
     val animProgress = remember { Animatable(0f) }
     var keepMounted by remember { mutableStateOf(expanded) }
 
-    LaunchedEffect(expanded) {
+    val latestExpanded by rememberUpdatedState(expanded)
+    val latestAnchorBounds by rememberUpdatedState(anchorBounds)
+    val latestOnDismiss by rememberUpdatedState(onDismissRequest)
+    val latestMenuWidth by rememberUpdatedState(menuWidth)
+    val latestAlignEnd by rememberUpdatedState(alignEnd)
+    val latestContent by rememberUpdatedState(content)
+    val latestCallerHaze by rememberUpdatedState(callerHazeState)
+
+    LaunchedEffect(expanded, lowPower) {
         if (expanded) {
             keepMounted = true
-            animProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 310f)
-            )
+            if (lowPower) {
+                animProgress.snapTo(1f)
+            } else {
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = Motion.snappy()
+                )
+            }
         } else if (keepMounted) {
-            animProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f)
-            )
+            if (lowPower) {
+                animProgress.snapTo(0f)
+            } else {
+                animProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = Motion.interactive()
+                )
+            }
             keepMounted = false
             host?.remove(overlayId)
         }
     }
 
     if (expanded) {
-        BackHandler(enabled = true) { onDismissRequest() }
+        BackHandler(enabled = true) { latestOnDismiss() }
     }
 
     if (host != null) {
-        SideEffect {
-            if (keepMounted || expanded) {
+        LaunchedEffect(keepMounted) {
+            if (keepMounted) {
                 host.upsert(overlayId) {
-                    val effectiveHaze = callerHazeState ?: LocalQuietGlassHazeState.current
+                    val effectiveHaze = latestCallerHaze ?: LocalQuietGlassHazeState.current
                     CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
                         val density = LocalDensity.current
-                        BoxWithConstraints(
-                            modifier = Modifier
+                        val scrimModifier = if (latestExpanded) {
+                            Modifier
                                 .fillMaxSize()
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                    onClick = onDismissRequest
+                                    onClick = { latestOnDismiss() }
                                 )
-                        ) {
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        BoxWithConstraints(modifier = scrimModifier) {
                             val maxW = constraints.maxWidth
                             val maxH = constraints.maxHeight
-                            val menuWidthPx = with(density) { menuWidth.roundToPx() }
+                            val curWidth = latestMenuWidth
+                            val curAlignEnd = latestAlignEnd
+                            val curAnchor = latestAnchorBounds
+                            val menuWidthPx = with(density) { curWidth.roundToPx() }
                             val marginPx = with(density) { 12.dp.roundToPx() }
                             val gapPx = with(density) { 8.dp.roundToPx() }
                             var measuredHeightPx by remember(overlayId) { mutableIntStateOf(0) }
                             val effectiveMenuHeightPx = if (measuredHeightPx > 0) measuredHeightPx else with(density) { 156.dp.roundToPx() }
 
-                            val rawX = if (anchorBounds != null) {
-                                if (alignEnd) {
-                                    anchorBounds.right.roundToInt() - menuWidthPx
+                            val rawX = if (curAnchor != null) {
+                                if (curAlignEnd) {
+                                    curAnchor.right.roundToInt() - menuWidthPx
                                 } else {
-                                    anchorBounds.left.roundToInt()
+                                    curAnchor.left.roundToInt()
                                 }
                             } else {
-                                if (alignEnd) maxW - menuWidthPx - marginPx else marginPx
+                                if (curAlignEnd) maxW - menuWidthPx - marginPx else marginPx
                             }
                             val clampedX = rawX.coerceIn(marginPx, (maxW - menuWidthPx - marginPx).coerceAtLeast(marginPx))
 
-                            val opensUpward = anchorBounds != null &&
-                                (anchorBounds.bottom.roundToInt() + gapPx + effectiveMenuHeightPx > maxH - marginPx) &&
-                                (anchorBounds.top.roundToInt() > effectiveMenuHeightPx + marginPx)
+                            val opensUpward = curAnchor != null &&
+                                (curAnchor.bottom.roundToInt() + gapPx + effectiveMenuHeightPx > maxH - marginPx) &&
+                                (curAnchor.top.roundToInt() > effectiveMenuHeightPx + marginPx)
 
-                            val rawY = if (anchorBounds != null) {
+                            val rawY = if (curAnchor != null) {
                                 if (opensUpward) {
-                                    (anchorBounds.top.roundToInt() - effectiveMenuHeightPx - gapPx).coerceAtLeast(marginPx)
+                                    (curAnchor.top.roundToInt() - effectiveMenuHeightPx - gapPx).coerceAtLeast(marginPx)
                                 } else {
-                                    anchorBounds.bottom.roundToInt() + gapPx
+                                    curAnchor.bottom.roundToInt() + gapPx
                                 }
                             } else {
                                 with(density) { 96.dp.roundToPx() }
@@ -426,9 +518,10 @@ fun QuietGlassDropdownPanel(
                                         val sc = 0.90f + 0.10f * p
                                         scaleX = sc
                                         scaleY = sc
-                                        alpha = p.coerceIn(0f, 1f)
+                                        // Hide until first measure pass completes so upward menus never jump on Frame 0
+                                        alpha = if (measuredHeightPx > 0) p.coerceIn(0f, 1f) else 0f
                                         transformOrigin = TransformOrigin(
-                                            pivotFractionX = if (alignEnd) 0.90f else 0.10f,
+                                            pivotFractionX = if (curAlignEnd) 0.90f else 0.10f,
                                             pivotFractionY = if (opensUpward) 1.0f else 0.0f
                                         )
                                     }
@@ -437,10 +530,12 @@ fun QuietGlassDropdownPanel(
                                     shape = RoundedCornerShape(18.dp),
                                     shadowElevation = 8.dp,
                                     modifier = Modifier
-                                        .width(menuWidth)
+                                        .width(curWidth)
                                         .heightIn(max = 380.dp)
                                         .onSizeChanged { sz ->
-                                            if (sz.height > 0) measuredHeightPx = sz.height
+                                            if (sz.height > 0 && sz.height != measuredHeightPx) {
+                                                measuredHeightPx = sz.height
+                                            }
                                         }
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -453,7 +548,7 @@ fun QuietGlassDropdownPanel(
                                             .fillMaxWidth()
                                             .verticalScroll(rememberScrollState())
                                             .padding(vertical = 6.dp),
-                                        content = content
+                                        content = latestContent
                                     )
                                 }
                             }

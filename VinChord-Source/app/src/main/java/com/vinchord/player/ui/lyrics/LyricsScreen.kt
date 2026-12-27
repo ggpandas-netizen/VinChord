@@ -1660,11 +1660,7 @@ internal fun CoordinatedLyricLineRow(
                     val quantizedDp = (animBlurDpState.value * 2f).toInt() * 0.5f
                     renderEffect = if (quantizedDp > 0.25f) {
                         val px = quantizedDp.dp.toPx().coerceAtLeast(0.5f)
-                        // DECAL fades out cleanly to transparency outside bounds so descenders
-                        // (g, y, p, q) never smear/stretch downward as vertical edge streaks.
-                        AndroidRenderEffect
-                            .createBlurEffect(px, px, Shader.TileMode.DECAL)
-                            .asComposeRenderEffect()
+                        obtainCachedLyricBlurEffect(px)
                     } else {
                         null
                     }
@@ -2516,4 +2512,23 @@ internal fun SingleLineLiveLyricTicker(
             )
         }
     }
+}
+
+private val LyricBlurEffectCache = HashMap<Int, androidx.compose.ui.graphics.RenderEffect>(32)
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+private fun obtainCachedLyricBlurEffect(radiusPx: Float): androidx.compose.ui.graphics.RenderEffect {
+    val bucketKey = (radiusPx * 2f).toInt().coerceAtLeast(1)
+    LyricBlurEffectCache[bucketKey]?.let { return it }
+    if (LyricBlurEffectCache.size >= 64) {
+        LyricBlurEffectCache.clear()
+    }
+    val quantizedPx = bucketKey * 0.5f
+    // DECAL fades out cleanly to transparency outside bounds so descenders
+    // (g, y, p, q) never smear/stretch downward as vertical edge streaks.
+    val created = AndroidRenderEffect
+        .createBlurEffect(quantizedPx, quantizedPx, Shader.TileMode.DECAL)
+        .asComposeRenderEffect()
+    LyricBlurEffectCache[bucketKey] = created
+    return created
 }

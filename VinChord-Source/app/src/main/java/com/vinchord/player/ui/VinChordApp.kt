@@ -98,7 +98,10 @@ import com.vinchord.player.ui.components.LinerCurtainHost
 import com.vinchord.player.ui.components.FrostedOverlayHostLayer
 import com.vinchord.player.ui.components.LocalFrostedOverlayHost
 import com.vinchord.player.ui.components.LocalParallaxTilt
+import androidx.compose.ui.layout.layout
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import kotlin.math.roundToInt
 import com.vinchord.player.ui.components.rememberDepthParallaxState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -662,8 +665,9 @@ fun VinChordApp(
         val quietGlassHazeState = remember { HazeState() }
         val frostedOverlayHost = remember { FrostedOverlayHost() }
         val songBridgeController = remember(scope, context) { SongBridgeController(scope, context.applicationContext) }
+        var playerActiveForParallax by remember { mutableStateOf(false) }
         val parallaxState = rememberDepthParallaxState(
-            enabled = settings.parallaxDepthEnabled && !settings.reducedMotion
+            enabled = settings.parallaxDepthEnabled && !settings.reducedMotion && playerActiveForParallax
         )
         val motionPrefs = remember(settings.reducedMotion, settings.animationIntensity, powerRenderPolicy.isLowBatteryMode) {
             MotionPrefs(
@@ -676,6 +680,7 @@ fun VinChordApp(
             LocalMotionPrefs provides motionPrefs,
             LocalParallaxTilt provides parallaxState,
             LocalQuietGlassHazeState provides quietGlassHazeState,
+            LocalGlassSurfaceStyle provides settings.glassSurfaceStyle,
             LocalFrostedOverlayHost provides frostedOverlayHost,
             LocalSongBridgeController provides songBridgeController,
             LocalPowerRenderPolicy provides powerRenderPolicy,
@@ -742,8 +747,8 @@ fun VinChordApp(
                     foldPosture = foldPosture,
                     hingeGapDp = hingeGapDp
                 )
-                val targetRailInset = if (adaptiveLayout.useNavRail) {
-                    (adaptiveLayout.railReservedStartDp.value * (1f - navHideProgressState.value.coerceIn(0f, 1f))).coerceAtLeast(0f).dp
+                val targetRailInset = if (adaptiveLayout.useNavRail && !(settings.autoHideNavBar && navBarHidden && !libraryMultiSelectActive)) {
+                    adaptiveLayout.railReservedStartDp
                 } else {
                     0.dp
                 }
@@ -955,6 +960,9 @@ fun VinChordApp(
 
                 // Zero-recomposition derived gates
                 val isPlayerVisible by remember { derivedStateOf { transition.progress.value > 0.02f } }
+                LaunchedEffect(isPlayerVisible, isLyricsVisible) {
+                    playerActiveForParallax = isPlayerVisible && !isLyricsVisible
+                }
                 val isPlayerOpen by remember { derivedStateOf { transition.progress.value > 0.5f } }
                 val dockVisible by remember { derivedStateOf { transition.progress.value < 0.55f } }
                 val flightReady = !settings.reducedMotion && anchors.stage != null && anchors.mini != null
@@ -1692,6 +1700,7 @@ fun VinChordApp(
                                                 updateManager = container.updateManager,
                                                 onBack = { activeTab = NavTabType.HOME },
                                                 onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
+                                                onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                                                 onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
                                                 onHomeCategoriesChanged = { scope.launch { container.preferencesRepository.setHomeCategories(it) } },
                                                 onNavBarTabsChanged = { scope.launch { container.preferencesRepository.setNavBarTabs(it) } },
@@ -1875,10 +1884,18 @@ fun VinChordApp(
                                     ?.takeUnless { activeTab == NavTabType.SETTINGS }
                                     ?: navItems.firstOrNull()
 
-                                val navBarInteractive = !libraryMultiSelectActive && multiSelectDockHideState.value < 0.85f
+                                val navBarInteractive by remember {
+                                    derivedStateOf { !libraryMultiSelectActive && multiSelectDockHideState.value < 0.85f }
+                                }
+                                val showDockChrome by remember {
+                                    derivedStateOf { multiSelectDockHideState.value < 0.96f }
+                                }
+                                val showLeftCollapsedOrb by remember {
+                                    derivedStateOf { multiSelectDockHideState.value < 0.5f }
+                                }
 
                                 // Phone Portrait floating bottom glass navbar (morphs out when multi-select takes this exact slot)
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && multiSelectDockHideState.value < 0.96f) {
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
                                     BouncyFloatingNavBar(
                                         items = navItems,
                                         selectedIndex = selectedIdx,
@@ -1907,7 +1924,7 @@ fun VinChordApp(
                                 }
 
                                 // Collapsed State B left orb: hidden whenever multi-select owns the bottom slot
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs && multiSelectDockHideState.value < 0.5f) {
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs && showLeftCollapsedOrb) {
                                     FloatingNavOrb(
                                         icon = dynamicLeftItem.icon,
                                         contentDescription = dynamicLeftItem.label,
@@ -1929,7 +1946,7 @@ fun VinChordApp(
                                 }
 
                                 // Single Stationary Right Settings Orb (58.dp): unmounts during multi-select so it never blocks touches
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && multiSelectDockHideState.value < 0.96f) {
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
                                     FloatingNavOrb(
                                         icon = Icons.Default.Settings,
                                         contentDescription = "Settings",
@@ -2562,6 +2579,7 @@ fun VinChordApp(
                             updateManager = container.updateManager,
                             onBack = { showSettingsOverlay = false },
                             onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
+                                                onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                             onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
                             onHomeCategoriesChanged = { scope.launch { container.preferencesRepository.setHomeCategories(it) } },
                             onNavBarTabsChanged = { scope.launch { container.preferencesRepository.setNavBarTabs(it) } },
@@ -3242,21 +3260,31 @@ private fun MiniPlayerDockSlot(
     modifier: Modifier = Modifier,
     content: @Composable (compactBetweenOrbs: Boolean, dockModifier: Modifier) -> Unit
 ) {
-    val collapse = navHideProgressState.value.coerceIn(0f, 1f)
-    val miniHPad = when {
-        isFlipCover -> 12.dp
-        useNavRail -> 16.dp
-        else -> lerp(16f, 82f, collapse).dp
+    val compactBetweenOrbs by remember(navHideProgressState) {
+        derivedStateOf { navHideProgressState.value > 0.45f }
     }
-    val miniBottomPad = when {
-        isFlipCover -> 4.dp
-        useNavRail -> 4.dp
-        else -> lerp(66f, 0f, collapse).dp
+    val slotModifier = modifier.layout { measurable, constraints ->
+        val collapse = navHideProgressState.value.coerceIn(0f, 1f)
+        val hPadPx = when {
+            isFlipCover -> 12.dp.roundToPx()
+            useNavRail -> 16.dp.roundToPx()
+            else -> lerp(16f, 82f, collapse).dp.roundToPx()
+        }
+        val bPadPx = when {
+            isFlipCover -> 4.dp.roundToPx()
+            useNavRail -> 4.dp.roundToPx()
+            else -> lerp(66f, 0f, collapse).dp.roundToPx()
+        }
+        val maxW = (constraints.maxWidth - hPadPx * 2).coerceAtLeast(0)
+        val minW = (constraints.minWidth - hPadPx * 2).coerceIn(0, maxW)
+        val maxH = (constraints.maxHeight - bPadPx).coerceAtLeast(0)
+        val minH = (constraints.minHeight - bPadPx).coerceIn(0, maxH)
+        val placeable = measurable.measure(
+            constraints.copy(minWidth = minW, maxWidth = maxW, minHeight = minH, maxHeight = maxH)
+        )
+        layout(placeable.width + hPadPx * 2, placeable.height + bPadPx) {
+            placeable.placeRelative(hPadPx, 0)
+        }
     }
-    content(
-        collapse > 0.45f,
-        modifier
-            .padding(horizontal = miniHPad)
-            .padding(bottom = miniBottomPad)
-    )
+    content(compactBetweenOrbs, slotModifier)
 }

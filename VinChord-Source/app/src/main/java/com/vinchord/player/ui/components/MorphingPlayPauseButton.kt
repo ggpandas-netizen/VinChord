@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
+import com.vinchord.player.ui.theme.LocalMotionPrefs
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.VinylAccent
 import coil3.SingletonImageLoader
 import coil3.toBitmap
@@ -117,25 +120,27 @@ fun MorphingPlayPauseButton(
     forceDarkSurface: Boolean = false,
     reducedMotion: Boolean = false
 ) {
+    val motionPrefs = LocalMotionPrefs.current
+    val effectiveReduced = reducedMotion || motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
     val activeBg = if (isPlaying) accentColor else accentColor.copy(alpha = 0.86f)
     val autoFg = if (accentColor.luminance() > 0.56f) Color(0xFF141312) else Color.White
 
     val bgColorState = animateColorAsState(
         targetValue = activeBg,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (effectiveReduced) 0 else 320, easing = FastOutSlowInEasing),
         label = "morphPlayBg"
     )
     val fgColorState = animateColorAsState(
         targetValue = autoFg,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 240, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (effectiveReduced) 0 else 240, easing = FastOutSlowInEasing),
         label = "morphPlayFg"
     )
     val morphProgressState = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = if (reducedMotion) {
+        animationSpec = if (effectiveReduced) {
             tween(0)
         } else {
-            spring(dampingRatio = 0.80f, stiffness = 480f)
+            Motion.snappy()
         },
         label = "morphPlayPath"
     )
@@ -143,8 +148,8 @@ fun MorphingPlayPauseButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (pressed && !reducedMotion) 0.91f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed && !effectiveReduced) 0.92f else 1.0f,
+        animationSpec = if (effectiveReduced) Motion.reduced() else Motion.pressRelease(),
         label = "morphPlayScale"
     )
 
