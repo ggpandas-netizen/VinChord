@@ -36,6 +36,7 @@ fun VinChordSlider(
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
@@ -50,7 +51,11 @@ fun VinChordSlider(
                 onValueChange((valueRange.start + f * span).coerceIn(valueRange.start, valueRange.endInclusive))
             }
         },
-        onValueChangeFinished = {},
+        onValueChangeFinished = {
+            if (enabled) {
+                onValueChangeFinished?.invoke()
+            }
+        },
         showThumb = true,
         modifier = modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }
     )
