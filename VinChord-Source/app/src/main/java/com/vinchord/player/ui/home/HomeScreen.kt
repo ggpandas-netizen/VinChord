@@ -578,7 +578,8 @@ private fun WideEditorialHeroCarousel(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerPolicy = LocalPowerRenderPolicy.current
-    val minSpinFrameStepNanos = 1_000_000_000L / powerPolicy.discSpinMaxFps.coerceIn(15, 60)
+    val minSpinFrameStepNanos = if (!powerPolicy.isLowBatteryMode) 0L else 1_000_000_000L / powerPolicy.discSpinMaxFps.coerceIn(15, 120)
+    val heroActionLabel = if (heroHeaderTitle.equals("Recently Played", ignoreCase = true)) "Play again" else "Play"
     val fontRoles = LocalVinylFontRoles.current
 
     val loopCount = if (heroVinyls.size > 1) heroVinyls.size * 400 else 1
@@ -950,7 +951,7 @@ private fun WideEditorialHeroCarousel(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = "Play again",
+                                            text = heroActionLabel,
                                             fontFamily = fontRoles.uiText,
                                             fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.sp else 13.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -1113,7 +1114,7 @@ private fun WideEditorialHeroCarousel(
                                                 modifier = Modifier.size(15.dp)
                                             )
                                             Text(
-                                                text = "Play again",
+                                                text = heroActionLabel,
                                                 fontFamily = fontRoles.uiText,
                                                 fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
                                                 fontWeight = FontWeight.SemiBold,

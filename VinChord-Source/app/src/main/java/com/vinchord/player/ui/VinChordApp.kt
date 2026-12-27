@@ -782,10 +782,10 @@ fun VinChordApp(
                     }
                 }
                 val hostView = LocalView.current
-                LaunchedEffect(isInteractiveMotionActive, powerRenderPolicy.isLowBatteryMode) {
+                LaunchedEffect(settings.highRefreshRate, isInteractiveMotionActive, powerRenderPolicy.allowHighRefreshRate) {
                     RefreshRateManager.voteInteractiveFrameRate(
                         view = hostView,
-                        highPriority = isInteractiveMotionActive && !powerRenderPolicy.isLowBatteryMode
+                        highPriority = (settings.highRefreshRate || isInteractiveMotionActive) && powerRenderPolicy.allowHighRefreshRate
                     )
                 }
                 val anchors = remember { DiscAnchors() }

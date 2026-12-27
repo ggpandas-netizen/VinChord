@@ -350,14 +350,15 @@ fun Modifier.vinylViewWaveIn(
     val prefs = LocalMotionPrefs.current
     val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
     if (reducedMotion || lowPower || index > 8) return@composed this
-    val scale = remember(modeKey) { Animatable(0.94f) }
-    val alpha = remember(modeKey) { Animatable(0f) }
-    val tiltX = remember(modeKey) { Animatable(if (isCrate) -9f else 0f) }
+    // Start visibly settled (0.90f alpha, 0.975f scale) so recycled grid/list cards never flash blank/empty
+    val scale = remember(modeKey) { Animatable(0.975f) }
+    val alpha = remember(modeKey) { Animatable(0.90f) }
+    val tiltX = remember(modeKey) { Animatable(if (isCrate) -6f else 0f) }
     LaunchedEffect(modeKey) {
-        val staggerMs = (index.coerceAtMost(8)) * 32L
+        val staggerMs = (index.coerceAtMost(6)) * 14L
         if (staggerMs > 0L) delay(staggerMs)
         launch { scale.animateTo(1f, animationSpec = Motion.viewModeSpring()) }
-        launch { alpha.animateTo(1f, animationSpec = tween(durationMillis = 180, easing = Motion.appleEase)) }
+        launch { alpha.animateTo(1f, animationSpec = tween(durationMillis = 130, easing = Motion.appleEase)) }
         if (isCrate) {
             launch { tiltX.animateTo(0f, animationSpec = Motion.viewModeSpring()) }
         }

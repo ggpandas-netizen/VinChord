@@ -30,6 +30,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -2295,7 +2296,7 @@ private fun CloudTrackRow(
         }
         if (track.artworkUri.isNotBlank()) {
             AsyncImage(
-                model = rememberVinylArtRequest(track.artworkUri, VinylArtBucket.THUMB_160),
+                model = rememberVinylArtRequest(track.artworkUri, VinylArtBucket.GRID_320),
                 contentDescription = track.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -2414,9 +2415,12 @@ private fun CloudTrackGridTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(4.dp),
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         val tileSelected = multiSelectActive && isSelected

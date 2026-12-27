@@ -1637,8 +1637,9 @@ fun LibraryScreen(
                                                                 placementSpec = Motion.viewModeSpring(),
                                                                 fadeOutSpec = tween(150, easing = FastOutSlowInEasing)
                                                             )
-                                                            .clip(RoundedCornerShape(14.dp))
                                                             .combinedClickable(
+                                                                interactionSource = remember { MutableInteractionSource() },
+                                                                indication = null,
                                                                 onClick = {
                                                                     if (multiSelectActive) {
                                                                         val next = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
@@ -1695,7 +1696,7 @@ fun LibraryScreen(
                                                                 .floatingAlbumShadow(
                                                                     cornerRadius = artCorner,
                                                                     isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
-                                                                    elevationScale = if (colCount >= 3) 0.8f else 1.05f
+                                                                    elevationScale = if (colCount >= 3) 0.62f else 0.78f
                                                                 )
                                                                 .clip(RoundedCornerShape(artCorner))
                                                                 .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -2602,8 +2603,9 @@ private fun LibraryCollectionGridOrListView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
                         .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
                             onClick = { onItemClick(idx) },
                             onLongClick = { onItemLongClick(idx) }
                         )

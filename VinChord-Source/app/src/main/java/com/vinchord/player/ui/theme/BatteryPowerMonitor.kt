@@ -25,7 +25,7 @@ import androidx.core.content.ContextCompat
 @Immutable
 data class PowerRenderPolicy(
     val isLowBatteryMode: Boolean = false,
-    val discSpinMaxFps: Int = 60,
+    val discSpinMaxFps: Int = 120,
     val allowHighRefreshRate: Boolean = true
 )
 
@@ -49,7 +49,7 @@ private fun readCurrentPowerPolicy(context: Context, batteryIntent: Intent? = nu
     val lowBattery = powerSave || (!isCharging && pct in 1..20)
     return PowerRenderPolicy(
         isLowBatteryMode = lowBattery,
-        discSpinMaxFps = if (lowBattery) 30 else 60,
+        discSpinMaxFps = if (lowBattery) 30 else 120,
         allowHighRefreshRate = !lowBattery
     )
 }

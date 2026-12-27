@@ -1,5 +1,18 @@
 [
   {
+    "versionCode": 318,
+    "versionName": "1.0.0-beta.6",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-318",
+    "publishedAt": "2026-12-27",
+    "summary": "Consistent Grid Corners, Clean Text Alignment, Context-Aware Play Label & Unified High-Refresh-Rate Motion",
+    "notes": [
+      "Removed outer 14dp container clipping on Library and Cloud grid tiles so artist names are no longer clipped on the left edge, bounding shadow halos are eliminated, and every grid card shares the app's uniform VinylSleeveShape corners.",
+      "Updated the Home Hero action button to display 'Play again' exclusively for the Recently Played section and 'Play' for Newly Added and all other categories.",
+      "Unified high-refresh-rate rendering (120Hz/144Hz) across the main window, floating dialogs, LTPO frame-rate votes, and spinning vinyl discs, and removed blank alpha-0 flashes from grid/list wave animations."
+    ]
+  },
+  {
     "versionCode": 317,
     "versionName": "1.0.0-beta.5",
     "channel": "BETA",

@@ -68,10 +68,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.data.local.TrackEntity
 import androidx.compose.runtime.CompositionLocalProvider
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.RefreshRateManager
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import coil3.compose.AsyncImage
 
@@ -183,6 +185,12 @@ fun FrostedGlassDialog(
             onDismissRequest = onDismissRequest,
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            val dialogView = androidx.compose.ui.platform.LocalView.current
+            LaunchedEffect(dialogView) {
+                (dialogView.parent as? DialogWindowProvider)?.window?.let { win ->
+                    RefreshRateManager.applyToWindow(win)
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
