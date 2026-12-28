@@ -689,6 +689,7 @@ fun SearchScreen(
                     val trackListState = rememberLazyListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         state = trackListState,
                         contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 4.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),

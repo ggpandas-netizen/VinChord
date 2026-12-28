@@ -1230,6 +1230,7 @@ fun PlayerScreen(
                         } else {
                             val utBaseText = MaterialTheme.colorScheme.onBackground
                             LazyColumn(
+                                flingBehavior = rememberAppleFling(),
                                 state = utLyricsListState,
                                 contentPadding = PaddingValues(vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1281,6 +1282,7 @@ fun PlayerScreen(
                             }
                         } else {
                             LazyColumn(
+                                flingBehavior = rememberAppleFling(),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -1635,6 +1637,7 @@ fun PlayerScreen(
                                                 val dynamicAccent = LocalVinylDynamicAccent.current
                                                 val baseTextColor = MaterialTheme.colorScheme.onBackground
                                                 LazyColumn(
+                                                    flingBehavior = rememberAppleFling(),
                                                     state = landLyricsListState,
                                                     contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
                                                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1749,6 +1752,7 @@ fun PlayerScreen(
                                             }
                                         } else {
                                             LazyColumn(
+                                                flingBehavior = rememberAppleFling(),
                                                 contentPadding = PaddingValues(bottom = 20.dp),
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                                 modifier = Modifier.fillMaxSize()
@@ -2018,6 +2022,7 @@ fun PlayerScreen(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 LazyColumn(
+                                    flingBehavior = rememberAppleFling(),
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {

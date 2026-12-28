@@ -512,15 +512,16 @@ fun VinChordApp(
                 }
         }
     }
-    // Proactively prefetch the next 3 tracks in Up Next so skips & Player opens render on Frame 0
+    // Proactively prefetch prev 2 + current + next 4 tracks in Up Next so forward/back skips & Player opens render on Frame 0
     LaunchedEffect(playbackState.currentIndex, playbackState.queue.size) {
         val q = playbackState.queue
         val idx = playbackState.currentIndex
         if (q.isNotEmpty() && idx >= 0) {
-            val nextUris = (1..3).mapNotNull { step -> q.getOrNull(idx + step)?.displaySleeveUri }
-            if (nextUris.isNotEmpty()) {
-                prefetchVinylArt(context, nextUris, VinylArtBucket.HERO_720)
-                prefetchVinylArt(context, nextUris, VinylArtBucket.THUMB_160)
+            val windowUris = (-2..4).mapNotNull { step -> q.getOrNull(idx + step)?.displaySleeveUri }
+            if (windowUris.isNotEmpty()) {
+                prefetchVinylArt(context, windowUris, VinylArtBucket.HERO_720)
+                prefetchVinylArt(context, windowUris, VinylArtBucket.GRID_320)
+                prefetchVinylArt(context, windowUris, VinylArtBucket.THUMB_160)
             }
         }
     }

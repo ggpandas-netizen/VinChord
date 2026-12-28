@@ -1351,6 +1351,7 @@ private fun HomeTrackRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1439,6 +1440,7 @@ private fun HomeAlbumRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1517,6 +1519,7 @@ private fun HomePlaylistRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1769,6 +1772,7 @@ private fun HomeCategoryFullView(
                     )
                 } else if (targetAlbumMode == 1) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
@@ -1834,6 +1838,7 @@ private fun HomeCategoryFullView(
                     }
                 } else {
                 LazyVerticalGrid(
+                    flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

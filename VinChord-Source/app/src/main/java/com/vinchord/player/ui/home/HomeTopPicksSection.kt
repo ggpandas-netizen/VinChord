@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.home
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
@@ -194,6 +195,7 @@ fun TopPicksForYouSection(
         Spacer(modifier = Modifier.height(12.dp))
 
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -536,6 +538,7 @@ fun RecentlyAddedHomeSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

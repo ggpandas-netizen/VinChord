@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -164,6 +165,7 @@ fun LibraryCategoryHubView(
     val enabledCloudCount = remember(cloudServers) { cloudServers.count { it.enabled } }
 
     LazyColumn(
+        flingBehavior = rememberAppleFling(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxSize()
@@ -665,6 +667,7 @@ fun LibraryCategoryPillStrip(
 ) {
     val accent = LocalVinylDynamicAccent.current
     LazyRow(
+        flingBehavior = rememberAppleFling(),
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = VinylPageHeaderSpec.HorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)

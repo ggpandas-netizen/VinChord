@@ -106,6 +106,8 @@ fun prefetchVinylArt(
         .filter { it.isNotBlank() }
         .distinct()
         .forEach { uri ->
+            // Ensure persistent WebP thumbnail tier is baked on disk (survives updates)
+            ArtPyramidCache.resolveBucketUri(uri, bucket.px, context)
             val key = MemoryCache.Key(vinylArtCacheKey(uri, bucket))
             if (memCache?.get(key) == null) {
                 loader.enqueue(buildVinylArtRequest(context, uri, bucket))

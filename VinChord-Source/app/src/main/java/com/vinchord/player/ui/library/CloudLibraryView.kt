@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -384,6 +385,7 @@ fun CloudLibraryView(
 
             if (viewMode == LibraryViewMode.LIST) {
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -407,6 +409,7 @@ fun CloudLibraryView(
             } else {
                 val columns = cloudGridColumns(viewMode, maxCols = 3)
                 LazyVerticalGrid(
+                    flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
@@ -1106,6 +1109,7 @@ fun CloudLibraryView(
                 }
             } else {
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
@@ -1192,6 +1196,7 @@ fun CloudLibraryView(
                     }
                 }
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1447,6 +1452,7 @@ fun CloudLibraryView(
                 }
                 if (cols <= 1) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1483,6 +1489,7 @@ fun CloudLibraryView(
                     }
                 } else {
                     LazyVerticalGrid(
+                        flingBehavior = rememberAppleFling(),
                         columns = GridCells.Fixed(cols),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 140.dp),
@@ -1805,6 +1812,7 @@ private fun CloudTracksAdaptiveList(
 ) {
     if (cols <= 1) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1841,6 +1849,7 @@ private fun CloudTracksAdaptiveList(
         }
     } else {
         LazyVerticalGrid(
+            flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
@@ -1881,6 +1890,7 @@ private fun CloudAlbumsAdaptiveList(
 ) {
     if (cols <= 1) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1912,6 +1922,7 @@ private fun CloudAlbumsAdaptiveList(
         }
     } else {
         LazyVerticalGrid(
+            flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),

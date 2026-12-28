@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.playlists
 
 import com.vinchord.player.ui.player.StageShadowTextures
+import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.player.drawCachedSleeveShadow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.filled.Check
@@ -665,6 +666,7 @@ fun PlaylistsScreen(
                 }
             }
             LazyColumn(
+                flingBehavior = rememberAppleFling(),
                 state = listState,
                 contentPadding = PaddingValues(
                     start = if (playlistsAdaptive.useDualPanePlaylists) 4.dp else 20.dp,
@@ -935,6 +937,7 @@ fun PlaylistsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 if (playlistsAdaptive.isLargeTabletPortrait && activeTracks.isNotEmpty()) {
                     LazyVerticalGrid(
+                        flingBehavior = rememberAppleFling(),
                         columns = GridCells.Fixed(2),
                         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 168.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -1001,6 +1004,7 @@ fun PlaylistsScreen(
                     }
                     if (playlistsAdaptive.isUltraTabletLandscape && activeTracks.isNotEmpty()) {
                         LazyVerticalGrid(
+                            flingBehavior = rememberAppleFling(),
                             columns = GridCells.Fixed(2),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 128.dp),
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -1175,6 +1179,7 @@ fun PlaylistsScreen(
                         )
                     } else {
                         LazyColumn(
+                            flingBehavior = rememberAppleFling(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 320.dp),

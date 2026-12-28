@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,6 +115,7 @@ fun LibraryDirectorySearchResults(
     }
 
     LazyColumn(
+        flingBehavior = rememberAppleFling(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPaddingDp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
@@ -328,6 +330,7 @@ fun LiveFolderFilterSheet(
             if (safFolderUris.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyRow(
+                    flingBehavior = rememberAppleFling(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -407,6 +410,7 @@ fun LiveFolderFilterSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
                 ) {

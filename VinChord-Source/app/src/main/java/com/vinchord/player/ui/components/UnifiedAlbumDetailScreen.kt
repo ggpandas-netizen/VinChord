@@ -137,6 +137,7 @@ fun UnifiedAlbumDetailScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = railStartInset),

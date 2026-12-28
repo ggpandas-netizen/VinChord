@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.lyrics
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import kotlinx.coroutines.flow.StateFlow
 import com.vinchord.player.playback.PlaybackClockTick
@@ -636,6 +637,7 @@ fun LyricsScreen(
                 } else {
                     val hasRightCircularTools = translationManager != null && timeline.lines.isNotEmpty()
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         state = listState,
                         contentPadding = PaddingValues(
                             start = if (isWideDualPane) 16.dp else 10.dp,
@@ -984,6 +986,7 @@ fun LyricsScreen(
                                 .fillMaxHeight()
                         ) {
                             LazyColumn(
+                                flingBehavior = rememberAppleFling(),
                                 state = listState,
                                 contentPadding = PaddingValues(
                                     start = 24.dp,

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.playlists
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,7 @@ fun SmartPlaylistsBar(
     var customRule by remember { mutableStateOf(SmartPlaylistRule()) }
 
     LazyRow(
+        flingBehavior = rememberAppleFling(),
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,6 +185,7 @@ fun SmartPlaylistsBar(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 280.dp),
@@ -366,6 +369,7 @@ fun SmartPlaylistsSheetDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             LazyColumn(
+                flingBehavior = rememberAppleFling(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp),
@@ -508,6 +512,7 @@ fun SmartPlaylistsSheetDialog(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp),

@@ -389,6 +389,7 @@ fun VinylAvatarPickerDialog(
                 }
 
                 LazyVerticalGrid(
+                    flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(4),
                     contentPadding = PaddingValues(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

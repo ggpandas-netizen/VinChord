@@ -2545,6 +2545,7 @@ private fun LibraryCollectionGridOrListView(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     if (viewMode == LibraryViewMode.LIST) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(top = 0.dp, bottom = 165.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.fillMaxSize()
@@ -2607,6 +2608,7 @@ private fun LibraryCollectionGridOrListView(
             else -> 14.dp
         }
         LazyVerticalGrid(
+            flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(colCount),
             contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = 0.dp, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
             horizontalArrangement = Arrangement.spacedBy(hGap),

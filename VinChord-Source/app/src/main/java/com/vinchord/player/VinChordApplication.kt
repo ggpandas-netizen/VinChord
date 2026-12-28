@@ -38,18 +38,20 @@ class VinChordApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(this, 0.25)
+                    .maxSizePercent(this, 0.30)
                     .build()
             }
             .diskCache {
+                // Stored in app-private noBackupFilesDir so cached artwork survives app updates
+                // and OS cache sweeps, while still being wiped completely on uninstall.
                 DiskCache.Builder()
                     .directory(
-                        cacheDir.resolve("artwork_cache").apply {
+                        noBackupFilesDir.resolve("coil_art_cache").apply {
                             mkdirs()
                             ArtPyramidCache.ensureNoMedia(this)
                         }.toOkioPath()
                     )
-                    .maxSizeBytes(120L * 1024L * 1024L)
+                    .maxSizeBytes(180L * 1024L * 1024L)
                     .build()
             }
             .allowHardware(true)
