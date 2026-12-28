@@ -625,34 +625,40 @@ fun LibraryScreen(
     val libPrefetchCtx = LocalContext.current
     LaunchedEffect(songsListState, displayedTracks, activeViewMode) {
         if (activeViewMode == LibraryViewMode.LIST && displayedTracks.isNotEmpty()) {
-            snapshotFlow { songsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .collect { lastIdx ->
-                    val start = (lastIdx + 1).coerceAtLeast(0)
-                    val end = (start + 8).coerceAtMost(displayedTracks.size)
-                    if (start < end) {
-                        prefetchVinylArt(
-                            libPrefetchCtx,
-                            displayedTracks.subList(start, end).map { it.displaySleeveUri },
-                            VinylArtBucket.THUMB_160
-                        )
-                    }
+            snapshotFlow {
+                val info = songsListState.layoutInfo.visibleItemsInfo
+                (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
+            }.collect { (firstIdx, lastIdx) ->
+                val start = (firstIdx - 8).coerceAtLeast(0)
+                val end = (lastIdx + 12).coerceAtMost(displayedTracks.size)
+                if (start < end) {
+                    prefetchVinylArt(
+                        libPrefetchCtx,
+                        displayedTracks.subList(start, end).map { it.displaySleeveUri },
+                        VinylArtBucket.THUMB_160,
+                        scopeKey = "library_list"
+                    )
                 }
+            }
         }
     }
     LaunchedEffect(gridState, displayedTracks, activeViewMode) {
         if ((activeViewMode == LibraryViewMode.GRID || activeViewMode == LibraryViewMode.GRID_3 || activeViewMode == LibraryViewMode.GRID_4) && displayedTracks.isNotEmpty()) {
-            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .collect { lastIdx ->
-                    val start = (lastIdx + 1).coerceAtLeast(0)
-                    val end = (start + 10).coerceAtMost(displayedTracks.size)
-                    if (start < end) {
-                        prefetchVinylArt(
-                            libPrefetchCtx,
-                            displayedTracks.subList(start, end).map { it.displaySleeveUri },
-                            VinylArtBucket.GRID_320
-                        )
-                    }
+            snapshotFlow {
+                val info = gridState.layoutInfo.visibleItemsInfo
+                (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
+            }.collect { (firstIdx, lastIdx) ->
+                val start = (firstIdx - 10).coerceAtLeast(0)
+                val end = (lastIdx + 14).coerceAtMost(displayedTracks.size)
+                if (start < end) {
+                    prefetchVinylArt(
+                        libPrefetchCtx,
+                        displayedTracks.subList(start, end).map { it.displaySleeveUri },
+                        VinylArtBucket.GRID_320,
+                        scopeKey = "library_grid"
+                    )
                 }
+            }
         }
     }
 
@@ -2713,8 +2719,30 @@ private fun LibraryCollectionGridOrListView(
     onItemLongClick: (Int) -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val colCtx = LocalContext.current
     if (viewMode == LibraryViewMode.LIST) {
+        val colListState = rememberLazyListState()
+        LaunchedEffect(colListState, items) {
+            if (items.isNotEmpty()) {
+                snapshotFlow {
+                    val info = colListState.layoutInfo.visibleItemsInfo
+                    (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
+                }.collect { (firstIdx, lastIdx) ->
+                    val start = (firstIdx - 8).coerceAtLeast(0)
+                    val end = (lastIdx + 12).coerceAtMost(items.size)
+                    if (start < end) {
+                        prefetchVinylArt(
+                            colCtx,
+                            items.subList(start, end).map { it.artworkUri },
+                            VinylArtBucket.GRID_320,
+                            scopeKey = "library_collection"
+                        )
+                    }
+                }
+            }
+        }
         LazyColumn(
+            state = colListState,
             flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(top = 0.dp, bottom = 165.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2779,7 +2807,28 @@ private fun LibraryCollectionGridOrListView(
             3, 5 -> 12.dp
             else -> 14.dp
         }
+        val colGridState = rememberLazyGridState()
+        LaunchedEffect(colGridState, items) {
+            if (items.isNotEmpty()) {
+                snapshotFlow {
+                    val info = colGridState.layoutInfo.visibleItemsInfo
+                    (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
+                }.collect { (firstIdx, lastIdx) ->
+                    val start = (firstIdx - 10).coerceAtLeast(0)
+                    val end = (lastIdx + 14).coerceAtMost(items.size)
+                    if (start < end) {
+                        prefetchVinylArt(
+                            colCtx,
+                            items.subList(start, end).map { it.artworkUri },
+                            VinylArtBucket.GRID_320,
+                            scopeKey = "library_collection"
+                        )
+                    }
+                }
+            }
+        }
         LazyVerticalGrid(
+            state = colGridState,
             flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(colCount),
             contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = 0.dp, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),

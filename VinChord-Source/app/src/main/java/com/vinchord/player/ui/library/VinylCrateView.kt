@@ -366,11 +366,11 @@ fun VinylCrateView(
             }
         }
         LaunchedEffect(visibleRange, items) {
-            val aheadStart = (visibleRange.first - 2).coerceAtLeast(0)
-            val aheadEnd = (visibleRange.last + 3).coerceAtMost(items.lastIndex)
-            if (aheadStart <= aheadEnd) {
-                val uris = (aheadStart..aheadEnd).mapNotNull { i -> items.getOrNull(i)?.artworkUri?.takeIf { it.isNotBlank() } }
-                if (uris.isNotEmpty()) prefetchVinylArt(context, uris, VinylArtBucket.HERO_720)
+            val windowStart = (visibleRange.first - 6).coerceAtLeast(0)
+            val windowEnd = (visibleRange.last + 6).coerceAtMost(items.lastIndex)
+            if (windowStart <= windowEnd) {
+                val uris = (windowStart..windowEnd).mapNotNull { i -> items.getOrNull(i)?.artworkUri?.takeIf { it.isNotBlank() } }
+                prefetchVinylArt(context, uris, VinylArtBucket.GRID_320, scopeKey = "vinyl_crate")
             }
         }
 
@@ -627,7 +627,9 @@ fun VinylCrateView(
                             if (!showingBack) {
                                 // FRONT SLEEVE
                                 if (item.artworkUri.isNotBlank()) {
-                                    val req = rememberVinylArtRequest(item.artworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320)
+                                    val sleeveBucket = if (isSelected) VinylArtBucket.HERO_720 else VinylArtBucket.GRID_320
+                                    val sleevePlaceholder = if (isSelected) VinylArtBucket.GRID_320 else VinylArtBucket.THUMB_160
+                                    val req = rememberVinylArtRequest(item.artworkUri, sleeveBucket, sleevePlaceholder)
                                     AsyncImage(
                                         model = req,
                                         contentDescription = item.title,

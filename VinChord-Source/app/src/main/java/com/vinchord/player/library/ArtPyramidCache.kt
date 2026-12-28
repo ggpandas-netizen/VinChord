@@ -8,7 +8,9 @@ import android.os.Build
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -45,12 +47,30 @@ object ArtPyramidCache {
     private val knownFiles = ConcurrentHashMap.newKeySet<String>()
     private val resolvedTierCache = ConcurrentHashMap<String, String>()
 
-    private val worker = Executors.newFixedThreadPool(2) { r ->
-        Thread(r, "vinchord-art-pyramid").apply {
-            priority = Thread.NORM_PRIORITY - 2
-            isDaemon = true
+    // LIFO work queue: newly scrolled-into-view covers jump straight to the front instead of
+    // waiting behind hundreds of off-screen tracks from earlier fast flings.
+    private val lifoQueue = object : LinkedBlockingDeque<Runnable>() {
+        override fun offer(e: Runnable): Boolean = offerFirst(e)
+        override fun put(e: Runnable) = putFirst(e)
+        override fun offer(e: Runnable, timeout: Long, unit: TimeUnit): Boolean = offerFirst(e, timeout, unit)
+        override fun add(e: Runnable): Boolean {
+            addFirst(e)
+            return true
         }
     }
+
+    private val worker = ThreadPoolExecutor(
+        3,
+        3,
+        30L,
+        TimeUnit.SECONDS,
+        lifoQueue
+    ) { r ->
+        Thread(r, "vinchord-art-pyramid").apply {
+            priority = Thread.NORM_PRIORITY - 1
+            isDaemon = true
+        }
+    }.apply { allowCoreThreadTimeOut(true) }
 
     /**
      * Initializes app-private `.nomedia` cache directories and warms up the in-memory
@@ -271,11 +291,11 @@ object ArtPyramidCache {
         val srcH = bounds.outHeight
         if (srcW <= 0 || srcH <= 0) return
 
-        if (!mediumOut.exists() || mediumOut.length() <= 32L) {
-            renderTierFromFile(originalFile, srcW, srcH, MEDIUM_PX, MEDIUM_QUALITY, mediumOut)
-        }
         if (!smallOut.exists() || smallOut.length() <= 32L) {
             renderTierFromFile(originalFile, srcW, srcH, SMALL_PX, SMALL_QUALITY, smallOut)
+        }
+        if (!mediumOut.exists() || mediumOut.length() <= 32L) {
+            renderTierFromFile(originalFile, srcW, srcH, MEDIUM_PX, MEDIUM_QUALITY, mediumOut)
         }
     }
 
@@ -286,11 +306,11 @@ object ArtPyramidCache {
         val srcH = bounds.outHeight
         if (srcW <= 0 || srcH <= 0) return
 
-        if (!mediumOut.exists() || mediumOut.length() <= 32L) {
-            renderTierFromBytes(rawBytes, srcW, srcH, MEDIUM_PX, MEDIUM_QUALITY, mediumOut)
-        }
         if (!smallOut.exists() || smallOut.length() <= 32L) {
             renderTierFromBytes(rawBytes, srcW, srcH, SMALL_PX, SMALL_QUALITY, smallOut)
+        }
+        if (!mediumOut.exists() || mediumOut.length() <= 32L) {
+            renderTierFromBytes(rawBytes, srcW, srcH, MEDIUM_PX, MEDIUM_QUALITY, mediumOut)
         }
     }
 

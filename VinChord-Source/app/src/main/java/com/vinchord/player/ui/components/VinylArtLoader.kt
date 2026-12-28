@@ -7,28 +7,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import coil3.imageLoader
 import coil3.memory.MemoryCache
+import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.request.allowRgb565
 import coil3.request.bitmapConfig
 import coil3.request.crossfade
 import com.vinchord.player.library.ArtPyramidCache
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Standardized VinChord artwork decode buckets:
- * - [THUMB_160]: 160px ARGB_8888 hardware bitmaps for list rows, search rows, Up Next queue & avatars.
- * - [GRID_320]: 320px ARGB_8888 hardware bitmaps for 2/3/4-col grids, Home shelves & playlist covers.
- * - [HERO_720]: 720px full 32-bit ARGB_8888 hardware bitmaps for Player LP sleeve, Bridge & 3D Crate.
+ * - [THUMB_160]: 160px RGB_565 hardware bitmaps (~50 KB each) for list rows, search rows, Up Next & avatars.
+ * - [GRID_320]: 320px RGB_565 hardware bitmaps (~205 KB each) for grids, Home shelves, playlist covers & 3D Crate stack.
+ * - [HERO_720]: 720px full 32-bit ARGB_8888 hardware bitmaps for Player LP sleeve, Bridge & spotlighted 3D Crate hero.
  */
 enum class VinylArtBucket(
     val px: Int,
     val bitmapConfig: Bitmap.Config
 ) {
-    THUMB_160(160, Bitmap.Config.ARGB_8888),
-    GRID_320(320, Bitmap.Config.ARGB_8888),
+    THUMB_160(160, Bitmap.Config.RGB_565),
+    GRID_320(320, Bitmap.Config.RGB_565),
     HERO_720(720, Bitmap.Config.ARGB_8888)
 }
 
 fun vinylArtCacheKey(uri: String, bucket: VinylArtBucket): String = "$uri::${bucket.px}"
+
+/**
+ * Tracks in-flight prefetch requests per UI scroll surface (`scopeKey`) so when the user
+ * scrolls past items or reverses direction, stale off-screen decodes are cancelled immediately
+ * instead of clogging Coil's decoder threads behind visible artwork.
+ */
+private val activePrefetchScopes = ConcurrentHashMap<String, ConcurrentHashMap<String, Disposable>>()
+
+fun cancelVinylArtPrefetch(scopeKey: String) {
+    val map = activePrefetchScopes.remove(scopeKey) ?: return
+    map.values.forEach { runCatching { it.dispose() } }
+    map.clear()
+}
 
 fun buildVinylArtRequest(
     context: Context,
@@ -46,6 +62,7 @@ fun buildVinylArtRequest(
         .data(resolvedModel)
         .size(bucket.px)
         .bitmapConfig(bucket.bitmapConfig)
+        .allowRgb565(bucket.bitmapConfig == Bitmap.Config.RGB_565)
         .allowHardware(true)
         .memoryCacheKey(key)
         .diskCacheKey(key)
@@ -58,8 +75,8 @@ fun buildVinylArtRequest(
         builder.crossfade(false)
     }
 
-    // Probe RAM cache in descending resolution order so transitioning from any view
-    // (List THUMB_160, Grid GRID_320, or Hero HERO_720) renders immediately with zero blank flash.
+    // Probe RAM cache in descending resolution order so transitioning or scrolling back
+    // renders immediately from any warm tier with zero blank flash.
     val candidateOrder = listOfNotNull(
         placeholderBucket,
         VinylArtBucket.HERO_720,
@@ -92,25 +109,47 @@ fun rememberVinylArtRequest(
 }
 
 /**
- * Lightweight background RAM/disk prefetch for upcoming scroll items or Up Next queue tracks.
+ * Bidirectional, cancellable RAM/disk prefetch for upcoming & recently passed scroll items or Up Next queue tracks.
+ * When [scopeKey] is provided, any previously queued prefetch in that scope outside the current [uris]
+ * window is disposed immediately so visible items always decode first.
  */
 fun prefetchVinylArt(
     context: Context,
     uris: List<String>,
-    bucket: VinylArtBucket
+    bucket: VinylArtBucket,
+    scopeKey: String? = null
 ) {
-    if (uris.isEmpty()) return
+    val distinctUris = uris.asSequence().filter { it.isNotBlank() }.distinct().toList()
+    if (distinctUris.isEmpty()) {
+        if (scopeKey != null) cancelVinylArtPrefetch(scopeKey)
+        return
+    }
     val loader = context.imageLoader
     val memCache = loader.memoryCache
-    uris.asSequence()
-        .filter { it.isNotBlank() }
-        .distinct()
-        .forEach { uri ->
-            // Ensure persistent WebP thumbnail tier is baked on disk (survives updates)
-            ArtPyramidCache.resolveBucketUri(uri, bucket.px, context)
-            val key = MemoryCache.Key(vinylArtCacheKey(uri, bucket))
-            if (memCache?.get(key) == null) {
-                loader.enqueue(buildVinylArtRequest(context, uri, bucket))
-            }
+    val scopeMap = scopeKey?.let { activePrefetchScopes.computeIfAbsent(it) { ConcurrentHashMap() } }
+
+    if (scopeMap != null) {
+        val desiredKeys = distinctUris.mapTo(HashSet(distinctUris.size)) { vinylArtCacheKey(it, bucket) }
+        val staleKeys = scopeMap.keys.filter { it !in desiredKeys }
+        staleKeys.forEach { k ->
+            scopeMap.remove(k)?.let { runCatching { it.dispose() } }
         }
+    }
+
+    distinctUris.forEach { uri ->
+        // Ensure persistent WebP thumbnail tier is baked on disk (LIFO prioritized)
+        ArtPyramidCache.resolveBucketUri(uri, bucket.px, context)
+        val cacheKeyStr = vinylArtCacheKey(uri, bucket)
+        val memKey = MemoryCache.Key(cacheKeyStr)
+        if (memCache?.get(memKey) == null) {
+            if (scopeMap == null || !scopeMap.containsKey(cacheKeyStr)) {
+                val disposable = loader.enqueue(buildVinylArtRequest(context, uri, bucket))
+                if (scopeMap != null) {
+                    scopeMap[cacheKeyStr] = disposable
+                }
+            }
+        } else {
+            scopeMap?.remove(cacheKeyStr)
+        }
+    }
 }

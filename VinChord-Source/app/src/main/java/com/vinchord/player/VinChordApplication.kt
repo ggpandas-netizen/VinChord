@@ -55,7 +55,7 @@ class VinChordApplication : Application(), SingletonImageLoader.Factory {
                     .build()
             }
             .allowHardware(true)
-            .allowRgb565(false)
+            .allowRgb565(true)
             .crossfade(false)
             .build()
     }
