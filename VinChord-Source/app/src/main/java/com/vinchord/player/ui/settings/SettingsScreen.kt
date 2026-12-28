@@ -142,6 +142,10 @@ import com.vinchord.player.data.local.PauseBehavior
 import com.vinchord.player.data.local.StartupScreen
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.ThemeMode
+import com.vinchord.player.data.local.LyricsAlignment
+import com.vinchord.player.data.local.LyricsAnimationStyle
+import com.vinchord.player.data.local.LyricsBackgroundStyle
+import com.vinchord.player.data.local.LyricsColorMode
 import com.vinchord.player.data.local.VinylFontOption
 import com.vinchord.player.data.local.VinChordSettings
 import com.vinchord.player.lyrics.AiTranslationConfig
@@ -255,6 +259,7 @@ private enum class SettingsPage(
 
     // Category 5 — Lyrics & Translation
     CAT_LYRICS("Lyrics & Translation", HUB, isHubLayout = true),
+    LYRICS_CUSTOMIZATION("Lyrics Customization", CAT_LYRICS),
     LYRICS_SOURCES("Lyrics Sources", CAT_LYRICS),
     LYRICS_TRANSLATION("Translation & Romanization", CAT_LYRICS),
     LYRICS_LANGUAGE_PACKS("Offline Language Packs", LYRICS_TRANSLATION),
@@ -327,6 +332,11 @@ fun SettingsScreen(
     onPreferredTranslationLanguageChanged: (String) -> Unit = {},
     onAutoTranslateLyricsChanged: (Boolean) -> Unit = {},
     onAutoRomanizeLyricsChanged: (Boolean) -> Unit = {},
+    onLyricsAnimationStyleChanged: (LyricsAnimationStyle) -> Unit = {},
+    onLyricsColorModeChanged: (LyricsColorMode) -> Unit = {},
+    onLyricsAlignmentChanged: (LyricsAlignment) -> Unit = {},
+    onLyricsBackgroundStyleChanged: (LyricsBackgroundStyle) -> Unit = {},
+    onLyricsBlurInactiveChanged: (Boolean) -> Unit = {},
     onSaveAiTranslationConfig: (AiTranslationConfig) -> Unit = {},
     allTracks: List<TrackEntity> = emptyList(),
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
@@ -414,6 +424,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Metadata & Identification", "Music Library", "Online metadata/artwork lookup, audio fingerprint consent & AcoustID key", "metadata artwork cover itunes deezer musicbrainz lookup fingerprint acoustid recognition consent identify", Icons.Default.Fingerprint, SettingsPage.LIBRARY_METADATA),
 
             // 5 — Lyrics & Translation
+            SettingsSearchEntry("Lyrics Customization", "Lyrics & Translation", "Animation style, colored lyrics, live sweep, alignment & background blur", "lyrics animation apple sing waterfall aurora sweep kinetic pop typewriter color alignment left center right background blur simple", Icons.Default.Lyrics, SettingsPage.LYRICS_CUSTOMIZATION),
             SettingsSearchEntry("Lyrics Sources", "Lyrics & Translation", "Online synced lyrics & provider priority (lrc.red, Better Lyrics, LRCLIB, AMLL)", "lyrics provider lrclib lrc.red better lyrics amll ttml synced online priority", Icons.Default.Lyrics, SettingsPage.LYRICS_SOURCES),
             SettingsSearchEntry("Translation & Romanization", "Lyrics & Translation", "Preferred language, auto-translate, auto-romanize & AI BYOK providers", "translate translation romanize language bilingual mlkit ai gemini groq openrouter claude ollama", Icons.Default.Translate, SettingsPage.LYRICS_TRANSLATION),
             SettingsSearchEntry("Offline Language Packs", "Lyrics & Translation", "Download or remove ~30 MB offline ML Kit translation packs", "offline language packs download remove mlkit storage", Icons.Default.Translate, SettingsPage.LYRICS_LANGUAGE_PACKS),
@@ -2092,6 +2103,11 @@ fun SettingsScreen(
                             // =========================================================================
                             SettingsPage.CAT_LYRICS -> {
                                 val items = listOf(
+                                    SettingsNavItem(
+                                        Icons.Default.Lyrics,
+                                        "Lyrics Customization",
+                                        "${settings.lyricsAnimationStyle.label} · ${settings.lyricsColorMode.label} · ${settings.lyricsAlignment.label}"
+                                    ) { currentPage = SettingsPage.LYRICS_CUSTOMIZATION },
                                     SettingsNavItem(Icons.Default.Lyrics, "Lyrics Sources", if (settings.onlineLyricsEnabled) "Online providers & priority order" else "Local tags & sidecars only") { currentPage = SettingsPage.LYRICS_SOURCES },
                                     SettingsNavItem(Icons.Default.Translate, "Translation & Romanization", "${settings.preferredTranslationLanguage.uppercase()} · ${if (settings.autoTranslateLyrics) "Auto-translate On" else "On-demand"}") { currentPage = SettingsPage.LYRICS_TRANSLATION },
                                     SettingsNavItem(Icons.Default.Translate, "Offline Language Packs", "Download or remove ~30 MB ML Kit language packs") { currentPage = SettingsPage.LYRICS_LANGUAGE_PACKS }
@@ -2101,6 +2117,159 @@ fun SettingsScreen(
                                     useTwoColumns = settingsAdaptive.useNavRail || settingsAdaptive.isTabletPortrait,
                                     columnGap = if (settingsAdaptive.isHorizontalFoldable) settingsAdaptive.effectiveHingeGapDp else 12.dp
                                 )
+                            }
+
+                            // 5.0 Lyrics Customization
+                            SettingsPage.LYRICS_CUSTOMIZATION -> {
+                                val customAccent = LocalVinylDynamicAccent.current
+                                SettingsCard("Animation Style") {
+                                    Text(
+                                        text = "Choose how active lyrics animate during playback.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    LyricsAnimationStyle.entries.forEach { style ->
+                                        val selected = settings.lyricsAnimationStyle == style
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsAnimationStyleChanged(style) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = style.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = style.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard("Lyrics Color & Live Sweep") {
+                                    LyricsColorMode.entries.forEach { mode ->
+                                        val selected = settings.lyricsColorMode == mode
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsColorModeChanged(mode) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = mode.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = mode.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard("Text Alignment") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LyricsAlignment.entries.forEach { align ->
+                                            val selected = settings.lyricsAlignment == align
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { onLyricsAlignmentChanged(align) }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(vertical = 10.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = align.label,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsCard("Lyrics Background & Blur") {
+                                    LyricsBackgroundStyle.entries.forEach { bg ->
+                                        val selected = settings.lyricsBackgroundStyle == bg
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsBackgroundStyleChanged(bg) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = bg.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = bg.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingSwitchRow(
+                                            title = "Blur Inactive Lyrics",
+                                            subtitle = "Soft depth-of-field blur on past & upcoming lines",
+                                            checked = settings.lyricsBlurInactive,
+                                            onCheckedChange = onLyricsBlurInactiveChanged
+                                        )
+                                    }
+                                }
                             }
 
                             // 5.1 Lyrics Sources

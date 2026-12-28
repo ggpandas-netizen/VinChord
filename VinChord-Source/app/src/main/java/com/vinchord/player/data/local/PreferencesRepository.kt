@@ -44,6 +44,34 @@ private val Context.vinchordDataStore: DataStore<Preferences> by preferencesData
 
 enum class ThemeMode { LIGHT, DARK, AMOLED, SYSTEM }
 
+enum class LyricsAnimationStyle(val label: String, val subtitle: String) {
+    APPLE_SING("Apple Sing", "Word-by-word lift, soft bloom & smooth syllable sweep"),
+    WATERFALL("Waterfall", "Luminous downward fill cascading across active lines"),
+    AURORA_SWEEP("Aurora Sweep", "Glowing multi-color gradient sweeping across vocals"),
+    CINEMATIC_FOCUS("Cinematic Focus", "Active line snaps into sharp focus & gentle scale"),
+    KINETIC_POP("Kinetic Pop", "Elastic upward spring entrance with crisp downbeat punch"),
+    TYPEWRITER("Typewriter", "Progressive ink reveal synced to vocal timing")
+}
+
+enum class LyricsColorMode(val label: String, val subtitle: String) {
+    MONOCHROME("Monochrome", "Classic high-contrast white / theme lyrics"),
+    ALBUM_ACCENT("Album Accent", "Colored lyrics matching the current cover art"),
+    LIVE_SWEEP("Live Color Sweep", "Animated multi-color gradient sweeping in real time")
+}
+
+enum class LyricsAlignment(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
+enum class LyricsBackgroundStyle(val label: String, val subtitle: String) {
+    ORIGINAL("Original (Black)", "Default pure black studio lyrics backdrop"),
+    BLURRED_ART("Blurred Artwork", "Ambient blurred cover art behind the lyrics"),
+    SIMPLE("Simple Clean", "Solid background with no blurred art or blurred lyrics")
+}
+
+
 enum class GlassSurfaceStyle(val label: String, val subtitle: String) {
     FROSTED("Frosted", "Calm satin backdrop blur on floating glass elements"),
     GLASSMORPHISM("Glassmorphism", "Refractive liquid glass with crisp specular rim"),
@@ -192,6 +220,11 @@ data class VinChordSettings(
     val preferredTranslationLanguage: String = "en",
     val autoTranslateLyrics: Boolean = false,
     val autoRomanizeLyrics: Boolean = false,
+    val lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
+    val lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    val lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
+    val lyricsBackgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.ORIGINAL,
+    val lyricsBlurInactive: Boolean = true,
     val aiTranslationProvider: AiTranslationProvider = AiTranslationProvider.NONE,
     val aiTranslationApiKey: String = "",
     val aiTranslationModel: String = "",
@@ -284,6 +317,11 @@ class PreferencesRepository(private val context: Context) {
         val PREFERRED_TRANSLATION_LANGUAGE = stringPreferencesKey("preferred_translation_language")
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
         val AUTO_ROMANIZE_LYRICS = booleanPreferencesKey("auto_romanize_lyrics")
+        val LYRICS_ANIMATION_STYLE = stringPreferencesKey("lyrics_animation_style")
+        val LYRICS_COLOR_MODE = stringPreferencesKey("lyrics_color_mode")
+        val LYRICS_ALIGNMENT = stringPreferencesKey("lyrics_alignment")
+        val LYRICS_BACKGROUND_STYLE = stringPreferencesKey("lyrics_background_style")
+        val LYRICS_BLUR_INACTIVE = booleanPreferencesKey("lyrics_blur_inactive")
         val AI_TRANSLATION_PROVIDER = stringPreferencesKey("ai_translation_provider")
         val AI_TRANSLATION_API_KEY = stringPreferencesKey("ai_translation_api_key")
         val AI_TRANSLATION_MODEL = stringPreferencesKey("ai_translation_model")
@@ -417,6 +455,11 @@ class PreferencesRepository(private val context: Context) {
             preferredTranslationLanguage = prefs[Keys.PREFERRED_TRANSLATION_LANGUAGE] ?: "en",
             autoTranslateLyrics = prefs[Keys.AUTO_TRANSLATE_LYRICS] ?: false,
             autoRomanizeLyrics = prefs[Keys.AUTO_ROMANIZE_LYRICS] ?: false,
+            lyricsAnimationStyle = prefs[Keys.LYRICS_ANIMATION_STYLE]?.let { runCatching { LyricsAnimationStyle.valueOf(it) }.getOrNull() } ?: LyricsAnimationStyle.APPLE_SING,
+            lyricsColorMode = prefs[Keys.LYRICS_COLOR_MODE]?.let { runCatching { LyricsColorMode.valueOf(it) }.getOrNull() } ?: LyricsColorMode.MONOCHROME,
+            lyricsAlignment = prefs[Keys.LYRICS_ALIGNMENT]?.let { runCatching { LyricsAlignment.valueOf(it) }.getOrNull() } ?: LyricsAlignment.LEFT,
+            lyricsBackgroundStyle = prefs[Keys.LYRICS_BACKGROUND_STYLE]?.let { runCatching { LyricsBackgroundStyle.valueOf(it) }.getOrNull() } ?: LyricsBackgroundStyle.ORIGINAL,
+            lyricsBlurInactive = prefs[Keys.LYRICS_BLUR_INACTIVE] ?: true,
             aiTranslationProvider = prefs[Keys.AI_TRANSLATION_PROVIDER]?.let {
                 runCatching { AiTranslationProvider.valueOf(it) }.getOrNull()
             } ?: AiTranslationProvider.NONE,
@@ -584,6 +627,26 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAutoRomanizeLyrics(enabled: Boolean) {
         context.vinchordDataStore.edit { it[Keys.AUTO_ROMANIZE_LYRICS] = enabled }
+    }
+
+    suspend fun setLyricsAnimationStyle(style: LyricsAnimationStyle) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_ANIMATION_STYLE] = style.name }
+    }
+
+    suspend fun setLyricsColorMode(mode: LyricsColorMode) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_COLOR_MODE] = mode.name }
+    }
+
+    suspend fun setLyricsAlignment(alignment: LyricsAlignment) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_ALIGNMENT] = alignment.name }
+    }
+
+    suspend fun setLyricsBackgroundStyle(style: LyricsBackgroundStyle) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_BACKGROUND_STYLE] = style.name }
+    }
+
+    suspend fun setLyricsBlurInactive(enabled: Boolean) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_BLUR_INACTIVE] = enabled }
     }
 
     suspend fun setAiTranslationConfig(

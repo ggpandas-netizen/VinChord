@@ -152,6 +152,11 @@ import kotlinx.coroutines.delay
 import com.vinchord.player.lyrics.LyricsCandidate
 import com.vinchord.player.lyrics.LyricsSyncType
 import com.vinchord.player.lyrics.ParsedLyrics
+import androidx.compose.ui.draw.blur
+import com.vinchord.player.data.local.LyricsColorMode
+import com.vinchord.player.data.local.LyricsBackgroundStyle
+import com.vinchord.player.data.local.LyricsAnimationStyle
+import com.vinchord.player.data.local.LyricsAlignment
 import com.vinchord.player.playback.PlaybackUiState
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.VinylCharcoal
@@ -201,7 +206,12 @@ fun LyricsScreen(
     betterSyncedCandidate: LyricsCandidate? = null,
     onDismissBetterSynced: () -> Unit = {},
     isLoadingLyrics: Boolean = false,
-    isSearchingCandidates: Boolean = false
+    isSearchingCandidates: Boolean = false,
+    lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
+    lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
+    lyricsBackgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.ORIGINAL,
+    lyricsBlurInactive: Boolean = true
 ) {
     val liveClock = clockTickFlow?.collectAsStateWithLifecycle()?.value
     val playbackState = if (liveClock != null) {
@@ -400,10 +410,27 @@ fun LyricsScreen(
             16.dp
         }
 
+        val effectiveBlurEnabled = lyricsBlurInactive && lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
+        val dualStageBg = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.background else Color.Black
+        Box(modifier = Modifier.fillMaxSize().background(dualStageBg)) {
+            if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
+                val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
+                if (artUri.isNotBlank()) {
+                    AsyncImage(
+                        model = rememberVinylArtRequest(artUri, VinylArtBucket.GRID_320),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(64.dp)
+                            .graphicsLayer { alpha = 0.42f; scaleX = 1.15f; scaleY = 1.15f }
+                    )
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
+                }
+            }
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(
@@ -700,11 +727,17 @@ fun LyricsScreen(
                                 activeLineIndex = activeIndex,
                                 isWordSynced = timeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
                                 lineAlphaProvider = { animAlpha },
-                                depthBlurDp = landBlurDp,
+                                depthBlurDp = if (effectiveBlurEnabled) landBlurDp else 0f,
                                 romanizedText = if (romanizationEnabled) romanizedMap[idx] else null,
                                 translatedText = if (translationEnabled) translatedMap[idx] else null,
                                 accentColor = LocalVinylDynamicAccent.current,
                                 reducedMotion = reducedMotion,
+                                textColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White,
+                                mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
+                                animationStyle = lyricsAnimationStyle,
+                                colorMode = lyricsColorMode,
+                                lyricsAlignment = lyricsAlignment,
+                                blurInactive = effectiveBlurEnabled,
                                 onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
                             )
                         }
@@ -849,6 +882,7 @@ fun LyricsScreen(
                 }
             }
         }
+        }
     } else {
         val density = LocalDensity.current
         var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -856,12 +890,33 @@ fun LyricsScreen(
         val topPaddingDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(124.dp)
         val bottomPaddingDp = with(density) { bottomDockHeightPx.toDp() }.coerceAtLeast(116.dp)
 
-        // Full-screen pure black lyrics stage: lyrics glide smoothly underneath the floating Ivory card
+        val effectiveBlurEnabled = lyricsBlurInactive && lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
+        val stageBgColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) {
+            MaterialTheme.colorScheme.background
+        } else {
+            Color.Black
+        }
+        // Full-screen lyrics stage (Original black default, Blurred Artwork, or Simple Clean)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(stageBgColor)
         ) {
+            if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
+                val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
+                if (artUri.isNotBlank()) {
+                    AsyncImage(
+                        model = rememberVinylArtRequest(artUri, VinylArtBucket.GRID_320),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(64.dp)
+                            .graphicsLayer { alpha = 0.44f; scaleX = 1.16f; scaleY = 1.16f }
+                    )
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.50f)))
+                }
+            }
             // 1. Full-bleed pure-black synchronized lyrics canvas (underneath floating Ivory header & bottom dock)
             Box(modifier = Modifier.fillMaxSize()) {
                 if (parsedLyrics.lines.isEmpty()) {
@@ -1064,11 +1119,17 @@ fun LyricsScreen(
                                         activeLineIndex = activeIndex,
                                         isWordSynced = timeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
                                         lineAlphaProvider = { animAlpha },
-                                        depthBlurDp = targetBlurDp,
+                                        depthBlurDp = if (effectiveBlurEnabled) targetBlurDp else 0f,
                                         romanizedText = if (romanizationEnabled) romanizedMap[idx] else null,
                                         translatedText = if (translationEnabled) translatedMap[idx] else null,
                                         accentColor = LocalVinylDynamicAccent.current,
                                         reducedMotion = reducedMotion,
+                                        textColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White,
+                                        mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
+                                        animationStyle = lyricsAnimationStyle,
+                                        colorMode = lyricsColorMode,
+                                        lyricsAlignment = lyricsAlignment,
+                                        blurInactive = effectiveBlurEnabled,
                                         onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
                                     )
                                 }
@@ -1590,7 +1651,11 @@ internal fun CoordinatedLyricLineRow(
     mutedWordColor: Color = Color.White.copy(alpha = 0.34f),
     fontSizeSp: Float = 35f,
     lineHeightSp: Float = 41f,
-    activeLineIndex: Int = -1
+    activeLineIndex: Int = -1,
+    animationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
+    colorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
+    blurInactive: Boolean = true
 ) {
     val expression = remember(timedLine.text) {
         LyricsExpressionAnalyzer.classifyLine(
@@ -1602,7 +1667,16 @@ internal fun CoordinatedLyricLineRow(
     val effectiveFontSizeSp = if (isBackingVocal) fontSizeSp * 0.66f else fontSizeSp
     val effectiveLineHeightSp = if (isBackingVocal) lineHeightSp * 0.68f else lineHeightSp
     val effectiveWeight = if (isBackingVocal) FontWeight.Bold else FontWeight.ExtraBold
-    val effectiveTextAlign = if (isRightAligned) TextAlign.End else TextAlign.Start
+    val effectiveTextAlign = when (lyricsAlignment) {
+        LyricsAlignment.CENTER -> TextAlign.Center
+        LyricsAlignment.RIGHT -> TextAlign.End
+        LyricsAlignment.LEFT -> if (isRightAligned) TextAlign.End else TextAlign.Start
+    }
+    val effectiveLitColor = when (colorMode) {
+        LyricsColorMode.MONOCHROME -> textColor
+        LyricsColorMode.ALBUM_ACCENT -> accentColor
+        LyricsColorMode.LIVE_SWEEP -> accentColor
+    }
     val displayText = expression.displayText.ifBlank { timedLine.text.ifBlank { "···" } }
     val fontFamily = LocalVinylFontRoles.current.lyrics
     var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
@@ -1637,16 +1711,39 @@ internal fun CoordinatedLyricLineRow(
         }
     }
 
+    val effectiveDepthBlur = if (blurInactive) depthBlurDp else 0f
     val animBlurDpState = animateFloatAsState(
-        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reducedMotion) depthBlurDp else 0f,
+        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reducedMotion) effectiveDepthBlur else 0f,
         animationSpec = if (reducedMotion) Motion.reduced() else Motion.smooth(),
         label = "lyricDepthBlur"
     )
+    val activeScaleTarget = when (animationStyle) {
+        LyricsAnimationStyle.CINEMATIC_FOCUS -> 1.045f
+        LyricsAnimationStyle.KINETIC_POP -> 1.02f
+        else -> 1f
+    }
+    val inactiveScaleTarget = when (animationStyle) {
+        LyricsAnimationStyle.CINEMATIC_FOCUS -> 0.94f
+        else -> 0.955f
+    }
     val animLineScaleState = animateFloatAsState(
-        targetValue = if (isActive || reducedMotion) 1f else 0.955f,
-        animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 0.84f, stiffness = 320f),
+        targetValue = if (reducedMotion) 1f else if (isActive) activeScaleTarget else inactiveScaleTarget,
+        animationSpec = if (reducedMotion) Motion.reduced() else if (animationStyle == LyricsAnimationStyle.KINETIC_POP) {
+            spring(dampingRatio = 0.62f, stiffness = 360f)
+        } else {
+            spring(dampingRatio = 0.84f, stiffness = 320f)
+        },
         label = "lyricLineScale"
     )
+    val kineticPopLiftDp = remember { Animatable(0f) }
+    LaunchedEffect(isActive, animationStyle, reducedMotion) {
+        if (isActive && animationStyle == LyricsAnimationStyle.KINETIC_POP && !reducedMotion) {
+            kineticPopLiftDp.snapTo(12f)
+            kineticPopLiftDp.animateTo(0f, spring(dampingRatio = 0.60f, stiffness = 340f))
+        } else if (kineticPopLiftDp.value != 0f) {
+            kineticPopLiftDp.snapTo(0f)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1657,8 +1754,15 @@ internal fun CoordinatedLyricLineRow(
                 val s = animLineScaleState.value
                 scaleX = s
                 scaleY = s
-                translationY = cascadeOffsetDp.value.dp.toPx()
-                transformOrigin = TransformOrigin(if (isRightAligned) 1f else 0f, 0.5f)
+                translationY = (cascadeOffsetDp.value + kineticPopLiftDp.value).dp.toPx()
+                transformOrigin = TransformOrigin(
+                    when (effectiveTextAlign) {
+                        TextAlign.Center -> 0.5f
+                        TextAlign.End -> 1f
+                        else -> 0f
+                    },
+                    0.5f
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val quantizedDp = (animBlurDpState.value * 2f).toInt() * 0.5f
                     renderEffect = if (quantizedDp > 0.25f) {
@@ -1678,7 +1782,111 @@ internal fun CoordinatedLyricLineRow(
             )
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (isWordSynced && isActive && timedLine.words.isNotEmpty() && !reducedMotion) {
+            if (isActive && !reducedMotion && (animationStyle == LyricsAnimationStyle.AURORA_SWEEP || (colorMode == LyricsColorMode.LIVE_SWEEP && animationStyle != LyricsAnimationStyle.TYPEWRITER && animationStyle != LyricsAnimationStyle.WATERFALL))) {
+                // 120Hz Aurora / Live Color Sweep: animated multi-stop gradient sweeps across active lyrics
+                Text(
+                    text = displayText,
+                    fontFamily = fontFamily,
+                    color = Color.White,
+                    fontSize = effectiveFontSizeSp.sp,
+                    fontWeight = effectiveWeight,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = effectiveLineHeightSp.sp,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
+                            val dur = (timedLine.endMs - timedLine.startMs).coerceAtLeast(320L).toFloat()
+                            val prog = ((nowMs - timedLine.startMs).toFloat() / dur).coerceIn(0f, 1f)
+                            val phase = ((nowMs % 4200L).toFloat() / 4200f) * 360f
+                            val c1 = Color.hsv((phase) % 360f, 0.58f, 1f)
+                            val c2 = Color.hsv((phase + 95f) % 360f, 0.62f, 1f)
+                            val c3 = Color.hsv((phase + 195f) % 360f, 0.55f, 1f)
+                            val w = size.width.coerceAtLeast(1f)
+                            val lead = prog.coerceIn(0.02f, 1f)
+                            val feather = (lead + 0.14f).coerceAtMost(1f)
+                            val brush = if (animationStyle == LyricsAnimationStyle.CINEMATIC_FOCUS) {
+                                Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w)
+                            } else {
+                                Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0f to c1,
+                                        (lead * 0.55f).coerceIn(0f, lead) to c2,
+                                        lead to c3,
+                                        feather to mutedWordColor,
+                                        1f to mutedWordColor
+                                    ),
+                                    startX = 0f,
+                                    endX = w
+                                )
+                            }
+                            drawRect(brush = brush, blendMode = BlendMode.SrcIn)
+                        }
+                )
+            } else if (isActive && !reducedMotion && animationStyle == LyricsAnimationStyle.TYPEWRITER) {
+                // Progressive vocal-timed Typewriter ink reveal with soft trailing dim preview
+                val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
+                val dur = (timedLine.endMs - timedLine.startMs).coerceAtLeast(320L).toFloat()
+                val prog = ((nowMs - timedLine.startMs).toFloat() / dur).coerceIn(0f, 1f)
+                val revealedCount = (displayText.length * prog).toInt().coerceIn(1, displayText.length.coerceAtLeast(1))
+                val twAnnotated = remember(displayText, revealedCount, effectiveLitColor, mutedWordColor) {
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = effectiveLitColor))
+                        append(displayText.substring(0, revealedCount.coerceAtMost(displayText.length)))
+                        pop()
+                        if (revealedCount < displayText.length) {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = accentColor))
+                            append("▏")
+                            pop()
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = mutedWordColor.copy(alpha = 0.22f)))
+                            append(displayText.substring(revealedCount))
+                            pop()
+                        }
+                    }
+                }
+                Text(
+                    text = twAnnotated,
+                    fontFamily = fontFamily,
+                    fontSize = effectiveFontSizeSp.sp,
+                    fontWeight = effectiveWeight,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = effectiveLineHeightSp.sp,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (isActive && !reducedMotion && animationStyle == LyricsAnimationStyle.WATERFALL) {
+                WaterfallLineSyncedText(
+                    text = displayText,
+                    lineStartMs = timedLine.startMs,
+                    lineEndMs = timedLine.endMs,
+                    playbackClock = playbackClock,
+                    syncOffsetMs = timeline.syncOffsetMs,
+                    fontFamily = fontFamily,
+                    fontSizeSp = effectiveFontSizeSp,
+                    lineHeightSp = effectiveLineHeightSp,
+                    textColor = effectiveLitColor,
+                    accentColor = accentColor,
+                    mutedWordColor = mutedWordColor,
+                    fontWeight = effectiveWeight,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (isActive && !reducedMotion && animationStyle == LyricsAnimationStyle.CINEMATIC_FOCUS) {
+                Text(
+                    text = displayText,
+                    fontFamily = fontFamily,
+                    color = effectiveLitColor,
+                    fontSize = effectiveFontSizeSp.sp,
+                    fontWeight = effectiveWeight,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = effectiveLineHeightSp.sp,
+                    textAlign = effectiveTextAlign,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (isWordSynced && isActive && timedLine.words.isNotEmpty() && !reducedMotion) {
                 BreathingKaraokeLine(
                     words = timedLine.words,
                     lineEndMs = timedLine.endMs,
@@ -1687,7 +1895,7 @@ internal fun CoordinatedLyricLineRow(
                     fontFamily = fontFamily,
                     fontSizeSp = effectiveFontSizeSp,
                     lineHeightSp = effectiveLineHeightSp,
-                    textColor = textColor,
+                    textColor = effectiveLitColor,
                     accentColor = accentColor,
                     mutedWordColor = mutedWordColor,
                     reducedMotion = reducedMotion,
@@ -1827,7 +2035,7 @@ internal fun CoordinatedLyricLineRow(
                     fontFamily = fontFamily,
                     fontSizeSp = effectiveFontSizeSp,
                     lineHeightSp = effectiveLineHeightSp,
-                    textColor = textColor,
+                    textColor = effectiveLitColor,
                     accentColor = accentColor,
                     mutedWordColor = mutedWordColor,
                     fontWeight = effectiveWeight,

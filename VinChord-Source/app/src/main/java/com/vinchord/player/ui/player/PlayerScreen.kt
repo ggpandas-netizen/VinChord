@@ -93,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -107,6 +108,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.data.local.VinChordSettings
+import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.library.OnlineMetadataCandidate
 import com.vinchord.player.audio.driver.AudioDriverProfile
 import com.vinchord.player.audio.driver.AudioOutputDriver
@@ -174,6 +176,7 @@ import com.vinchord.player.ui.lyrics.SingleLineLiveLyricTicker
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import com.vinchord.player.ui.components.LinerCurtainHost
+import com.vinchord.player.ui.components.PushPopOverlayLayer
 import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import com.vinchord.player.ui.eq.EqStudioDialog
 import androidx.compose.ui.geometry.Offset
@@ -944,7 +947,11 @@ fun PlayerScreen(
                                                 textColor = if (isCur) tpAccent else baseText,
                                                 mutedWordColor = baseText.copy(alpha = 0.34f),
                                                 fontSizeSp = if (isCur) 22f else 19f,
-                                                lineHeightSp = if (isCur) 30f else 26f
+                                                lineHeightSp = if (isCur) 30f else 26f,
+                                                animationStyle = settings.lyricsAnimationStyle,
+                                                colorMode = settings.lyricsColorMode,
+                                                lyricsAlignment = settings.lyricsAlignment,
+                                                blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
                                         }
                                     }
@@ -1023,7 +1030,11 @@ fun PlayerScreen(
                                                 textColor = if (isCur) tpAccent else baseText,
                                                 mutedWordColor = baseText.copy(alpha = 0.34f),
                                                 fontSizeSp = if (isCur) 20f else 18f,
-                                                lineHeightSp = if (isCur) 28f else 25f
+                                                lineHeightSp = if (isCur) 28f else 25f,
+                                                animationStyle = settings.lyricsAnimationStyle,
+                                                colorMode = settings.lyricsColorMode,
+                                                lyricsAlignment = settings.lyricsAlignment,
+                                                blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
                                         }
                                     }
@@ -1251,7 +1262,11 @@ fun PlayerScreen(
                                         textColor = if (isCur) utAccent else utBaseText,
                                         mutedWordColor = utBaseText.copy(alpha = 0.34f),
                                         fontSizeSp = if (isCur) 22f else 19f,
-                                        lineHeightSp = if (isCur) 30f else 26f
+                                        lineHeightSp = if (isCur) 30f else 26f,
+                                        animationStyle = settings.lyricsAnimationStyle,
+                                        colorMode = settings.lyricsColorMode,
+                                        lyricsAlignment = settings.lyricsAlignment,
+                                        blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                     )
                                 }
                             }
@@ -1556,251 +1571,41 @@ fun PlayerScreen(
                             rightPane = LandscapeRightPane.CONTROLS
                         }
 
-                        LinerCurtainHost(
-                            targetState = rightPane,
-                            directionProvider = { from, to ->
-                                if (from == LandscapeRightPane.CONTROLS && to != LandscapeRightPane.CONTROLS) 1 else -1
-                            },
-                            reducedMotion = settings.reducedMotion,
-                            isHierarchical = true,
-                            label = "landscapePlayerRightPane",
+                        // Smooth PushPopOverlayLayer for Landscape Lyrics & Up Next (zero text bleed, zero scrim seam)
+                        var lastOverlayPane by remember { mutableStateOf(LandscapeRightPane.LYRICS) }
+                        if (rightPane != LandscapeRightPane.CONTROLS) {
+                            lastOverlayPane = rightPane
+                        }
+                        val overlayProgress = remember { Animatable(if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f) }
+                        LaunchedEffect(rightPane, settings.reducedMotion) {
+                            val target = if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f
+                            overlayProgress.animateTo(
+                                targetValue = target,
+                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                            )
+                        }
+                        val showOverlayPane by remember {
+                            derivedStateOf { rightPane != LandscapeRightPane.CONTROLS || overlayProgress.value > 0.005f }
+                        }
+
+                        Box(
                             modifier = Modifier
                                 .weight(0.52f)
                                 .fillMaxHeight()
                                 .padding(end = 8.dp)
-                        ) { pane ->
-                            when (pane) {
-                                LandscapeRightPane.LYRICS -> {
-                                    // Borderless, flush Live Synced Lyrics using the exact Portrait Lyrics Engine
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(vertical = 4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "Lyrics",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = "-0.25s",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                                )
-                                                Text(
-                                                    text = "+0.25s",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .clip(CircleShape)
-                                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }
-                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                                )
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .clickable { rightPane = LandscapeRightPane.CONTROLS }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = "Back to controls", modifier = Modifier.size(15.dp))
-                                                Text("Controls", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                            if (landLyricsTimeline.lines.isEmpty()) {
-                                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                                    Text(
-                                                        text = "No lyrics loaded for this track. Tap to search.",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = track != null) { onOpenLyrics() }
-                                                    )
-                                                }
-                                            } else {
-                                                val dynamicAccent = LocalVinylDynamicAccent.current
-                                                val baseTextColor = MaterialTheme.colorScheme.onBackground
-                                                LazyColumn(
-                                                    flingBehavior = rememberAppleFling(),
-                                                    state = landLyricsListState,
-                                                    contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                                                    modifier = Modifier.fillMaxSize()
-                                                ) {
-                                                    itemsIndexed(
-                                                        items = landLyricsTimeline.lines,
-                                                        key = { lIdx, lItem -> "land_lyr_${lIdx}_${lItem.startMs}" },
-                                                        contentType = { _, _ -> "lyric_line" }
-                                                    ) { lIdx, timedLine ->
-                                                        val isCurrent = lIdx == landActiveLyricIdx
-                                                        val isPast = landActiveLyricIdx >= 0 && lIdx < landActiveLyricIdx
-                                                        val targetAlpha = when {
-                                                            landLyricsTimeline.syncType == LyricsSyncType.PLAIN -> 0.88f
-                                                            isCurrent -> 1.0f
-                                                            isPast -> 0.30f
-                                                            else -> 0.46f
-                                                        }
-                                                        val animAlpha by animateFloatAsState(
-                                                            targetValue = targetAlpha,
-                                                            animationSpec = tween(durationMillis = if (settings.reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
-                                                            label = "landLyricAlpha"
-                                                        )
-                                                        CoordinatedLyricLineRow(
-                                                            timedLine = timedLine,
-                                                            timeline = landLyricsTimeline,
-                                                            playbackClock = landPlaybackClock,
-                                                            isActive = isCurrent,
-                                                            isWordSynced = landLyricsTimeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
-                                                            lineAlphaProvider = { animAlpha },
-                                                            onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) },
-                                                            textColor = if (isCurrent) dynamicAccent else baseTextColor,
-                                                            mutedWordColor = baseTextColor.copy(alpha = 0.34f),
-                                                            fontSizeSp = if (isCurrent) 20f else 18f,
-                                                            lineHeightSp = if (isCurrent) 27f else 25f
-                                                        )
-                                                    }
-                                                }
-
-                                                androidx.compose.animation.AnimatedVisibility(
-                                                    visible = manualLyricsHold && landActiveLyricIdx in landLyricsTimeline.lines.indices,
-                                                    enter = fadeIn(tween(180)),
-                                                    exit = fadeOut(tween(180)),
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomCenter)
-                                                        .padding(bottom = 4.dp)
-                                                ) {
-                                                    Surface(
-                                                        onClick = {
-                                                            manualLyricsHold = false
-                                                            landLyricsScope.launch { scrollLandLyricsToReadingZone(landActiveLyricIdx, instantIfFar = false) }
-                                                        },
-                                                        shape = RoundedCornerShape(50),
-                                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
-                                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                                    ) {
-                                                        Text(
-                                                            text = "Return to current line",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = FontWeight.Medium,
-                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
+                                .clipToBounds()
+                        ) {
+                            // Base layer: Playback Controls with smooth -30% parallax push when Lyrics/Up Next slides in
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = overlayProgress.value.coerceIn(0f, 1f)
+                                        translationX = -size.width * 0.30f * p
+                                        alpha = 1f - (p * 0.22f)
                                     }
-                                }
+                            ) {
 
-                                LandscapeRightPane.UP_NEXT -> {
-                                    // Borderless, flush Up Next queue directly on backdrop (zero box/card!)
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(vertical = 4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Up Next",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .clickable { rightPane = LandscapeRightPane.CONTROLS }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = "Back to controls", modifier = Modifier.size(15.dp))
-                                                Text("Controls", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        val landUpcoming = if (upcomingStart < playbackState.queue.size) {
-                                            playbackState.queue.subList(upcomingStart, playbackState.queue.size)
-                                        } else {
-                                            emptyList()
-                                        }
-                                        if (landUpcoming.isEmpty()) {
-                                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                                Text(
-                                                    text = "No upcoming records in queue",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        } else {
-                                            LazyColumn(
-                                                flingBehavior = rememberAppleFling(),
-                                                contentPadding = PaddingValues(bottom = 20.dp),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                modifier = Modifier.fillMaxSize()
-                                            ) {
-                                                itemsIndexed(landUpcoming.take(30), key = { rIdx, qItem -> "land_q_${rIdx}_${qItem.id}" }) { relIdx, qItem ->
-                                                    val absIdx = upcomingStart + relIdx
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clip(RoundedCornerShape(10.dp))
-                                                            .clickable {
-                                                                onJumpToQueueIndex(absIdx)
-                                                                rightPane = LandscapeRightPane.CONTROLS
-                                                            }
-                                                            .padding(vertical = 6.dp, horizontal = 2.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(36.dp)
-                                                                .clip(VinylSleeveShape)
-                                                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            if (qItem.displaySleeveUri.isNotBlank()) {
-                                                                AsyncImage(
-                                                                    model = rememberVinylArtRequest(qItem.displaySleeveUri, VinylArtBucket.THUMB_160),
-                                                                    contentDescription = qItem.title,
-                                                                    contentScale = ContentScale.Crop,
-                                                                    modifier = Modifier.fillMaxSize()
-                                                                )
-                                                            } else {
-                                                                Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                            }
-                                                        }
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(qItem.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                            Text(qItem.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                LandscapeRightPane.CONTROLS -> {
                                     // Flush, borderless Playback Controls (Lyrics button pulled down to bottom action row; 3-dot menu eliminated!)
                                     Column(
                                         modifier = Modifier.fillMaxSize(),
@@ -1958,6 +1763,253 @@ fun PlayerScreen(
                                                     modifier = Modifier.size(19.dp)
                                                 )
                                             }
+                                        }
+                                    }
+                            }
+
+                            // Foreground PushPopOverlayLayer: opaque backdrop prevents text overlap & dark rectangle seams
+                            if (showOverlayPane) {
+                                PushPopOverlayLayer(
+                                    progressProvider = { overlayProgress.value },
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.background)
+                                    ) {
+                                        if (lastOverlayPane == LandscapeRightPane.LYRICS) {
+
+                                    // Borderless, flush Live Synced Lyrics using the exact Portrait Lyrics Engine
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Lyrics",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "-0.25s",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                                Text(
+                                                    text = "+0.25s",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }
+                                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { rightPane = LandscapeRightPane.CONTROLS }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Back to controls", modifier = Modifier.size(15.dp))
+                                                Text("Controls", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            if (landLyricsTimeline.lines.isEmpty()) {
+                                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                                                    Text(
+                                                        text = "No lyrics loaded for this track. Tap to search.",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = track != null) { onOpenLyrics() }
+                                                    )
+                                                }
+                                            } else {
+                                                val dynamicAccent = LocalVinylDynamicAccent.current
+                                                val baseTextColor = MaterialTheme.colorScheme.onBackground
+                                                LazyColumn(
+                                                    flingBehavior = rememberAppleFling(),
+                                                    state = landLyricsListState,
+                                                    contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                                    modifier = Modifier.fillMaxSize()
+                                                ) {
+                                                    itemsIndexed(
+                                                        items = landLyricsTimeline.lines,
+                                                        key = { lIdx, lItem -> "land_lyr_${lIdx}_${lItem.startMs}" },
+                                                        contentType = { _, _ -> "lyric_line" }
+                                                    ) { lIdx, timedLine ->
+                                                        val isCurrent = lIdx == landActiveLyricIdx
+                                                        val isPast = landActiveLyricIdx >= 0 && lIdx < landActiveLyricIdx
+                                                        val targetAlpha = when {
+                                                            landLyricsTimeline.syncType == LyricsSyncType.PLAIN -> 0.88f
+                                                            isCurrent -> 1.0f
+                                                            isPast -> 0.30f
+                                                            else -> 0.46f
+                                                        }
+                                                        val animAlpha by animateFloatAsState(
+                                                            targetValue = targetAlpha,
+                                                            animationSpec = tween(durationMillis = if (settings.reducedMotion) 0 else 280, easing = FastOutSlowInEasing),
+                                                            label = "landLyricAlpha"
+                                                        )
+                                                        CoordinatedLyricLineRow(
+                                                            timedLine = timedLine,
+                                                            timeline = landLyricsTimeline,
+                                                            playbackClock = landPlaybackClock,
+                                                            isActive = isCurrent,
+                                                            isWordSynced = landLyricsTimeline.syncType == LyricsSyncType.WORD_SYNCED && timedLine.words.isNotEmpty(),
+                                                            lineAlphaProvider = { animAlpha },
+                                                            onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) },
+                                                            textColor = if (isCurrent) dynamicAccent else baseTextColor,
+                                                            mutedWordColor = baseTextColor.copy(alpha = 0.34f),
+                                                            fontSizeSp = if (isCurrent) 20f else 18f,
+                                                            lineHeightSp = if (isCurrent) 27f else 25f,
+                                                            animationStyle = settings.lyricsAnimationStyle,
+                                                            colorMode = settings.lyricsColorMode,
+                                                            lyricsAlignment = settings.lyricsAlignment,
+                                                            blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
+                                                        )
+                                                    }
+                                                }
+
+                                                androidx.compose.animation.AnimatedVisibility(
+                                                    visible = manualLyricsHold && landActiveLyricIdx in landLyricsTimeline.lines.indices,
+                                                    enter = fadeIn(tween(180)),
+                                                    exit = fadeOut(tween(180)),
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .padding(bottom = 4.dp)
+                                                ) {
+                                                    Surface(
+                                                        onClick = {
+                                                            manualLyricsHold = false
+                                                            landLyricsScope.launch { scrollLandLyricsToReadingZone(landActiveLyricIdx, instantIfFar = false) }
+                                                        },
+                                                        shape = RoundedCornerShape(50),
+                                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                                    ) {
+                                                        Text(
+                                                            text = "Return to current line",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Medium,
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                        } else {
+
+                                    // Borderless, flush Up Next queue directly on backdrop (zero box/card!)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Up Next",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { rightPane = LandscapeRightPane.CONTROLS }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Back to controls", modifier = Modifier.size(15.dp))
+                                                Text("Controls", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        val landUpcoming = if (upcomingStart < playbackState.queue.size) {
+                                            playbackState.queue.subList(upcomingStart, playbackState.queue.size)
+                                        } else {
+                                            emptyList()
+                                        }
+                                        if (landUpcoming.isEmpty()) {
+                                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                                                Text(
+                                                    text = "No upcoming records in queue",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        } else {
+                                            LazyColumn(
+                                                flingBehavior = rememberAppleFling(),
+                                                contentPadding = PaddingValues(bottom = 20.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                modifier = Modifier.fillMaxSize()
+                                            ) {
+                                                itemsIndexed(landUpcoming.take(30), key = { rIdx, qItem -> "land_q_${rIdx}_${qItem.id}" }) { relIdx, qItem ->
+                                                    val absIdx = upcomingStart + relIdx
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .clickable {
+                                                                onJumpToQueueIndex(absIdx)
+                                                                rightPane = LandscapeRightPane.CONTROLS
+                                                            }
+                                                            .padding(vertical = 6.dp, horizontal = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(36.dp)
+                                                                .clip(VinylSleeveShape)
+                                                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            if (qItem.displaySleeveUri.isNotBlank()) {
+                                                                AsyncImage(
+                                                                    model = rememberVinylArtRequest(qItem.displaySleeveUri, VinylArtBucket.THUMB_160),
+                                                                    contentDescription = qItem.title,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier.fillMaxSize()
+                                                                )
+                                                            } else {
+                                                                Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                            }
+                                                        }
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(qItem.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(qItem.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                         }
                                     }
                                 }

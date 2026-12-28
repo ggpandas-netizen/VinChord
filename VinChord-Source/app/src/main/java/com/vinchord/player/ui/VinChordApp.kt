@@ -1733,6 +1733,11 @@ fun VinChordApp(
                                                 onPreferredTranslationLanguageChanged = { scope.launch { container.preferencesRepository.setPreferredTranslationLanguage(it) } },
                                                 onAutoTranslateLyricsChanged = { scope.launch { container.preferencesRepository.setAutoTranslateLyrics(it) } },
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
+                                                onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
+                                                onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
+                                                onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
+                                                onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },
                                                 onSaveAiTranslationConfig = { cfg ->
                                                     scope.launch {
                                                         container.preferencesRepository.setAiTranslationConfig(
@@ -2255,29 +2260,18 @@ fun VinChordApp(
                                 )
                             }
 
-                            // Full-Screen Lyrics overlay: expands out of & retracts directly back into Player's live lyrics box
+                            // Full-Screen Lyrics overlay using unified PushPopOverlayLayer slide-over
                             if (isLyricsVisible) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            alpha = (lyricsProgress.value * 0.55f).coerceIn(0f, 0.55f)
+                                            alpha = (lyricsProgress.value * 0.42f).coerceIn(0f, 0.42f)
                                         }
                                         .background(Color.Black)
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            val lp = lyricsProgress.value.coerceIn(0f, 1f)
-                                            val s = lerp(0.96f, 1f, lp)
-                                            scaleX = s
-                                            scaleY = s
-                                            translationY = (1f - lp) * size.height * 0.30f
-                                            alpha = (lp * lp * 0.2f + lp * 0.8f).coerceIn(0f, 1f)
-                                            shape = Motion.roundedCornerShape(lerp(24f, 0f, lp))
-                                            clip = true
-                                        }
+                                PushPopOverlayLayer(
+                                    progressProvider = { lyricsProgress.value }
                                 ) {
                                     BackHandler(enabled = showLyricsOverlay) {
                                         closeLyrics()
@@ -2292,6 +2286,11 @@ fun VinChordApp(
                                         isSearchingCandidates = isSearchingLyrics,
                                         intensity = settings.animationIntensity,
                                         reducedMotion = settings.reducedMotion,
+                                        lyricsAnimationStyle = settings.lyricsAnimationStyle,
+                                        lyricsColorMode = settings.lyricsColorMode,
+                                        lyricsAlignment = settings.lyricsAlignment,
+                                        lyricsBackgroundStyle = settings.lyricsBackgroundStyle,
+                                        lyricsBlurInactive = settings.lyricsBlurInactive,
                                         onClose = { closeLyrics() },
                                         onPrevious = { container.playbackController.previous() },
                                         onTogglePlayPause = { container.playbackController.togglePlayPause() },
@@ -2610,6 +2609,11 @@ fun VinChordApp(
                                                 onPreferredTranslationLanguageChanged = { scope.launch { container.preferencesRepository.setPreferredTranslationLanguage(it) } },
                                                 onAutoTranslateLyricsChanged = { scope.launch { container.preferencesRepository.setAutoTranslateLyrics(it) } },
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
+                                                onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
+                                                onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
+                                                onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
+                                                onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },
                                                 onSaveAiTranslationConfig = { cfg ->
                                                     scope.launch {
                                                         container.preferencesRepository.setAiTranslationConfig(
