@@ -147,6 +147,11 @@ import com.vinchord.player.data.local.LyricsAlignment
 import com.vinchord.player.data.local.LyricsAnimationStyle
 import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.data.local.LyricsColorMode
+import com.vinchord.player.data.local.LyricsColorPalette
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import com.vinchord.player.data.local.VinylFontOption
 import com.vinchord.player.data.local.VinChordSettings
 import com.vinchord.player.lyrics.AiTranslationConfig
@@ -335,6 +340,7 @@ fun SettingsScreen(
     onAutoRomanizeLyricsChanged: (Boolean) -> Unit = {},
     onLyricsAnimationStyleChanged: (LyricsAnimationStyle) -> Unit = {},
     onLyricsColorModeChanged: (LyricsColorMode) -> Unit = {},
+    onLyricsColorPaletteChanged: (LyricsColorPalette) -> Unit = {},
     onLyricsAlignmentChanged: (LyricsAlignment) -> Unit = {},
     onLyricsBackgroundStyleChanged: (LyricsBackgroundStyle) -> Unit = {},
     onLyricsBlurInactiveChanged: (Boolean) -> Unit = {},
@@ -2122,7 +2128,13 @@ fun SettingsScreen(
 
                             // 5.0 Lyrics Customization
                             SettingsPage.LYRICS_CUSTOMIZATION -> {
-                                val customAccent = LocalVinylDynamicAccent.current
+                                val rawCustomAccent = LocalVinylDynamicAccent.current
+                                val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                                val customAccent = if (isLightSurface && rawCustomAccent.luminance() > 0.48f) {
+                                    lerp(rawCustomAccent, MaterialTheme.colorScheme.onSurface, 0.44f)
+                                } else {
+                                    rawCustomAccent
+                                }
                                 SettingsSectionHeading("Animation Style")
                                 SettingsGroupedSection {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -2198,6 +2210,73 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Color Combinations (Tonal & Sweep)")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        LyricsColorPalette.entries.forEach { palette ->
+                                            val selected = settings.lyricsColorPalette == palette
+                                            val swatches = when (palette) {
+                                                LyricsColorPalette.ALBUM_TONAL -> listOf(
+                                                    lerp(rawCustomAccent, Color.White, 0.52f),
+                                                    rawCustomAccent,
+                                                    lerp(rawCustomAccent, Color(0xFF14110F), 0.32f)
+                                                )
+                                                LyricsColorPalette.SOLAR_GOLD -> listOf(Color(0xFFFFF4C2), Color(0xFFFFD54F), Color(0xFFFFA726))
+                                                LyricsColorPalette.OCEAN_MIST -> listOf(Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF38BDF8))
+                                                LyricsColorPalette.ROSE_VELVET -> listOf(Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFFFB7185))
+                                                LyricsColorPalette.EMERALD_GLOW -> listOf(Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF34D399))
+                                                LyricsColorPalette.VIOLET_DUSK -> listOf(Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFFA78BFA))
+                                                LyricsColorPalette.SPECTRUM -> listOf(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFF34D399))
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onLyricsColorPaletteChanged(palette) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = palette.label,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                            color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = palette.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        swatches.forEach { dotColor ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(14.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(dotColor)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

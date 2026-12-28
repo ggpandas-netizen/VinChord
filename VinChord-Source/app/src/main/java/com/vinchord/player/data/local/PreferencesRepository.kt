@@ -59,6 +59,17 @@ enum class LyricsColorMode(val label: String, val subtitle: String) {
     LIVE_SWEEP("Live Color Sweep", "Animated multi-color gradient sweeping in real time")
 }
 
+enum class LyricsColorPalette(val label: String, val subtitle: String) {
+    ALBUM_TONAL("Album Tonal", "Harmonious light, mid & rich shades of the album color"),
+    SOLAR_GOLD("Golden Amber", "Warm cream, honey gold & deep amber"),
+    OCEAN_MIST("Ocean Mist", "Ice cyan, sky blue & deep azure"),
+    ROSE_VELVET("Rose Velvet", "Soft blush, coral rose & crimson"),
+    EMERALD_GLOW("Emerald Glow", "Mint frost, jade & vibrant emerald"),
+    VIOLET_DUSK("Violet Dusk", "Lavender mist, iris & royal violet"),
+    SPECTRUM("Spectrum Aurora", "Smooth multi-color aurora gradient")
+}
+
+
 enum class LyricsAlignment(val label: String) {
     LEFT("Left"),
     CENTER("Center"),
@@ -222,6 +233,7 @@ data class VinChordSettings(
     val autoRomanizeLyrics: Boolean = false,
     val lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
     val lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    val lyricsColorPalette: LyricsColorPalette = LyricsColorPalette.ALBUM_TONAL,
     val lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
     val lyricsBackgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.ORIGINAL,
     val lyricsBlurInactive: Boolean = true,
@@ -319,6 +331,7 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_ROMANIZE_LYRICS = booleanPreferencesKey("auto_romanize_lyrics")
         val LYRICS_ANIMATION_STYLE = stringPreferencesKey("lyrics_animation_style")
         val LYRICS_COLOR_MODE = stringPreferencesKey("lyrics_color_mode")
+        val LYRICS_COLOR_PALETTE = stringPreferencesKey("lyrics_color_palette")
         val LYRICS_ALIGNMENT = stringPreferencesKey("lyrics_alignment")
         val LYRICS_BACKGROUND_STYLE = stringPreferencesKey("lyrics_background_style")
         val LYRICS_BLUR_INACTIVE = booleanPreferencesKey("lyrics_blur_inactive")
@@ -457,6 +470,7 @@ class PreferencesRepository(private val context: Context) {
             autoRomanizeLyrics = prefs[Keys.AUTO_ROMANIZE_LYRICS] ?: false,
             lyricsAnimationStyle = prefs[Keys.LYRICS_ANIMATION_STYLE]?.let { runCatching { LyricsAnimationStyle.valueOf(it) }.getOrNull() } ?: LyricsAnimationStyle.APPLE_SING,
             lyricsColorMode = prefs[Keys.LYRICS_COLOR_MODE]?.let { runCatching { LyricsColorMode.valueOf(it) }.getOrNull() } ?: LyricsColorMode.MONOCHROME,
+            lyricsColorPalette = prefs[Keys.LYRICS_COLOR_PALETTE]?.let { runCatching { LyricsColorPalette.valueOf(it) }.getOrNull() } ?: LyricsColorPalette.ALBUM_TONAL,
             lyricsAlignment = prefs[Keys.LYRICS_ALIGNMENT]?.let { runCatching { LyricsAlignment.valueOf(it) }.getOrNull() } ?: LyricsAlignment.LEFT,
             lyricsBackgroundStyle = prefs[Keys.LYRICS_BACKGROUND_STYLE]?.let { runCatching { LyricsBackgroundStyle.valueOf(it) }.getOrNull() } ?: LyricsBackgroundStyle.ORIGINAL,
             lyricsBlurInactive = prefs[Keys.LYRICS_BLUR_INACTIVE] ?: true,
@@ -635,6 +649,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setLyricsColorMode(mode: LyricsColorMode) {
         context.vinchordDataStore.edit { it[Keys.LYRICS_COLOR_MODE] = mode.name }
+    }
+
+    suspend fun setLyricsColorPalette(palette: LyricsColorPalette) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_COLOR_PALETTE] = palette.name }
     }
 
     suspend fun setLyricsAlignment(alignment: LyricsAlignment) {

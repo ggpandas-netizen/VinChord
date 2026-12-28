@@ -154,6 +154,7 @@ import com.vinchord.player.lyrics.LyricsSyncType
 import com.vinchord.player.lyrics.ParsedLyrics
 import androidx.compose.ui.draw.blur
 import com.vinchord.player.data.local.LyricsColorMode
+import com.vinchord.player.data.local.LyricsColorPalette
 import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.data.local.LyricsAnimationStyle
 import com.vinchord.player.data.local.LyricsAlignment
@@ -209,6 +210,7 @@ fun LyricsScreen(
     isSearchingCandidates: Boolean = false,
     lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
     lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    lyricsColorPalette: LyricsColorPalette = LyricsColorPalette.ALBUM_TONAL,
     lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
     lyricsBackgroundStyle: LyricsBackgroundStyle = LyricsBackgroundStyle.ORIGINAL,
     lyricsBlurInactive: Boolean = true
@@ -367,7 +369,7 @@ fun LyricsScreen(
         if (targetIndex !in timeline.lines.indices) return
         val layoutInfo = listState.layoutInfo
         val viewportH = layoutInfo.viewportSize.height
-        val readingAnchorPx = (viewportH * 0.30f).toInt().coerceAtLeast(96)
+        val readingAnchorPx = (viewportH * 0.26f).toInt().coerceAtLeast(84)
 
         val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
         if (visibleItem != null && !reducedMotion) {
@@ -736,6 +738,7 @@ fun LyricsScreen(
                                 mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
                                 animationStyle = lyricsAnimationStyle,
                                 colorMode = lyricsColorMode,
+                                colorPalette = lyricsColorPalette,
                                 lyricsAlignment = lyricsAlignment,
                                 blurInactive = effectiveBlurEnabled,
                                 onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
@@ -887,7 +890,7 @@ fun LyricsScreen(
         val density = LocalDensity.current
         var headerHeightPx by remember { mutableIntStateOf(0) }
         var bottomDockHeightPx by remember { mutableIntStateOf(0) }
-        val topPaddingDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(124.dp)
+        val topPaddingDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(94.dp)
         val bottomPaddingDp = with(density) { bottomDockHeightPx.toDp() }.coerceAtLeast(116.dp)
 
         val effectiveBlurEnabled = lyricsBlurInactive && lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
@@ -1128,6 +1131,7 @@ fun LyricsScreen(
                                         mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
                                         animationStyle = lyricsAnimationStyle,
                                         colorMode = lyricsColorMode,
+                                        colorPalette = lyricsColorPalette,
                                         lyricsAlignment = lyricsAlignment,
                                         blurInactive = effectiveBlurEnabled,
                                         onSeekTo = { if (timedLine.startMs >= 0L) onSeekTo(timedLine.startMs) }
@@ -1197,8 +1201,8 @@ fun LyricsScreen(
                 Surface(
                     color = VinylIvory,
                     contentColor = VinylCharcoal,
-                    shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-                    shadowElevation = 18.dp,
+                    shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                    shadowElevation = 14.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .draggable(
@@ -1211,7 +1215,7 @@ fun LyricsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1220,26 +1224,29 @@ fun LyricsScreen(
                         ) {
                             Surface(
                                 onClick = onClose,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = VinylPill
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Close lyrics",
                                     tint = VinylCharcoal,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .size(20.dp)
                                 )
                             }
 
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     text = track?.title ?: "Lyrics",
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     color = VinylCharcoal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1247,7 +1254,7 @@ fun LyricsScreen(
                                 )
                                 Text(
                                     text = track?.artist.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = VinylMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1255,20 +1262,30 @@ fun LyricsScreen(
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
-                                    onSearchOnline()
-                                    showCandidateDialog = true
-                                }) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = VinylCharcoal)
+                                IconButton(
+                                    onClick = {
+                                        onSearchOnline()
+                                        showCandidateDialog = true
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "Search lyrics",
+                                        tint = VinylCharcoal,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                                 IconButton(
                                     onClick = onIdentifyFingerprint,
-                                    enabled = track != null
+                                    enabled = track != null,
+                                    modifier = Modifier.size(34.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Fingerprint,
                                         contentDescription = "Identify audio",
-                                        tint = VinylCharcoal
+                                        tint = VinylCharcoal,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -1277,7 +1294,7 @@ fun LyricsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 4.dp),
+                                .padding(top = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1295,7 +1312,7 @@ fun LyricsScreen(
                                     else if (parsedLyrics.syncType == LyricsSyncType.PLAIN) append(" · Plain")
                                     if (parsedLyrics.attribution.isNotBlank()) append(" · ${parsedLyrics.attribution}")
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (attributionUrl != null) LocalVinylDynamicAccent.current else VinylMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1310,18 +1327,35 @@ fun LyricsScreen(
                                     )
                             )
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) }) {
-                                    Text("-0.25s", color = VinylCharcoal, fontSize = 11.sp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "-0.25s",
+                                    color = VinylCharcoal,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                                Text(
+                                    text = "+0.25s",
+                                    color = VinylCharcoal,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                                IconButton(onClick = onImportLrc, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylCharcoal, modifier = Modifier.size(16.dp))
                                 }
-                                TextButton(onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }) {
-                                    Text("+0.25s", color = VinylCharcoal, fontSize = 11.sp)
-                                }
-                                IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylCharcoal, modifier = Modifier.size(18.dp))
-                                }
-                                IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylCharcoal, modifier = Modifier.size(18.dp))
+                                IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylCharcoal, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1649,11 +1683,12 @@ internal fun CoordinatedLyricLineRow(
     reducedMotion: Boolean = false,
     textColor: Color = Color.White,
     mutedWordColor: Color = Color.White.copy(alpha = 0.34f),
-    fontSizeSp: Float = 35f,
-    lineHeightSp: Float = 41f,
+    fontSizeSp: Float = 32f,
+    lineHeightSp: Float = 40f,
     activeLineIndex: Int = -1,
     animationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
     colorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
+    colorPalette: LyricsColorPalette = LyricsColorPalette.ALBUM_TONAL,
     lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
     blurInactive: Boolean = true
 ) {
@@ -1672,10 +1707,26 @@ internal fun CoordinatedLyricLineRow(
         LyricsAlignment.RIGHT -> TextAlign.End
         LyricsAlignment.LEFT -> if (isRightAligned) TextAlign.End else TextAlign.Start
     }
+    val safeRichAccent = if (accentColor.luminance() < 0.22f) lerp(accentColor, Color.White, 0.24f) else accentColor
+    val paletteBaseTrio = remember(colorPalette, safeRichAccent) {
+        when (colorPalette) {
+            LyricsColorPalette.ALBUM_TONAL -> Triple(
+                lerp(safeRichAccent, Color.White, 0.56f),
+                lerp(safeRichAccent, Color.White, 0.18f),
+                safeRichAccent
+            )
+            LyricsColorPalette.SOLAR_GOLD -> Triple(Color(0xFFFFF4C2), Color(0xFFFFD54F), Color(0xFFFFA726))
+            LyricsColorPalette.OCEAN_MIST -> Triple(Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF38BDF8))
+            LyricsColorPalette.ROSE_VELVET -> Triple(Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFFFB7185))
+            LyricsColorPalette.EMERALD_GLOW -> Triple(Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF34D399))
+            LyricsColorPalette.VIOLET_DUSK -> Triple(Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFFA78BFA))
+            LyricsColorPalette.SPECTRUM -> Triple(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFF34D399))
+        }
+    }
     val effectiveLitColor = when (colorMode) {
         LyricsColorMode.MONOCHROME -> textColor
-        LyricsColorMode.ALBUM_ACCENT -> accentColor
-        LyricsColorMode.LIVE_SWEEP -> accentColor
+        LyricsColorMode.ALBUM_ACCENT -> if (colorPalette == LyricsColorPalette.ALBUM_TONAL) safeRichAccent else paletteBaseTrio.second
+        LyricsColorMode.LIVE_SWEEP -> paletteBaseTrio.second
     }
     val displayText = expression.displayText.ifBlank { timedLine.text.ifBlank { "···" } }
     val fontFamily = LocalVinylFontRoles.current.lyrics
@@ -1783,7 +1834,8 @@ internal fun CoordinatedLyricLineRow(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (isActive && !reducedMotion && (animationStyle == LyricsAnimationStyle.AURORA_SWEEP || (colorMode == LyricsColorMode.LIVE_SWEEP && animationStyle != LyricsAnimationStyle.TYPEWRITER && animationStyle != LyricsAnimationStyle.WATERFALL))) {
-                // 120Hz Aurora / Live Color Sweep: animated multi-stop gradient sweeps across active lyrics
+                // 120Hz Chronological Multi-Line Aurora / Live Color Sweep:
+                // Sweeps strictly visual line 0 -> line 1 -> line 2 using onTextLayout metrics so wrapped lines never color simultaneously.
                 Text(
                     text = displayText,
                     fontFamily = fontFamily,
@@ -1793,37 +1845,141 @@ internal fun CoordinatedLyricLineRow(
                     letterSpacing = (-0.5).sp,
                     lineHeight = effectiveLineHeightSp.sp,
                     textAlign = effectiveTextAlign,
+                    onTextLayout = { layoutResult = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             drawContent()
                             val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
-                            val dur = (timedLine.endMs - timedLine.startMs).coerceAtLeast(320L).toFloat()
-                            val prog = ((nowMs - timedLine.startMs).toFloat() / dur).coerceIn(0f, 1f)
-                            val phase = ((nowMs % 4200L).toFloat() / 4200f) * 360f
-                            val c1 = Color.hsv((phase) % 360f, 0.58f, 1f)
-                            val c2 = Color.hsv((phase + 95f) % 360f, 0.62f, 1f)
-                            val c3 = Color.hsv((phase + 195f) % 360f, 0.55f, 1f)
-                            val w = size.width.coerceAtLeast(1f)
-                            val lead = prog.coerceIn(0.02f, 1f)
-                            val feather = (lead + 0.14f).coerceAtMost(1f)
-                            val brush = if (animationStyle == LyricsAnimationStyle.CINEMATIC_FOCUS) {
-                                Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w)
+                            val (c1, c2, c3) = if (colorPalette == LyricsColorPalette.SPECTRUM) {
+                                val phase = ((nowMs % 4200L).toFloat() / 4200f) * 360f
+                                Triple(
+                                    Color.hsv(phase % 360f, 0.54f, 1f),
+                                    Color.hsv((phase + 75f) % 360f, 0.58f, 1f),
+                                    Color.hsv((phase + 150f) % 360f, 0.54f, 1f)
+                                )
                             } else {
-                                Brush.horizontalGradient(
-                                    colorStops = arrayOf(
-                                        0f to c1,
-                                        (lead * 0.55f).coerceIn(0f, lead) to c2,
-                                        lead to c3,
-                                        feather to mutedWordColor,
-                                        1f to mutedWordColor
-                                    ),
-                                    startX = 0f,
-                                    endX = w
+                                val pulse = (kotlin.math.sin((nowMs % 3600L).toFloat() / 3600f * (2f * kotlin.math.PI.toFloat())) * 0.5f + 0.5f)
+                                Triple(
+                                    lerp(paletteBaseTrio.first, paletteBaseTrio.second, pulse * 0.28f),
+                                    lerp(paletteBaseTrio.second, paletteBaseTrio.first, pulse * 0.22f),
+                                    lerp(paletteBaseTrio.third, paletteBaseTrio.second, pulse * 0.30f)
                                 )
                             }
-                            drawRect(brush = brush, blendMode = BlendMode.SrcIn)
+
+                            val layout = layoutResult
+                            val maxLen = displayText.length.coerceAtLeast(1)
+                            val w = size.width.coerceAtLeast(1f)
+
+                            if (layout == null || animationStyle == LyricsAnimationStyle.CINEMATIC_FOCUS) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w),
+                                    blendMode = BlendMode.SrcIn
+                                )
+                                return@drawWithContent
+                            }
+
+                            val frame = if (isWordSynced && timedLine.words.isNotEmpty()) {
+                                LyricsTimelineEngine.evaluate(timeline, playbackClock.positionMs)
+                            } else null
+
+                            val charProgress: Float = if (frame != null && frame.activeLineIndex == timedLine.index) {
+                                frame.activeCharProgress.coerceIn(0f, maxLen.toFloat())
+                            } else {
+                                val dur = (timedLine.endMs - timedLine.startMs).coerceAtLeast(320L).toFloat()
+                                val prog = ((nowMs - timedLine.startMs).toFloat() / dur).coerceIn(0f, 1f)
+                                prog * maxLen.toFloat()
+                            }
+
+                            val floorChar = charProgress.toInt().coerceIn(0, maxLen)
+                            val frac = (charProgress - floorChar).coerceIn(0f, 1f)
+                            val activeVisualLine = if (charProgress <= 0f) {
+                                0
+                            } else {
+                                layout.getLineForOffset(floorChar.coerceIn(0, (maxLen - 1).coerceAtLeast(0)))
+                            }
+                            val featherPx = 22.dp.toPx()
+
+                            for (vLine in 0 until layout.lineCount) {
+                                val top = layout.getLineTop(vLine)
+                                val bottom = layout.getLineBottom(vLine)
+                                val lineTopLeft = Offset(0f, top)
+                                val lineSize = androidx.compose.ui.geometry.Size(w, (bottom - top).coerceAtLeast(1f))
+
+                                when {
+                                    vLine < activeVisualLine -> {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w),
+                                            topLeft = lineTopLeft,
+                                            size = lineSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                    vLine > activeVisualLine -> {
+                                        drawRect(
+                                            color = mutedWordColor,
+                                            topLeft = lineTopLeft,
+                                            size = lineSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                    else -> {
+                                        val lineStart = layout.getLineStart(vLine)
+                                        val lineEnd = layout.getLineEnd(vLine, visibleEnd = true).coerceAtLeast(lineStart)
+                                        val isRtl = layout.getBidiRunDirection(lineStart.coerceIn(0, (maxLen - 1).coerceAtLeast(0))) == ResolvedTextDirection.Rtl
+
+                                        val sweepX: Float = when {
+                                            charProgress <= lineStart -> if (isRtl) layout.getLineRight(vLine) else layout.getLineLeft(vLine)
+                                            charProgress >= lineEnd -> if (isRtl) layout.getLineLeft(vLine) else layout.getLineRight(vLine)
+                                            else -> {
+                                                val idx = floorChar.coerceIn(lineStart, (lineEnd - 1).coerceAtLeast(lineStart))
+                                                val startX = layout.getHorizontalPosition(idx, usePrimaryDirection = true)
+                                                val endX = layout.getHorizontalPosition((idx + 1).coerceAtMost(maxLen), usePrimaryDirection = true)
+                                                startX + (endX - startX) * frac
+                                            }
+                                        }
+
+                                        val lineBrush = if (!isRtl) {
+                                            val leadStop = (sweepX / w).coerceIn(0.001f, 1f)
+                                            val midStop = (leadStop * 0.55f).coerceIn(0f, leadStop)
+                                            val featherStop = ((sweepX + featherPx) / w).coerceIn(leadStop, 1f)
+                                            Brush.horizontalGradient(
+                                                colorStops = arrayOf(
+                                                    0f to c1,
+                                                    midStop to c2,
+                                                    leadStop to c3,
+                                                    featherStop to mutedWordColor,
+                                                    1f to mutedWordColor
+                                                ),
+                                                startX = 0f,
+                                                endX = w
+                                            )
+                                        } else {
+                                            val leadStop = (sweepX / w).coerceIn(0f, 0.999f)
+                                            val featherStop = ((sweepX - featherPx) / w).coerceIn(0f, leadStop)
+                                            val midStop = (leadStop + (1f - leadStop) * 0.45f).coerceIn(leadStop, 1f)
+                                            Brush.horizontalGradient(
+                                                colorStops = arrayOf(
+                                                    0f to mutedWordColor,
+                                                    featherStop to mutedWordColor,
+                                                    leadStop to c3,
+                                                    midStop to c2,
+                                                    1f to c1
+                                                ),
+                                                startX = 0f,
+                                                endX = w
+                                            )
+                                        }
+                                        drawRect(
+                                            brush = lineBrush,
+                                            topLeft = lineTopLeft,
+                                            size = lineSize,
+                                            blendMode = BlendMode.SrcIn
+                                        )
+                                    }
+                                }
+                            }
                         }
                 )
             } else if (isActive && !reducedMotion && animationStyle == LyricsAnimationStyle.TYPEWRITER) {

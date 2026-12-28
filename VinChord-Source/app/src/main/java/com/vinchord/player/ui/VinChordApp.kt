@@ -1735,6 +1735,7 @@ fun VinChordApp(
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
                                                 onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
                                                 onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsColorPaletteChanged = { scope.launch { container.preferencesRepository.setLyricsColorPalette(it) } },
                                                 onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
                                                 onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
                                                 onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },
@@ -2260,18 +2261,25 @@ fun VinChordApp(
                                 )
                             }
 
-                            // Full-Screen Lyrics overlay using unified PushPopOverlayLayer slide-over
+                            // Full-Screen Lyrics overlay in portrait: vertical bottom-to-top PushPop slide
                             if (isLyricsVisible) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            alpha = (lyricsProgress.value * 0.42f).coerceIn(0f, 0.42f)
+                                            alpha = (lyricsProgress.value * 0.44f).coerceIn(0f, 0.44f)
                                         }
                                         .background(Color.Black)
                                 )
-                                PushPopOverlayLayer(
-                                    progressProvider = { lyricsProgress.value }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val p = lyricsProgress.value.coerceIn(0f, 1f)
+                                            translationY = size.height * (1f - p)
+                                            alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
+                                            shadowElevation = if (p > 0.01f && p < 0.99f) 28.dp.toPx() else 0f
+                                        }
                                 ) {
                                     BackHandler(enabled = showLyricsOverlay) {
                                         closeLyrics()
@@ -2288,6 +2296,7 @@ fun VinChordApp(
                                         reducedMotion = settings.reducedMotion,
                                         lyricsAnimationStyle = settings.lyricsAnimationStyle,
                                         lyricsColorMode = settings.lyricsColorMode,
+                                        lyricsColorPalette = settings.lyricsColorPalette,
                                         lyricsAlignment = settings.lyricsAlignment,
                                         lyricsBackgroundStyle = settings.lyricsBackgroundStyle,
                                         lyricsBlurInactive = settings.lyricsBlurInactive,
@@ -2611,6 +2620,7 @@ fun VinChordApp(
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
                                                 onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
                                                 onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsColorPaletteChanged = { scope.launch { container.preferencesRepository.setLyricsColorPalette(it) } },
                                                 onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
                                                 onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
                                                 onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },

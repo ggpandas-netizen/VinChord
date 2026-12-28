@@ -951,6 +951,7 @@ fun PlayerScreen(
                                                 lineHeightSp = if (isCur) 30f else 26f,
                                                 animationStyle = settings.lyricsAnimationStyle,
                                                 colorMode = settings.lyricsColorMode,
+                                                colorPalette = settings.lyricsColorPalette,
                                                 lyricsAlignment = settings.lyricsAlignment,
                                                 blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
@@ -1034,6 +1035,7 @@ fun PlayerScreen(
                                                 lineHeightSp = if (isCur) 28f else 25f,
                                                 animationStyle = settings.lyricsAnimationStyle,
                                                 colorMode = settings.lyricsColorMode,
+                                                colorPalette = settings.lyricsColorPalette,
                                                 lyricsAlignment = settings.lyricsAlignment,
                                                 blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
@@ -1266,6 +1268,7 @@ fun PlayerScreen(
                                         lineHeightSp = if (isCur) 30f else 26f,
                                         animationStyle = settings.lyricsAnimationStyle,
                                         colorMode = settings.lyricsColorMode,
+                                        colorPalette = settings.lyricsColorPalette,
                                         lyricsAlignment = settings.lyricsAlignment,
                                         blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                     )
@@ -1885,6 +1888,7 @@ fun PlayerScreen(
                                                             lineHeightSp = if (isCurrent) 27f else 25f,
                                                             animationStyle = settings.lyricsAnimationStyle,
                                                             colorMode = settings.lyricsColorMode,
+                                                            colorPalette = settings.lyricsColorPalette,
                                                             lyricsAlignment = settings.lyricsAlignment,
                                                             blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                                         )
