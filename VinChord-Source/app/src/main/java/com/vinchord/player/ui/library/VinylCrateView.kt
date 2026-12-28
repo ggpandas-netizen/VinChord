@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -34,6 +35,7 @@ import com.vinchord.player.ui.theme.VinylSleeveShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
@@ -149,6 +151,11 @@ fun VinylCrateView(
     onSpotlightProgressChanged: (Float) -> Unit = {},
     onAddToQueue: (Int) -> Unit = {},
     onLongPressItem: (Int) -> Unit = {},
+    multiSelectActive: Boolean = false,
+    selectedItemIds: Set<String> = emptySet(),
+    onToggleSelectItem: ((Int) -> Unit)? = null,
+    onEditMetadataItem: ((Int) -> Unit)? = null,
+    onScrollAutoHideChanged: ((Boolean) -> Unit)? = null,
     sharedArtModifier: @Composable (itemId: String) -> Modifier = { Modifier }
 ) {
     if (items.isEmpty()) return
@@ -333,6 +340,10 @@ fun VinylCrateView(
 
         val dragState = rememberDraggableState { deltaY ->
             if (selectedIndex != null) return@rememberDraggableState
+            if (!multiSelectActive) {
+                if (deltaY < -10f) onScrollAutoHideChanged?.invoke(true)
+                else if (deltaY > 10f) onScrollAutoHideChanged?.invoke(false)
+            }
             val rawNext = scrollPos.value - (deltaY / dragPixelsPerCard)
             val dampedNext = when {
                 rawNext < 0f -> rawNext * 0.35f
@@ -586,7 +597,10 @@ fun VinylCrateView(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = {
-                                    if (selectedIndex == null) {
+                                    if (multiSelectActive && onToggleSelectItem != null) {
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleSelectItem(idx)
+                                    } else if (selectedIndex == null) {
                                         openSpotlight(idx)
                                     } else if (selectedIndex != idx) {
                                         closeSpotlight()
@@ -676,6 +690,37 @@ fun VinylCrateView(
                                     }
                                 }
 
+                                // Multi-select check badge (only shown while multi-select mode is active)
+                                if (multiSelectActive) {
+                                    val isItemChecked = item.id in selectedItemIds
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isItemChecked) MaterialTheme.colorScheme.primary
+                                                else Color.Black.copy(alpha = 0.48f)
+                                            )
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = Color.White.copy(alpha = if (isItemChecked) 0.95f else 0.72f),
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isItemChecked) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // Now-playing badge when active in crate
                                 if (isPlayingThis && !isSelected) {
                                     Surface(
@@ -762,6 +807,25 @@ fun VinylCrateView(
                                                         onAddToQueue(idx)
                                                     }
                                                 )
+                                                if (onEditMetadataItem != null) {
+                                                    QuietGlassMenuRow(
+                                                        label = "Edit Metadata & Art",
+                                                        onClick = {
+                                                            showPlusMenu = false
+                                                            onEditMetadataItem(idx)
+                                                        }
+                                                    )
+                                                }
+                                                if (onToggleSelectItem != null) {
+                                                    QuietGlassMenuRow(
+                                                        label = "Select Multiple",
+                                                        onClick = {
+                                                            showPlusMenu = false
+                                                            closeSpotlight()
+                                                            onToggleSelectItem(idx)
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
 

@@ -1443,6 +1443,11 @@ fun VinChordApp(
                                                 },
                                                 onSpotlightProgressChanged = { crateSpotlightProgress.floatValue = it },
                                                 onMultiSelectActiveChanged = { libraryMultiSelectActive = it },
+                                                onScrollAutoHideChanged = { hidden ->
+                                                    if (settings.autoHideNavBar && !libraryMultiSelectActive) {
+                                                        navBarHidden = hidden
+                                                    }
+                                                },
                                                 onDeleteFromLibrary = { tracksToRemove ->
                                                     val ids = tracksToRemove.map { it.id }
                                                     if (ids.isNotEmpty()) {

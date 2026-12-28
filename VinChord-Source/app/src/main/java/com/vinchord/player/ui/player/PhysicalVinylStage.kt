@@ -63,6 +63,7 @@ import com.vinchord.player.ui.theme.VinylCardboard
 import com.vinchord.player.ui.theme.VinylCharcoal
 import com.vinchord.player.ui.theme.VinylIvory
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -236,17 +237,12 @@ fun PhysicalVinylStage(
                 .fillMaxWidth()
                 .height(sleeveSizeDp + 34.dp)
                 .onGloballyPositioned { anchors.stageCoords = it }
-                .pointerInput(hasActiveTrack, playWhenReady, manualVinylScrubbing) {
+                .pointerInput(hasActiveTrack, playWhenReady) {
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        val startedOnExposedDisc = manualVinylScrubbing &&
-                            playWhenReady &&
-                            liveExpose.value > 0.45f &&
-                            down.position.x > size.width * 0.52f
                         var totalX = 0f
                         var totalY = 0f
-                        var scrubAccumMs = 0L
                         var axis = 0
                         val tracker = VelocityTracker()
                         tracker.addPosition(down.uptimeMillis, down.position)
@@ -254,12 +250,7 @@ fun PhysicalVinylStage(
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
-                                if (axis == 3) {
-                                    isDraggingDisc = false
-                                    if (abs(scrubAccumMs) >= 250L) {
-                                        onVinylScrubDeltaMs(scrubAccumMs)
-                                    }
-                                } else if (axis == 1) {
+                                if (axis == 1) {
                                     val v = liveExpose.value
                                     val targetAfterRelease = when {
                                         playWhenReady && v < 0.36f -> {
@@ -290,22 +281,19 @@ fun PhysicalVinylStage(
                                 totalX += delta.x
                                 totalY += delta.y
                                 if (abs(totalX) > slop || abs(totalY) > slop) {
-                                    if (abs(totalX) > abs(totalY) * 1.2f && hasActiveTrack) {
-                                        axis = if (startedOnExposedDisc) 3 else 1
+                                    if (abs(totalX) > abs(totalY) * 1.15f && hasActiveTrack) {
+                                        // Horizontal drag is exclusively disc push/pull to pause/play (no scratch-seek conflict)
+                                        axis = 1
                                         isDraggingDisc = true
                                     } else {
                                         axis = 2
                                     }
                                 }
                             }
-                            if (axis == 3) {
-                                change.consume()
-                                spin.addAngle(delta.x * 0.45f)
-                                scrubAccumMs += (delta.x * 40f).toLong()
-                            } else if (axis == 1) {
+                            if (axis == 1) {
                                 change.consume()
                                 val nextExp = (liveExpose.value + (delta.x * 0.90f) / (separationPx * 0.75f)).coerceIn(0f, 1.02f)
-                                scope.launch { liveExpose.snapTo(nextExp) }
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) { liveExpose.snapTo(nextExp) }
                             } else if (axis == 2) {
                                 change.consume()
                                 onVerticalDragDelta(delta.y)

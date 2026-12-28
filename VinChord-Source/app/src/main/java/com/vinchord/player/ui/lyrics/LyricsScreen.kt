@@ -2487,31 +2487,21 @@ internal fun SingleLineLiveLyricTicker(
         label = "singleLineLiveLyricVerticalScroll"
     ) { (_, lineText) ->
         if (lineText.isNotBlank()) {
-            val useHorizontalScroll = !reducedMotion && isLive && isPlaying
+            val resolvedFontSp = if (isLive) fontSizeSp else (fontSizeSp - 2.5f).coerceAtLeast(12f)
             Text(
                 text = lineText,
                 fontFamily = fontFamily,
                 fontWeight = if (isLive) FontWeight.SemiBold else FontWeight.Normal,
-                fontSize = if (isLive) fontSizeSp.sp else (fontSizeSp - 2.5f).coerceAtLeast(12f).sp,
+                fontSize = resolvedFontSp.sp,
+                lineHeight = (resolvedFontSp * 1.32f).sp,
                 color = if (isLive) textColor else mutedColor,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = if (useHorizontalScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                maxLines = 3,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (useHorizontalScroll) {
-                            Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 700,
-                                repeatDelayMillis = 1_200,
-                                velocity = 42.dp
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
             )
         }
     }

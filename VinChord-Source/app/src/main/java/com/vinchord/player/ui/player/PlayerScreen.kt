@@ -1815,6 +1815,7 @@ fun PlayerScreen(
                                             modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
                                             textAlign = TextAlign.Center
                                         )
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = track?.artist ?: "",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -1823,7 +1824,7 @@ fun PlayerScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -1853,11 +1854,11 @@ fun PlayerScreen(
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(22.dp),
+                                                .height(48.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (currentLyricLine.isNotBlank() || parsedLyrics.lines.isNotEmpty()) {
@@ -2173,7 +2174,7 @@ fun PlayerScreen(
                         .basicMarquee(iterations = Int.MAX_VALUE)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 val artistLine = buildString {
                     append(track?.artist ?: "Pick a song to spin")
@@ -2196,7 +2197,7 @@ fun PlayerScreen(
                 // Equal spacing between Song Title, Artist, and custom VinChord Audio Quality Badge.
                 // Tapping the badge displays full Audio Information.
                 if (track != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     if (!currentBadges.isEmpty || audioOutputStatus.spatialFormat.isSpatialOrSurround) {
                         AudioQualityBadgeRow(
                             badges = currentBadges,
@@ -2236,7 +2237,7 @@ fun PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(62.dp)
+                        .height(92.dp)
                         .onGloballyPositioned { coords ->
                             if (coords.isAttached) onLyricsBoxPositioned(coords.boundsInRoot())
                         }
@@ -2244,7 +2245,7 @@ fun PlayerScreen(
                         .clickable(enabled = track != null) { onOpenLyrics() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                         LiveClockScope(clockTickFlow = clockTickFlow, baseState = playbackState) { clockState ->
                             SingleLineLiveLyricTicker(
                                 parsedLyrics = parsedLyrics,

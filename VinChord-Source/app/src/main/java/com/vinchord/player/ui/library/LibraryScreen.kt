@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -263,6 +264,7 @@ fun LibraryScreen(
     onOpenLyricsForTrack: (TrackEntity) -> Unit,
     onSpotlightProgressChanged: (Float) -> Unit = {},
     onMultiSelectActiveChanged: (Boolean) -> Unit = {},
+    onScrollAutoHideChanged: (Boolean) -> Unit = {},
     onDeleteFromLibrary: (List<TrackEntity>) -> Unit = {},
     onDeletePermanently: (List<TrackEntity>) -> Unit = {},
     playlistsContent: (@Composable (onBack: () -> Unit) -> Unit)? = null,
@@ -311,6 +313,22 @@ fun LibraryScreen(
             multiSelectActive = true
         }
         selectedTrackIds = selectedTrackIds + trackId
+    }
+    fun toggleTrackBatchSelection(tracks: List<TrackEntity>) {
+        if (tracks.isEmpty()) return
+        val ids = tracks.mapTo(HashSet()) { it.id }
+        if (!multiSelectActive) {
+            selectionOriginCenter = null
+            selectionRippleEpoch++
+            multiSelectActive = true
+            selectedTrackIds = selectedTrackIds + ids
+        } else if (selectedTrackIds.containsAll(ids)) {
+            val next = selectedTrackIds - ids
+            selectedTrackIds = next
+            if (next.isEmpty()) multiSelectActive = false
+        } else {
+            selectedTrackIds = selectedTrackIds + ids
+        }
     }
     LaunchedEffect(multiSelectActive) { onMultiSelectActiveChanged(multiSelectActive) }
     DisposableEffect(Unit) {
@@ -1310,16 +1328,48 @@ fun LibraryScreen(
                                         holdMenuTracks = subset
                                     }
                                 },
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = remember(albumCrateItems, albums, allTracks, selectedTrackIds, multiSelectActive) {
+                                    if (!multiSelectActive) emptySet()
+                                    else albumCrateItems.mapIndexedNotNull { i, c ->
+                                        val alb = albums.getOrNull(i) ?: return@mapIndexedNotNull null
+                                        val subset = allTracks.filter { it.album == alb.album }
+                                        if (subset.isNotEmpty() && subset.all { it.id in selectedTrackIds }) c.id else null
+                                    }.toSet()
+                                },
+                                onToggleSelectItem = { idx ->
+                                    val alb = albums.getOrNull(idx) ?: return@VinylCrateView
+                                    toggleTrackBatchSelection(allTracks.filter { it.album == alb.album })
+                                },
+                                onEditMetadataItem = { idx ->
+                                    val alb = albums.getOrNull(idx) ?: return@VinylCrateView
+                                    allTracks.firstOrNull { it.album == alb.album }?.let { onEditMetadata(it) }
+                                },
+                                onScrollAutoHideChanged = onScrollAutoHideChanged,
                                 onSpotlightProgressChanged = handleSpotlightProgress
                             )
                         } else {
+                            val selectedAlbumIds = remember(albumCrateItems, albums, allTracks, selectedTrackIds, multiSelectActive) {
+                                if (!multiSelectActive) emptySet()
+                                else albumCrateItems.mapIndexedNotNull { i, c ->
+                                    val alb = albums.getOrNull(i) ?: return@mapIndexedNotNull null
+                                    val subset = allTracks.filter { it.album == alb.album }
+                                    if (subset.isNotEmpty() && subset.all { it.id in selectedTrackIds }) c.id else null
+                                }.toSet()
+                            }
                             LibraryCollectionGridOrListView(
                                 items = albumCrateItems,
                                 viewMode = targetMode,
                                 header = {},
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = selectedAlbumIds,
                                 onItemClick = { idx ->
                                     val alb = albums.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
-                                    openedAlbumDetail = alb
+                                    if (multiSelectActive) {
+                                        toggleTrackBatchSelection(allTracks.filter { it.album == alb.album })
+                                    } else {
+                                        openedAlbumDetail = alb
+                                    }
                                 },
                                 onItemLongClick = { idx ->
                                     val alb = albums.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
@@ -1373,19 +1423,48 @@ fun LibraryScreen(
                                         holdMenuTracks = bucket.tracks
                                     }
                                 },
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = remember(artistCrateItems, canonicalArtists, selectedTrackIds, multiSelectActive) {
+                                    if (!multiSelectActive) emptySet()
+                                    else artistCrateItems.mapIndexedNotNull { i, c ->
+                                        val b = canonicalArtists.getOrNull(i) ?: return@mapIndexedNotNull null
+                                        if (b.tracks.isNotEmpty() && b.tracks.all { it.id in selectedTrackIds }) c.id else null
+                                    }.toSet()
+                                },
+                                onToggleSelectItem = { idx ->
+                                    val bucket = canonicalArtists.getOrNull(idx) ?: return@VinylCrateView
+                                    toggleTrackBatchSelection(bucket.tracks)
+                                },
+                                onEditMetadataItem = { idx ->
+                                    canonicalArtists.getOrNull(idx)?.tracks?.firstOrNull()?.let { onEditMetadata(it) }
+                                },
+                                onScrollAutoHideChanged = onScrollAutoHideChanged,
                                 onSpotlightProgressChanged = handleSpotlightProgress
                             )
                         } else {
+                            val selectedArtistIds = remember(artistCrateItems, canonicalArtists, selectedTrackIds, multiSelectActive) {
+                                if (!multiSelectActive) emptySet()
+                                else artistCrateItems.mapIndexedNotNull { i, c ->
+                                    val b = canonicalArtists.getOrNull(i) ?: return@mapIndexedNotNull null
+                                    if (b.tracks.isNotEmpty() && b.tracks.all { it.id in selectedTrackIds }) c.id else null
+                                }.toSet()
+                            }
                             LibraryCollectionGridOrListView(
                                 items = artistCrateItems,
                                 viewMode = targetMode,
                                 header = {},
                                 useMonogramFallback = true,
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = selectedArtistIds,
                                 onItemClick = { idx ->
                                     val bucket = canonicalArtists.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
-                                    filteredSubset = bucket.primaryTracks + bucket.collaborationTracks
-                                    activeFilterTitle = bucket.name
-                                    activeArtistFilter = bucket.name
+                                    if (multiSelectActive) {
+                                        toggleTrackBatchSelection(bucket.tracks)
+                                    } else {
+                                        filteredSubset = bucket.primaryTracks + bucket.collaborationTracks
+                                        activeFilterTitle = bucket.name
+                                        activeArtistFilter = bucket.name
+                                    }
                                 },
                                 onItemLongClick = { idx ->
                                     val bucket = canonicalArtists.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
@@ -1438,18 +1517,47 @@ fun LibraryScreen(
                                         holdMenuTracks = bucket.tracks
                                     }
                                 },
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = remember(genresCrateItems, canonicalGenres, selectedTrackIds, multiSelectActive) {
+                                    if (!multiSelectActive) emptySet()
+                                    else genresCrateItems.mapIndexedNotNull { i, c ->
+                                        val b = canonicalGenres.getOrNull(i) ?: return@mapIndexedNotNull null
+                                        if (b.tracks.isNotEmpty() && b.tracks.all { it.id in selectedTrackIds }) c.id else null
+                                    }.toSet()
+                                },
+                                onToggleSelectItem = { idx ->
+                                    val bucket = canonicalGenres.getOrNull(idx) ?: return@VinylCrateView
+                                    toggleTrackBatchSelection(bucket.tracks)
+                                },
+                                onEditMetadataItem = { idx ->
+                                    canonicalGenres.getOrNull(idx)?.tracks?.firstOrNull()?.let { onEditMetadata(it) }
+                                },
+                                onScrollAutoHideChanged = onScrollAutoHideChanged,
                                 onSpotlightProgressChanged = handleSpotlightProgress
                             )
                         } else {
+                            val selectedGenreIds = remember(genresCrateItems, canonicalGenres, selectedTrackIds, multiSelectActive) {
+                                if (!multiSelectActive) emptySet()
+                                else genresCrateItems.mapIndexedNotNull { i, c ->
+                                    val b = canonicalGenres.getOrNull(i) ?: return@mapIndexedNotNull null
+                                    if (b.tracks.isNotEmpty() && b.tracks.all { it.id in selectedTrackIds }) c.id else null
+                                }.toSet()
+                            }
                             LibraryCollectionGridOrListView(
                                 items = genresCrateItems,
                                 viewMode = targetMode,
                                 header = {},
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = selectedGenreIds,
                                 onItemClick = { idx ->
                                     val bucket = canonicalGenres.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
-                                    filteredSubset = bucket.tracks
-                                    activeFilterTitle = bucket.name
-                                    activeArtistFilter = null
+                                    if (multiSelectActive) {
+                                        toggleTrackBatchSelection(bucket.tracks)
+                                    } else {
+                                        filteredSubset = bucket.tracks
+                                        activeFilterTitle = bucket.name
+                                        activeArtistFilter = null
+                                    }
                                 },
                                 onItemLongClick = { idx ->
                                     val bucket = canonicalGenres.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
@@ -1501,18 +1609,47 @@ fun LibraryScreen(
                                         holdMenuTracks = entry.value
                                     }
                                 },
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = remember(folderCrateItems, folders, selectedTrackIds, multiSelectActive) {
+                                    if (!multiSelectActive) emptySet()
+                                    else folderCrateItems.mapIndexedNotNull { i, c ->
+                                        val entry = folders.getOrNull(i) ?: return@mapIndexedNotNull null
+                                        if (entry.value.isNotEmpty() && entry.value.all { it.id in selectedTrackIds }) c.id else null
+                                    }.toSet()
+                                },
+                                onToggleSelectItem = { idx ->
+                                    val entry = folders.getOrNull(idx) ?: return@VinylCrateView
+                                    toggleTrackBatchSelection(entry.value)
+                                },
+                                onEditMetadataItem = { idx ->
+                                    folders.getOrNull(idx)?.value?.firstOrNull()?.let { onEditMetadata(it) }
+                                },
+                                onScrollAutoHideChanged = onScrollAutoHideChanged,
                                 onSpotlightProgressChanged = handleSpotlightProgress
                             )
                         } else {
+                            val selectedFolderIds = remember(folderCrateItems, folders, selectedTrackIds, multiSelectActive) {
+                                if (!multiSelectActive) emptySet()
+                                else folderCrateItems.mapIndexedNotNull { i, c ->
+                                    val entry = folders.getOrNull(i) ?: return@mapIndexedNotNull null
+                                    if (entry.value.isNotEmpty() && entry.value.all { it.id in selectedTrackIds }) c.id else null
+                                }.toSet()
+                            }
                             LibraryCollectionGridOrListView(
                                 items = folderCrateItems,
                                 viewMode = targetMode,
                                 header = {},
+                                multiSelectActive = multiSelectActive,
+                                selectedItemIds = selectedFolderIds,
                                 onItemClick = { idx ->
                                     val entry = folders.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
-                                    filteredSubset = entry.value
-                                    activeFilterTitle = entry.key.substringAfterLast('/').ifBlank { entry.key }
-                                    activeArtistFilter = null
+                                    if (multiSelectActive) {
+                                        toggleTrackBatchSelection(entry.value)
+                                    } else {
+                                        filteredSubset = entry.value
+                                        activeFilterTitle = entry.key.substringAfterLast('/').ifBlank { entry.key }
+                                        activeArtistFilter = null
+                                    }
                                 },
                                 onItemLongClick = { idx ->
                                     val entry = folders.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
@@ -1557,6 +1694,20 @@ fun LibraryScreen(
                                                     holdMenuTracks = listOf(t)
                                                 }
                                             },
+                                            multiSelectActive = multiSelectActive,
+                                            selectedItemIds = remember(selectedTrackIds, multiSelectActive) {
+                                                if (!multiSelectActive) emptySet()
+                                                else selectedTrackIds.mapTo(HashSet()) { "trk_$it" }
+                                            },
+                                            onToggleSelectItem = { idx ->
+                                                displayedTracks.getOrNull(idx)?.let { t ->
+                                                    toggleTrackBatchSelection(listOf(t))
+                                                }
+                                            },
+                                            onEditMetadataItem = { idx ->
+                                                displayedTracks.getOrNull(idx)?.let { t -> onEditMetadata(t) }
+                                            },
+                                            onScrollAutoHideChanged = onScrollAutoHideChanged,
                                             onSpotlightProgressChanged = handleSpotlightProgress,
                                             sharedArtModifier = { Modifier }
                                         )
@@ -1990,10 +2141,14 @@ fun LibraryScreen(
         }
 
         // Build 240 Bottom Dock Morph: Frosted Selection Pill under the user's thumb
-        val allDisplayedIds = remember(displayedTracks) { displayedTracks.mapTo(HashSet()) { it.id } }
+        val selectAllPool = if (filteredSubset == null && selectedSection in setOf(
+                LibrarySection.ALBUMS, LibrarySection.ARTISTS, LibrarySection.GENRES, LibrarySection.FOLDERS
+            )
+        ) allTracks else displayedTracks
+        val allDisplayedIds = remember(selectAllPool) { selectAllPool.mapTo(HashSet()) { it.id } }
         val allSelected = allDisplayedIds.isNotEmpty() && selectedTrackIds.containsAll(allDisplayedIds)
-        val selectedList = remember(displayedTracks, selectedTrackIds) {
-            displayedTracks.filter { it.id in selectedTrackIds }
+        val selectedList = remember(allTracks, selectedTrackIds) {
+            allTracks.filter { it.id in selectedTrackIds }
         }
         val selAdaptive = LocalVinylAdaptiveLayout.current
         AnimatedVisibility(
@@ -2088,6 +2243,19 @@ fun LibraryScreen(
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Add selected to queue", modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                selectedList.firstOrNull()?.let { target ->
+                                    multiSelectActive = false
+                                    selectedTrackIds = emptySet()
+                                    onEditMetadata(target)
+                                }
+                            },
+                            enabled = selectedList.isNotEmpty(),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit metadata and artwork", modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { addToPlaylistTracks = selectedList },
@@ -2539,6 +2707,8 @@ private fun LibraryCollectionGridOrListView(
     viewMode: LibraryViewMode,
     header: @Composable () -> Unit,
     useMonogramFallback: Boolean = false,
+    multiSelectActive: Boolean = false,
+    selectedItemIds: Set<String> = emptySet(),
     onItemClick: (Int) -> Unit,
     onItemLongClick: (Int) -> Unit
 ) {
@@ -2567,6 +2737,8 @@ private fun LibraryCollectionGridOrListView(
                         item = item,
                         useMonogramFallback = useMonogramFallback,
                         isDark = isDark,
+                        multiSelectActive = multiSelectActive,
+                        isSelected = item.id in selectedItemIds,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.width(14.dp))
@@ -2631,6 +2803,8 @@ private fun LibraryCollectionGridOrListView(
                         item = item,
                         useMonogramFallback = useMonogramFallback,
                         isDark = isDark,
+                        multiSelectActive = multiSelectActive,
+                        isSelected = item.id in selectedItemIds,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
@@ -2661,8 +2835,11 @@ private fun CollectionArtworkThumb(
     item: CrateRecordItem,
     useMonogramFallback: Boolean,
     isDark: Boolean,
+    multiSelectActive: Boolean = false,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalVinylDynamicAccent.current
     Box(
         modifier = modifier
             .floatingAlbumShadow(
@@ -2671,6 +2848,11 @@ private fun CollectionArtworkThumb(
                 elevationScale = 0.72f
             )
             .clip(VinylSleeveShape)
+            .then(
+                if (multiSelectActive && isSelected) {
+                    Modifier.border(2.dp, accent, VinylSleeveShape)
+                } else Modifier
+            )
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
@@ -2701,6 +2883,31 @@ private fun CollectionArtworkThumb(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp)
             )
+        }
+        if (multiSelectActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) accent else Color.Black.copy(alpha = 0.45f))
+                    .border(
+                        width = 1.5.dp,
+                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.75f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
         }
     }
 }

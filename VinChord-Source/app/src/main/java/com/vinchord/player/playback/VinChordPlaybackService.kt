@@ -1136,7 +1136,9 @@ class VinChordPlaybackService : MediaLibraryService() {
         val libraryCallback = VinChordMediaLibraryCallback(
             database = container.database,
             preferencesRepository = container.preferencesRepository,
-            scope = serviceScope
+            scope = serviceScope,
+            onPauseAllDecks = { pingPongHost?.pauseBothDecks() },
+            activePlayerProvider = { player }
         )
 
         mediaSession = MediaLibrarySession.Builder(this, exoPlayer, libraryCallback)
