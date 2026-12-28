@@ -26,6 +26,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -2122,7 +2123,9 @@ fun SettingsScreen(
                             // 5.0 Lyrics Customization
                             SettingsPage.LYRICS_CUSTOMIZATION -> {
                                 val customAccent = LocalVinylDynamicAccent.current
-                                SettingsCard("Animation Style") {
+                                SettingsSectionHeading("Animation Style")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         text = "Choose how active lyrics animate during playback.",
                                         style = MaterialTheme.typography.bodySmall,
@@ -2159,9 +2162,12 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    }
                                 }
 
-                                SettingsCard("Lyrics Color & Live Sweep") {
+                                SettingsSectionHeading("Lyrics Color & Live Sweep")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                     LyricsColorMode.entries.forEach { mode ->
                                         val selected = settings.lyricsColorMode == mode
                                         Surface(
@@ -2192,9 +2198,12 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    }
                                 }
 
-                                SettingsCard("Text Alignment") {
+                                SettingsSectionHeading("Text Alignment")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2227,9 +2236,12 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+                                    }
                                 }
 
-                                SettingsCard("Lyrics Background & Blur") {
+                                SettingsSectionHeading("Lyrics Background & Blur")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                     LyricsBackgroundStyle.entries.forEach { bg ->
                                         val selected = settings.lyricsBackgroundStyle == bg
                                         Surface(
@@ -2262,12 +2274,13 @@ fun SettingsScreen(
                                     }
                                     if (settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE) {
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        SettingSwitchRow(
+                                        ToggleRow(
                                             title = "Blur Inactive Lyrics",
                                             subtitle = "Soft depth-of-field blur on past & upcoming lines",
                                             checked = settings.lyricsBlurInactive,
                                             onCheckedChange = onLyricsBlurInactiveChanged
                                         )
+                                    }
                                     }
                                 }
                             }

@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -1581,7 +1582,7 @@ fun PlayerScreen(
                             val target = if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f
                             overlayProgress.animateTo(
                                 targetValue = target,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                                animationSpec = if (settings.reducedMotion) Motion.reduced<Float>() else Motion.sheet<Float>()
                             )
                         }
                         val showOverlayPane by remember {
