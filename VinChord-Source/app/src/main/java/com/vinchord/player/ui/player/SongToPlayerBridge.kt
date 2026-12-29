@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.PlayerStageTheme
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.prefetchVinylArt
 import com.vinchord.player.ui.components.rememberVinylArtRequest
@@ -240,6 +242,7 @@ class SongBridgeController(
         artworkUri: String,
         miniRect: Rect?,
         reducedMotion: Boolean,
+        skipDiscTuck: Boolean = false,
         onFinished: () -> Unit = {}
     ) {
         flightJob?.cancel()
@@ -267,10 +270,10 @@ class SongBridgeController(
         )
         flightJob = scope.launch {
             try {
-                // Beat 1: Keep Player steady while the spinning vinyl disc tucks completely into its sleeve
+                // Beat 1: Keep Player steady while the spinning vinyl disc tucks completely into its sleeve (Vinyl Sleeve only)
                 activeFlight = null
                 surfaceAlpha.snapTo(1f)
-                if (discReveal.value > 0.02f) {
+                if (!skipDiscTuck && discReveal.value > 0.02f) {
                     discReveal.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(durationMillis = 150, easing = TuckDiscEasing)
@@ -366,6 +369,9 @@ fun SleeveFlightBridgeOverlay(
     controller: SongBridgeController,
     anchors: DiscAnchors,
     isPlaying: Boolean = true,
+    stageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
+    spin: DiscSpinState? = null,
     modifier: Modifier = Modifier
 ) {
     val req = controller.activeFlight ?: return
@@ -390,13 +396,18 @@ fun SleeveFlightBridgeOverlay(
         val openArcLiftPx = with(density) { 16.dp.toPx() }
         val closeArcDipPx = with(density) { 10.dp.toPx() }
 
-        // Match PhysicalVinylStage's live resting/floating scale & vertical lift for a pixel-locked handoff
+        // Match stage's live geometry for a pixel-locked handoff across all PlayerStageThemes
         val stageLift = if (isPlaying) 1f else 0f
         val stageLiftScale = stageSleeveScale(stageLift)
-        val stageSidePx = sleeveSizePx * stageLiftScale
-        val stageLiftOffsetYPx = with(density) { stageSleeveOffsetYDp(stageLift).dp.toPx() }
-
         val stageRect = anchors.stage
+        val useDirectStageRect = stageTheme != PlayerStageTheme.VINYL_SLEEVE && stageRect != null && stageRect.width >= 8f
+        val stageSidePx = if (useDirectStageRect) {
+            minOf(stageRect!!.width, stageRect.height)
+        } else {
+            sleeveSizePx * stageLiftScale
+        }
+        val stageLiftOffsetYPx = if (useDirectStageRect) 0f else with(density) { stageSleeveOffsetYDp(stageLift).dp.toPx() }
+
         val centerCx = stageRect?.center?.x ?: (screenW * 0.5f)
         val centerCy = (stageRect?.center?.y ?: (screenH * 0.275f)) + stageLiftOffsetYPx
         val extRect = req.sourceRect
@@ -483,30 +494,79 @@ fun SleeveFlightBridgeOverlay(
                     scaleY = uniformScale
                     shadowElevation = 0f
 
-                    val fromCorner = if (isClosing) STAGE_CORNER_DP else req.sourceCornerDp
-                    val toCorner = if (isClosing) MINI_CORNER_DP else STAGE_CORNER_DP
+                    val stageCornerTarget = when (stageTheme) {
+                        PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
+                        PlayerStageTheme.OPTICAL_DECK -> 20f
+                        PlayerStageTheme.VINYL_SLEEVE -> STAGE_CORNER_DP
+                    }
+                    val miniCornerTarget = when (stageTheme) {
+                        PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
+                        PlayerStageTheme.OPTICAL_DECK -> 8f
+                        PlayerStageTheme.VINYL_SLEEVE -> MINI_CORNER_DP
+                    }
+                    val openSourceCorner = if (stageTheme == PlayerStageTheme.OPEN_PLATTER && req.sourceCornerDp == MINI_CORNER_DP) {
+                        STAGE_SLEEVE_DP * 0.5f
+                    } else if (stageTheme == PlayerStageTheme.OPTICAL_DECK && req.sourceCornerDp == MINI_CORNER_DP) {
+                        8f
+                    } else {
+                        req.sourceCornerDp
+                    }
+                    val fromCorner = if (isClosing) stageCornerTarget else openSourceCorner
+                    val toCorner = if (isClosing) miniCornerTarget else stageCornerTarget
                     val visualCornerDp = lerp(fromCorner, toCorner, p)
-                    val unscaledCornerDp = (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                    val unscaledCornerDp = if (stageTheme == PlayerStageTheme.OPEN_PLATTER && (isClosing || openSourceCorner >= STAGE_SLEEVE_DP * 0.45f)) {
+                        STAGE_SLEEVE_DP * 0.5f
+                    } else {
+                        (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                    }
                     shape = Motion.roundedCornerShape(unscaledCornerDp)
                     clip = true
                 }
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .then(
+                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
-            if (req.artworkUri.isNotBlank()) {
-                AsyncImage(
-                    model = imgRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = LocalVinylDynamicAccent.current,
-                    modifier = Modifier.size(44.dp)
-                )
+            when (stageTheme) {
+                PlayerStageTheme.OPEN_PLATTER -> {
+                    VinylDiscCanvas(
+                        labelArtworkUri = req.artworkUri,
+                        rotationProvider = { spin?.angle ?: 0f },
+                        discMaterial = discMaterial,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                PlayerStageTheme.OPTICAL_DECK -> {
+                    OpticalJewelCaseSurface(
+                        artworkUri = req.artworkUri,
+                        rotationProvider = { spin?.angle ?: 0f },
+                        discMaterial = discMaterial,
+                        cornerRadiusDp = 20f,
+                        isMini = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                PlayerStageTheme.VINYL_SLEEVE -> {
+                    if (req.artworkUri.isNotBlank()) {
+                        AsyncImage(
+                            model = imgRequest,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = LocalVinylDynamicAccent.current,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -523,6 +583,9 @@ fun ScrubbableSleeveToDiscOverlay(
     collapseProgress: () -> Float,
     anchors: DiscAnchors,
     isPlaying: Boolean = true,
+    stageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
+    spin: DiscSpinState? = null,
     modifier: Modifier = Modifier
 ) {
     val stageRect = anchors.stage ?: return
@@ -536,8 +599,9 @@ fun ScrubbableSleeveToDiscOverlay(
     val shadowTextures = remember { StageShadowTextures.obtain() }
 
     val stageLift = if (isPlaying) 1f else 0f
-    val stageSidePx = sleeveSizePx * stageSleeveScale(stageLift)
-    val stageCenterCy = stageRect.center.y + with(density) { stageSleeveOffsetYDp(stageLift).dp.toPx() }
+    val useDirectStageRect = stageTheme != PlayerStageTheme.VINYL_SLEEVE
+    val stageSidePx = if (useDirectStageRect) minOf(stageRect.width, stageRect.height) else sleeveSizePx * stageSleeveScale(stageLift)
+    val stageCenterCy = if (useDirectStageRect) stageRect.center.y else stageRect.center.y + with(density) { stageSleeveOffsetYDp(stageLift).dp.toPx() }
 
     val imgRequest = rememberVinylArtRequest(
         uri = artworkUri,
@@ -589,28 +653,65 @@ fun ScrubbableSleeveToDiscOverlay(
                     scaleY = uniformScale
                     shadowElevation = 0f
 
-                    val visualCornerDp = lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c)
-                    val unscaledCornerDp = (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                    val unscaledCornerDp = when (stageTheme) {
+                        PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
+                        PlayerStageTheme.OPTICAL_DECK -> {
+                            val visualCornerDp = lerp(20f, 8f, c)
+                            (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                        }
+                        PlayerStageTheme.VINYL_SLEEVE -> {
+                            val visualCornerDp = lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c)
+                            (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                        }
+                    }
                     shape = Motion.roundedCornerShape(unscaledCornerDp)
                     clip = true
                 }
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .then(
+                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
-            if (artworkUri.isNotBlank()) {
-                AsyncImage(
-                    model = imgRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = LocalVinylDynamicAccent.current,
-                    modifier = Modifier.size(40.dp)
-                )
+            when (stageTheme) {
+                PlayerStageTheme.OPEN_PLATTER -> {
+                    VinylDiscCanvas(
+                        labelArtworkUri = artworkUri,
+                        rotationProvider = { spin?.angle ?: 0f },
+                        discMaterial = discMaterial,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                PlayerStageTheme.OPTICAL_DECK -> {
+                    OpticalJewelCaseSurface(
+                        artworkUri = artworkUri,
+                        rotationProvider = { spin?.angle ?: 0f },
+                        discMaterial = discMaterial,
+                        cornerRadiusDp = 20f,
+                        isMini = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                PlayerStageTheme.VINYL_SLEEVE -> {
+                    if (artworkUri.isNotBlank()) {
+                        AsyncImage(
+                            model = imgRequest,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = LocalVinylDynamicAccent.current,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
             }
         }
     }

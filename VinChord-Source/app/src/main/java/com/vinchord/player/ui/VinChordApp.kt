@@ -837,6 +837,7 @@ fun VinChordApp(
                             artworkUri = artUri,
                             miniRect = anchors.mini,
                             reducedMotion = false,
+                            skipDiscTuck = settings.playerStageTheme != com.vinchord.player.data.local.PlayerStageTheme.VINYL_SLEEVE,
                             onFinished = {
                                 transition.snapClosed()
                                 miniLandingPulse++
@@ -2049,6 +2050,8 @@ fun VinChordApp(
                                             onSeekTo = { container.playbackController.seekTo(it) },
                                             compactBetweenOrbs = compactBetweenOrbs,
                                             landingPulseTrigger = miniLandingPulse,
+                                            stageTheme = settings.playerStageTheme,
+                                            discMaterial = settings.discMaterial,
                                             modifier = dockModifier
                                                 .graphicsLayer {
                                                     val p = effectivePlayerVisualProgress()
@@ -2238,7 +2241,10 @@ fun VinChordApp(
                             SleeveFlightBridgeOverlay(
                                 controller = songBridgeController,
                                 anchors = anchors,
-                                isPlaying = playbackState.playWhenReady
+                                isPlaying = playbackState.playWhenReady,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                spin = discSpin
                             )
 
                             // Build 241 Continuous Square Sleeve Dock (derivedStateOf prevents 120Hz root recomposition!)
@@ -2259,7 +2265,10 @@ fun VinChordApp(
                                     artworkUri = activeDockTrack.displaySleeveUri,
                                     collapseProgress = { ((0.88f - transition.progress.value) / 0.88f).coerceIn(0f, 1f) },
                                     anchors = anchors,
-                                    isPlaying = playbackState.playWhenReady
+                                    isPlaying = playbackState.playWhenReady,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    spin = discSpin
                                 )
                             }
 

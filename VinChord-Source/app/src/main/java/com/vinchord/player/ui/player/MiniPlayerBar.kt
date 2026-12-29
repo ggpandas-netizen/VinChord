@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.PlayerStageTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SkipNext
@@ -94,6 +97,8 @@ fun MiniPlayerBar(
     onSeekTo: (Long) -> Unit,
     compactBetweenOrbs: Boolean = false,
     landingPulseTrigger: Int = 0,
+    stageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
     modifier: Modifier = Modifier
 ) {
     val track = playbackState.currentTrack ?: return
@@ -245,16 +250,28 @@ fun MiniPlayerBar(
                 .padding(start = 10.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Compact rounded-square sleeve socket (38dp, 11dp radius) nested cleanly inside the full-capsule pill
+            // Stage-aware 38dp MiniPlayer artwork socket (spinning vinyl disc / optical CD case / rounded-square sleeve)
+            val socketShape = when (stageTheme) {
+                PlayerStageTheme.OPEN_PLATTER -> CircleShape
+                PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(8.dp)
+                PlayerStageTheme.VINYL_SLEEVE -> sleeveShape
+            }
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(sleeveShape)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    .border(
-                        width = 0.75.dp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                        shape = sleeveShape
+                    .clip(socketShape)
+                    .then(
+                        if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                            Modifier
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                .border(
+                                    width = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                    shape = socketShape
+                                )
+                        } else {
+                            Modifier
+                        }
                     )
                     .onGloballyPositioned { anchors.miniCoords = it },
                 contentAlignment = Alignment.Center
@@ -265,20 +282,43 @@ fun MiniPlayerBar(
                         .graphicsLayer { alpha = if (discVisible()) 1f else 0f },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (track.displaySleeveUri.isNotBlank()) {
-                        AsyncImage(
-                            model = sleeveReq,
-                            contentDescription = track.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = LocalVinylDynamicAccent.current,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    when (stageTheme) {
+                        PlayerStageTheme.OPEN_PLATTER -> {
+                            VinylDiscCanvas(
+                                labelArtworkUri = track.displayLabelUri.ifBlank { track.displaySleeveUri },
+                                rotationProvider = { spin.angle },
+                                discMaterial = discMaterial,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        PlayerStageTheme.OPTICAL_DECK -> {
+                            OpticalJewelCaseSurface(
+                                artworkUri = track.displaySleeveUri,
+                                rotationProvider = { spin.angle },
+                                discMaterial = discMaterial,
+                                reducedMotion = reducedMotion,
+                                cornerRadiusDp = 8f,
+                                isMini = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        PlayerStageTheme.VINYL_SLEEVE -> {
+                            if (track.displaySleeveUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = sleeveReq,
+                                    contentDescription = track.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    tint = LocalVinylDynamicAccent.current,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 
 import androidx.compose.ui.graphics.BlendMode
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1742,6 +1743,18 @@ internal fun CoordinatedLyricLineRow(
         LyricsColorMode.ALBUM_ACCENT -> if (colorPalette == LyricsColorPalette.ALBUM_TONAL) safeRichAccent else paletteBaseTrio.second
         LyricsColorMode.LIVE_SWEEP -> paletteBaseTrio.second
     }
+    val activeHighlightColor = when {
+        animationStyle == LyricsAnimationStyle.AURORA_SWEEP || colorMode == LyricsColorMode.LIVE_SWEEP -> paletteBaseTrio.second
+        else -> effectiveLitColor
+    }
+    val restingLineColor by animateColorAsState(
+        targetValue = if (isActive) activeHighlightColor else textColor,
+        animationSpec = tween(
+            durationMillis = if (reducedMotion) 0 else if (isActive) 110 else 280,
+            easing = FastOutSlowInEasing
+        ),
+        label = "lyricLineRestingColor"
+    )
     val displayText = expression.displayText.ifBlank { timedLine.text.ifBlank { "···" } }
     val fontFamily = LocalVinylFontRoles.current.lyrics
     var layoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
@@ -2225,7 +2238,7 @@ internal fun CoordinatedLyricLineRow(
                 Text(
                     text = displayText,
                     fontFamily = fontFamily,
-                    color = textColor,
+                    color = restingLineColor,
                     fontSize = effectiveFontSizeSp.sp,
                     fontWeight = effectiveWeight,
                     letterSpacing = (-0.5).sp,
