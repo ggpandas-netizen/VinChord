@@ -80,7 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vinchord.player.ui.motion.LocalMotionPrefs
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
