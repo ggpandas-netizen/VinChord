@@ -140,6 +140,8 @@ import com.vinchord.player.data.local.HeroCarouselStyle
 import com.vinchord.player.data.local.HomeCategory
 import com.vinchord.player.data.local.NavTabType
 import com.vinchord.player.data.local.PauseBehavior
+import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.PlayerStageTheme
 import com.vinchord.player.data.local.StartupScreen
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.ThemeMode
@@ -326,6 +328,8 @@ fun SettingsScreen(
     isEmbeddedTab: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onPauseBehaviorChanged: (PauseBehavior) -> Unit,
+    onPlayerStageThemeChanged: (PlayerStageTheme) -> Unit = {},
+    onDiscMaterialChanged: (DiscMaterial) -> Unit = {},
     onManualScrubChanged: (Boolean) -> Unit,
     onReducedMotionChanged: (Boolean) -> Unit,
     onParallaxDepthChanged: (Boolean) -> Unit = {},
@@ -1584,7 +1588,107 @@ fun SettingsScreen(
                                     checked = settings.parallaxDepthEnabled && !settings.reducedMotion,
                                     onCheckedChange = onParallaxDepthChanged
                                 )
-                                SettingsSectionHeading("Vinyl")
+                                SettingsSectionHeading("Player Stage & Discs")
+                                val rawStageAccent = LocalVinylDynamicAccent.current
+                                val isStageLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                                val stageAccent = if (isStageLight && rawStageAccent.luminance() > 0.48f) {
+                                    lerp(rawStageAccent, MaterialTheme.colorScheme.onSurface, 0.44f)
+                                } else {
+                                    rawStageAccent
+                                }
+                                Text("Player Stage Theme", style = MaterialTheme.typography.titleMedium)
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        PlayerStageTheme.entries.forEach { stage ->
+                                            val selected = settings.playerStageTheme == stage
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) stageAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) stageAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onPlayerStageThemeChanged(stage) }
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                    Text(
+                                                        text = stage.label,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                        color = if (selected) stageAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = stage.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text("Disc Material", style = MaterialTheme.typography.titleMedium)
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        DiscMaterial.entries.forEach { mat ->
+                                            val selected = settings.discMaterial == mat
+                                            val swatchColor = when (mat) {
+                                                DiscMaterial.OBSIDIAN_VINYL -> Color(0xFF141418)
+                                                DiscMaterial.ALBUM_WAX -> rawStageAccent
+                                                DiscMaterial.SPLATTER_PRESSING -> lerp(rawStageAccent, Color(0xFF141418), 0.35f)
+                                                DiscMaterial.SILVER_CD -> Color(0xFFCBD5E1)
+                                                DiscMaterial.GOLD_RECORD -> Color(0xFFD97706)
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) stageAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) stageAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onDiscMaterialChanged(mat) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColor)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = mat.label,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                            color = if (selected) stageAccent else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = mat.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Text("Pause Sleeve Behavior", style = MaterialTheme.typography.titleMedium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(

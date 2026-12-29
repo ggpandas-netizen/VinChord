@@ -1692,21 +1692,35 @@ internal fun CoordinatedLyricLineRow(
     lyricsAlignment: LyricsAlignment = LyricsAlignment.LEFT,
     blurInactive: Boolean = true
 ) {
-    val expression = remember(timedLine.text) {
+    val expression = remember(timedLine.text, timedLine.agentId, timedLine.agentRole, timedLine.isBackgroundVocal) {
         LyricsExpressionAnalyzer.classifyLine(
-            LyricLine(timeMs = timedLine.startMs, endTimeMs = timedLine.endMs, text = timedLine.text)
+            LyricLine(
+                timeMs = timedLine.startMs,
+                endTimeMs = timedLine.endMs,
+                text = timedLine.text,
+                agentId = timedLine.agentId,
+                agentRole = timedLine.agentRole,
+                isBackgroundVocal = timedLine.isBackgroundVocal
+            )
         )
     }
     val isBackingVocal = expression.role == LyricVocalRole.BACKING_VOCAL
     val isRightAligned = expression.isRightAligned
-    val effectiveFontSizeSp = if (isBackingVocal) fontSizeSp * 0.66f else fontSizeSp
-    val effectiveLineHeightSp = if (isBackingVocal) lineHeightSp * 0.68f else lineHeightSp
+    val isChorusCentered = expression.isCentered
+    val effectiveFontSizeSp = if (isBackingVocal) fontSizeSp * 0.68f else fontSizeSp
+    val effectiveLineHeightSp = if (isBackingVocal) lineHeightSp * 0.72f else lineHeightSp
     val effectiveWeight = if (isBackingVocal) FontWeight.Bold else FontWeight.ExtraBold
     val effectiveTextAlign = when (lyricsAlignment) {
         LyricsAlignment.CENTER -> TextAlign.Center
         LyricsAlignment.RIGHT -> TextAlign.End
-        LyricsAlignment.LEFT -> if (isRightAligned) TextAlign.End else TextAlign.Start
+        LyricsAlignment.LEFT -> when {
+            isChorusCentered -> TextAlign.Center
+            isRightAligned -> TextAlign.End
+            else -> TextAlign.Start
+        }
     }
+    val duetStartPad = if (lyricsAlignment == LyricsAlignment.LEFT && isRightAligned) 22.dp else if (lyricsAlignment == LyricsAlignment.LEFT && isChorusCentered) 8.dp else 0.dp
+    val duetEndPad = if (lyricsAlignment == LyricsAlignment.LEFT && isChorusCentered) 8.dp else 0.dp
     val safeRichAccent = if (accentColor.luminance() < 0.22f) lerp(accentColor, Color.White, 0.24f) else accentColor
     val paletteBaseTrio = remember(colorPalette, safeRichAccent) {
         when (colorPalette) {
@@ -1824,7 +1838,12 @@ internal fun CoordinatedLyricLineRow(
                     }
                 }
             }
-            .padding(vertical = 4.dp)
+            .padding(
+                start = duetStartPad,
+                end = duetEndPad,
+                top = if (isBackingVocal) 0.dp else 4.dp,
+                bottom = 4.dp
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1907,10 +1926,14 @@ internal fun CoordinatedLyricLineRow(
                                 val lineTopLeft = Offset(0f, top)
                                 val lineSize = androidx.compose.ui.geometry.Size(w, (bottom - top).coerceAtLeast(1f))
 
+                                val lineLeft = layout.getLineLeft(vLine).coerceIn(0f, w)
+                                val lineRight = layout.getLineRight(vLine).coerceIn(lineLeft + 1f, w.coerceAtLeast(lineLeft + 1f))
+                                val lineWidth = (lineRight - lineLeft).coerceAtLeast(1f)
+
                                 when {
                                     vLine < activeVisualLine -> {
                                         drawRect(
-                                            brush = Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w),
+                                            brush = Brush.horizontalGradient(listOf(c1, c2, c3), startX = lineLeft, endX = lineRight),
                                             topLeft = lineTopLeft,
                                             size = lineSize,
                                             blendMode = BlendMode.SrcIn
@@ -1930,8 +1953,8 @@ internal fun CoordinatedLyricLineRow(
                                         val isRtl = layout.getBidiRunDirection(lineStart.coerceIn(0, (maxLen - 1).coerceAtLeast(0))) == ResolvedTextDirection.Rtl
 
                                         val sweepX: Float = when {
-                                            charProgress <= lineStart -> if (isRtl) layout.getLineRight(vLine) else layout.getLineLeft(vLine)
-                                            charProgress >= lineEnd -> if (isRtl) layout.getLineLeft(vLine) else layout.getLineRight(vLine)
+                                            charProgress <= lineStart -> if (isRtl) lineRight else lineLeft
+                                            charProgress >= lineEnd -> if (isRtl) lineLeft else lineRight
                                             else -> {
                                                 val idx = floorChar.coerceIn(lineStart, (lineEnd - 1).coerceAtLeast(lineStart))
                                                 val startX = layout.getHorizontalPosition(idx, usePrimaryDirection = true)
@@ -1941,9 +1964,9 @@ internal fun CoordinatedLyricLineRow(
                                         }
 
                                         val lineBrush = if (!isRtl) {
-                                            val leadStop = (sweepX / w).coerceIn(0.001f, 1f)
+                                            val leadStop = ((sweepX - lineLeft) / lineWidth).coerceIn(0.001f, 1f)
                                             val midStop = (leadStop * 0.55f).coerceIn(0f, leadStop)
-                                            val featherStop = ((sweepX + featherPx) / w).coerceIn(leadStop, 1f)
+                                            val featherStop = ((sweepX + featherPx - lineLeft) / lineWidth).coerceIn(leadStop, 1f)
                                             Brush.horizontalGradient(
                                                 colorStops = arrayOf(
                                                     0f to c1,
@@ -1952,12 +1975,12 @@ internal fun CoordinatedLyricLineRow(
                                                     featherStop to mutedWordColor,
                                                     1f to mutedWordColor
                                                 ),
-                                                startX = 0f,
-                                                endX = w
+                                                startX = lineLeft,
+                                                endX = lineRight
                                             )
                                         } else {
-                                            val leadStop = (sweepX / w).coerceIn(0f, 0.999f)
-                                            val featherStop = ((sweepX - featherPx) / w).coerceIn(0f, leadStop)
+                                            val leadStop = ((sweepX - lineLeft) / lineWidth).coerceIn(0f, 0.999f)
+                                            val featherStop = ((sweepX - featherPx - lineLeft) / lineWidth).coerceIn(0f, leadStop)
                                             val midStop = (leadStop + (1f - leadStop) * 0.45f).coerceIn(leadStop, 1f)
                                             Brush.horizontalGradient(
                                                 colorStops = arrayOf(
@@ -1967,8 +1990,8 @@ internal fun CoordinatedLyricLineRow(
                                                     midStop to c2,
                                                     1f to c1
                                                 ),
-                                                startX = 0f,
-                                                endX = w
+                                                startX = lineLeft,
+                                                endX = lineRight
                                             )
                                         }
                                         drawRect(
@@ -2290,7 +2313,7 @@ private fun BreathingKaraokeLine(
         val lastWordEnd = words.lastOrNull()?.endMs ?: 0L
         maxOf(lineEndMs, lastWordEnd)
     }
-    var textLayout by remember(lineText, fontSizeSp, lineHeightSp, fontWeight, maxLines, softWrap) {
+    var textLayout by remember(lineText, fontSizeSp, lineHeightSp, fontWeight, maxLines, softWrap, textAlign) {
         mutableStateOf<TextLayoutResult?>(null)
     }
     val waveData = remember(lineText, words, effectiveLineEndMs, textLayout) {

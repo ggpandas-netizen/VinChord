@@ -142,13 +142,29 @@ object LyricsExporter {
         if (parsed.attribution.isNotBlank()) {
             sb.append("      <ttm:copyright>").append(escapeXml(parsed.attribution)).append("</ttm:copyright>\n")
         }
+        val hasMultiAgent = timeline.lines.any {
+            !it.agentId.isNullOrBlank() || it.agentRole != LyricAgentRole.PRIMARY
+        }
+        if (hasMultiAgent) {
+            sb.append("      <ttm:agent xml:id=\"v1\" type=\"person\"/>\n")
+            sb.append("      <ttm:agent xml:id=\"v2\" type=\"person\"/>\n")
+            sb.append("      <ttm:agent xml:id=\"v1000\" type=\"group\"/>\n")
+        }
         sb.append("    </metadata>\n  </head>\n")
         sb.append("""  <body dur="$totalDur">""").append('\n')
         sb.append("    <div>\n")
         for (line in timeline.lines) {
             val beginMs = (line.startMs + offset).coerceAtLeast(0L)
             val endMs = (line.endMs + offset).coerceAtLeast(beginMs + 100L)
-            sb.append("""      <p begin="${formatTtmlTimestamp(beginMs)}" end="${formatTtmlTimestamp(endMs)}">""")
+            val agentAttr = when {
+                !line.agentId.isNullOrBlank() -> " ttm:agent=\"${escapeXml(line.agentId)}\""
+                line.agentRole == LyricAgentRole.SECONDARY -> " ttm:agent=\"v2\""
+                line.agentRole == LyricAgentRole.GROUP_CHORUS -> " ttm:agent=\"v1000\""
+                hasMultiAgent -> " ttm:agent=\"v1\""
+                else -> ""
+            }
+            val roleAttr = if (line.isBackgroundVocal) " ttm:role=\"x-bg\"" else ""
+            sb.append("""      <p begin="${formatTtmlTimestamp(beginMs)}" end="${formatTtmlTimestamp(endMs)}"$agentAttr$roleAttr>""")
             if (line.words.isNotEmpty()) {
                 for (w in line.words) {
                     val wb = (w.startMs + offset).coerceAtLeast(0L)

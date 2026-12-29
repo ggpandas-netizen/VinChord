@@ -54,6 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import coil3.compose.AsyncImage
 import com.vinchord.player.data.local.PauseBehavior
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import com.vinchord.player.data.local.PlayerStageTheme
+import com.vinchord.player.data.local.DiscMaterial
 import com.vinchord.player.ui.components.LocalParallaxTilt
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
@@ -114,8 +119,47 @@ fun PhysicalVinylStage(
     sleeveVisible: () -> Boolean = { true },
     manualVinylScrubbing: Boolean = false,
     onVinylScrubDeltaMs: (Long) -> Unit = {},
+    stageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
+    playbackProgress: Float = 0f,
     modifier: Modifier = Modifier
 ) {
+    if (stageTheme == PlayerStageTheme.OPEN_PLATTER) {
+        OpenPlatterStage(
+            trackId = trackId,
+            labelArtworkUri = labelArtworkUri.ifBlank { sleeveArtworkUri },
+            playWhenReady = playWhenReady,
+            isScrubbing = isScrubbing,
+            hasActiveTrack = hasActiveTrack,
+            playbackProgress = playbackProgress,
+            discMaterial = discMaterial,
+            reducedMotion = reducedMotion,
+            spin = spin,
+            onPauseRequested = onPauseRequested,
+            onPlayRequested = onPlayRequested,
+            onVinylScrubDeltaMs = onVinylScrubDeltaMs,
+            modifier = modifier
+        )
+        return
+    }
+    if (stageTheme == PlayerStageTheme.OPTICAL_DECK) {
+        OpticalDeckStage(
+            trackId = trackId,
+            labelArtworkUri = labelArtworkUri.ifBlank { sleeveArtworkUri },
+            playWhenReady = playWhenReady,
+            playbackProgress = playbackProgress,
+            discMaterial = discMaterial,
+            reducedMotion = reducedMotion,
+            spin = spin,
+            onPauseRequested = onPauseRequested,
+            onPlayRequested = onPlayRequested,
+            onVerticalDragDelta = onVerticalDragDelta,
+            onVerticalDragStopped = onVerticalDragStopped,
+            modifier = modifier
+        )
+        return
+    }
+
     val scope = rememberCoroutineScope()
     var isDraggingDisc by remember { mutableStateOf(false) }
 
@@ -422,6 +466,7 @@ fun PhysicalVinylStage(
                 VinylDiscCanvas(
                     labelArtworkUri = labelArtworkUri,
                     rotationProvider = { spin.angle },
+                    discMaterial = discMaterial,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -525,8 +570,10 @@ fun PhysicalVinylStage(
 fun VinylDiscCanvas(
     labelArtworkUri: String,
     rotationProvider: () -> Float,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
     modifier: Modifier = Modifier
 ) {
+    val dynamicAccent = LocalVinylDynamicAccent.current
     val labelRequest = if (labelArtworkUri.isNotBlank()) {
         rememberVinylArtRequest(labelArtworkUri, VinylArtBucket.THUMB_160, VinylArtBucket.GRID_320, crossfadeMs = 120)
     } else null
@@ -536,76 +583,161 @@ fun VinylDiscCanvas(
         modifier = modifier.clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        // Rotating vinyl grooves + subtle rotating highlight: recorded ONCE per size into a
-        // GPU GraphicsLayer so 120 Hz rotation issues 1 textured layer draw instead of ~45 circles.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { rotationZ = rotationProvider() }
-                .drawWithCache {
-                    val grooveLayer = obtainGraphicsLayer()
-                    val radius = size.minDimension / 2f
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val thinStroke = Stroke(width = 0.85f)
-                    val gapStroke = Stroke(width = 2.2f)
-                    val rimStroke = Stroke(width = 1.6f)
-                    val innerSheen = Brush.sweepGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color.Transparent,
-                            0.10f to Color.White.copy(alpha = 0.09f),
-                            0.18f to Color.Transparent,
-                            0.52f to Color.Transparent,
-                            0.62f to Color.White.copy(alpha = 0.07f),
-                            0.70f to Color.Transparent,
-                            1.00f to Color.Transparent
-                        ),
-                        center = center
-                    )
-                    val grooveRadii = ArrayList<Float>(64)
-                    val grooveAlphas = ArrayList<Float>(64)
-                    val grooveIsGap = ArrayList<Boolean>(64)
-                    var r = radius * 0.43f
-                    val grooveEnd = radius * 0.95f
-                    var step = 0
-                    while (r < grooveEnd) {
-                        val isTrackGap = (step == 14 || step == 30 || step == 46)
-                        grooveRadii.add(r)
-                        grooveIsGap.add(isTrackGap)
-                        grooveAlphas.add(
-                            when {
-                                isTrackGap -> 0.02f
-                                step % 6 == 0 -> 0.14f
-                                step % 3 == 0 -> 0.08f
-                                else -> 0.045f
-                            }
-                        )
-                        r += 3.1f
-                        step++
-                    }
-                    grooveLayer.record {
-                        drawCircle(color = Color(0xFF0A0A09), radius = radius, center = center)
-                        for (i in grooveRadii.indices) {
-                            drawCircle(
-                                color = Color.White.copy(alpha = grooveAlphas[i]),
-                                radius = grooveRadii[i],
+        // Rotating vinyl grooves + selected DiscMaterial: recorded ONCE per (size, material, accent)
+        // into a GPU GraphicsLayer so 120 Hz rotation issues 1 textured layer draw.
+        androidx.compose.runtime.key(discMaterial, dynamicAccent) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = rotationProvider() }
+                    .drawWithCache {
+                        val grooveLayer = obtainGraphicsLayer()
+                        val radius = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val thinStroke = Stroke(width = 0.85f)
+                        val gapStroke = Stroke(width = 2.2f)
+                        val rimStroke = Stroke(width = 1.6f)
+
+                        val baseBrush: Brush = when (discMaterial) {
+                            DiscMaterial.OBSIDIAN_VINYL -> Brush.radialGradient(
+                                0.0f to Color(0xFF1A1A1E),
+                                0.65f to Color(0xFF0A0A09),
+                                1.0f to Color(0xFF151518),
                                 center = center,
-                                style = if (grooveIsGap[i]) gapStroke else thinStroke
+                                radius = radius
+                            )
+                            DiscMaterial.ALBUM_WAX -> Brush.radialGradient(
+                                0.0f to lerpColor(dynamicAccent, Color.White, 0.28f).copy(alpha = 0.94f),
+                                0.62f to dynamicAccent.copy(alpha = 0.86f),
+                                1.0f to lerpColor(dynamicAccent, Color(0xFF120E0C), 0.35f).copy(alpha = 0.92f),
+                                center = center,
+                                radius = radius
+                            )
+                            DiscMaterial.SPLATTER_PRESSING -> Brush.radialGradient(
+                                0.0f to Color(0xFF1B1B20),
+                                1.0f to Color(0xFF0C0C10),
+                                center = center,
+                                radius = radius
+                            )
+                            DiscMaterial.SILVER_CD -> Brush.radialGradient(
+                                0.0f to Color(0xFFF4F4F5),
+                                0.55f to Color(0xFFCBD5E1),
+                                1.0f to Color(0xFF94A3B8),
+                                center = center,
+                                radius = radius
+                            )
+                            DiscMaterial.GOLD_RECORD -> Brush.radialGradient(
+                                0.0f to Color(0xFFFEF08A),
+                                0.55f to Color(0xFFCA8A04),
+                                1.0f to Color(0xFF854D0E),
+                                center = center,
+                                radius = radius
                             )
                         }
-                        drawCircle(color = Color(0xFF151513), radius = radius * 0.43f, center = center)
-                        drawCircle(brush = innerSheen, radius = radius * 0.93f, center = center)
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.16f),
-                            radius = radius - 1.5f,
-                            center = center,
-                            style = rimStroke
-                        )
+
+                        val innerSheen = if (discMaterial == DiscMaterial.SILVER_CD) {
+                            Brush.sweepGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.08f to Color(0xFF38BDF8).copy(alpha = 0.30f),
+                                    0.16f to Color(0xFFF472B6).copy(alpha = 0.28f),
+                                    0.24f to Color.Transparent,
+                                    0.52f to Color.Transparent,
+                                    0.60f to Color(0xFFFACC15).copy(alpha = 0.26f),
+                                    0.68f to Color(0xFF34D399).copy(alpha = 0.24f),
+                                    0.76f to Color.Transparent,
+                                    1.00f to Color.Transparent
+                                ),
+                                center = center
+                            )
+                        } else {
+                            Brush.sweepGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.10f to Color.White.copy(alpha = 0.11f),
+                                    0.18f to Color.Transparent,
+                                    0.52f to Color.Transparent,
+                                    0.62f to Color.White.copy(alpha = 0.09f),
+                                    0.70f to Color.Transparent,
+                                    1.00f to Color.Transparent
+                                ),
+                                center = center
+                            )
+                        }
+
+                        val grooveRadii = ArrayList<Float>(64)
+                        val grooveAlphas = ArrayList<Float>(64)
+                        val grooveIsGap = ArrayList<Boolean>(64)
+                        var r = radius * 0.43f
+                        val grooveEnd = radius * 0.95f
+                        var step = 0
+                        val grooveTint = if (discMaterial == DiscMaterial.SILVER_CD || discMaterial == DiscMaterial.GOLD_RECORD) {
+                            Color.Black
+                        } else {
+                            Color.White
+                        }
+                        while (r < grooveEnd) {
+                            val isTrackGap = (step == 14 || step == 30 || step == 46)
+                            grooveRadii.add(r)
+                            grooveIsGap.add(isTrackGap)
+                            grooveAlphas.add(
+                                when {
+                                    isTrackGap -> 0.02f
+                                    step % 6 == 0 -> 0.14f
+                                    step % 3 == 0 -> 0.08f
+                                    else -> 0.045f
+                                }
+                            )
+                            r += 3.1f
+                            step++
+                        }
+                        grooveLayer.record {
+                            drawCircle(brush = baseBrush, radius = radius, center = center)
+                            if (discMaterial == DiscMaterial.SPLATTER_PRESSING) {
+                                val secondary = lerpColor(dynamicAccent, Color.White, 0.38f)
+                                for (k in 0 until 16) {
+                                    val ang = (k / 16.0) * (2.0 * PI) + (k % 3) * 0.16
+                                    val startPt = Offset(
+                                        center.x + (cos(ang) * radius * 0.41f).toFloat(),
+                                        center.y + (sin(ang) * radius * 0.41f).toFloat()
+                                    )
+                                    val endPt = Offset(
+                                        center.x + (cos(ang + 0.09) * radius * 0.96f).toFloat(),
+                                        center.y + (sin(ang + 0.09) * radius * 0.96f).toFloat()
+                                    )
+                                    drawLine(
+                                        color = if (k % 2 == 0) dynamicAccent.copy(alpha = 0.78f) else secondary.copy(alpha = 0.62f),
+                                        start = startPt,
+                                        end = endPt,
+                                        strokeWidth = ((k % 3) * 2.5f + 3f).dp.toPx()
+                                    )
+                                }
+                            }
+                            for (i in grooveRadii.indices) {
+                                drawCircle(
+                                    color = grooveTint.copy(alpha = grooveAlphas[i]),
+                                    radius = grooveRadii[i],
+                                    center = center,
+                                    style = if (grooveIsGap[i]) gapStroke else thinStroke
+                                )
+                            }
+                            if (discMaterial == DiscMaterial.OBSIDIAN_VINYL) {
+                                drawCircle(color = Color(0xFF151513), radius = radius * 0.43f, center = center)
+                            }
+                            drawCircle(brush = innerSheen, radius = radius * 0.93f, center = center)
+                            drawCircle(
+                                color = Color.White.copy(alpha = if (discMaterial == DiscMaterial.SILVER_CD) 0.35f else 0.18f),
+                                radius = radius - 1.5f,
+                                center = center,
+                                style = rimStroke
+                            )
+                        }
+                        onDrawBehind {
+                            drawLayer(grooveLayer)
+                        }
                     }
-                    onDrawBehind {
-                        drawLayer(grooveLayer)
-                    }
-                }
-        )
+            )
+        }
 
         // Stationary overhead light reflection cached in a GPU GraphicsLayer
         Box(

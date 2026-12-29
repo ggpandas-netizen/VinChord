@@ -453,6 +453,9 @@ fun PlayerScreen(
                             isScrubbing = isScrubbingSlider,
                             hasActiveTrack = track != null,
                             pauseBehavior = settings.pauseBehavior,
+                            stageTheme = settings.playerStageTheme,
+                            discMaterial = settings.discMaterial,
+                            playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                             manualVinylScrubbing = settings.manualVinylScrubbing,
                             onVinylScrubDeltaMs = { deltaMs ->
                                 val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -565,6 +568,9 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                                 manualVinylScrubbing = settings.manualVinylScrubbing,
                                 onVinylScrubDeltaMs = { deltaMs ->
                                     val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -754,6 +760,9 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                                     manualVinylScrubbing = settings.manualVinylScrubbing,
                                     onVinylScrubDeltaMs = { deltaMs ->
                                         val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -862,6 +871,9 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                                     manualVinylScrubbing = settings.manualVinylScrubbing,
                                     onVinylScrubDeltaMs = { deltaMs ->
                                         val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -1127,6 +1139,9 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                                 manualVinylScrubbing = settings.manualVinylScrubbing,
                                 onVinylScrubDeltaMs = { deltaMs ->
                                     val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -1381,6 +1396,9 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                                 manualVinylScrubbing = settings.manualVinylScrubbing,
                                 onVinylScrubDeltaMs = { deltaMs ->
                                     val dur = playbackState.durationMs.coerceAtLeast(0L)
@@ -2195,6 +2213,9 @@ fun PlayerScreen(
                     isScrubbing = isScrubbingSlider,
                     hasActiveTrack = track != null,
                     pauseBehavior = settings.pauseBehavior,
+                    stageTheme = settings.playerStageTheme,
+                    discMaterial = settings.discMaterial,
+                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
                     manualVinylScrubbing = settings.manualVinylScrubbing,
                     onVinylScrubDeltaMs = { deltaMs ->
                         val dur = playbackState.durationMs.coerceAtLeast(0L)

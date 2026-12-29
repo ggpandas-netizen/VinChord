@@ -30,7 +30,10 @@ data class TimedLyricLine(
     val startMs: Long,
     val endMs: Long,
     val text: String,
-    val words: List<TimedWordSpan>
+    val words: List<TimedWordSpan>,
+    val agentId: String? = null,
+    val agentRole: LyricAgentRole = LyricAgentRole.PRIMARY,
+    val isBackgroundVocal: Boolean = false
 )
 
 @Immutable
@@ -109,7 +112,10 @@ object LyricsTimelineEngine {
                         startMs = raw.timeMs,
                         endMs = lineEnd,
                         text = sb.toString(),
-                        words = spans
+                        words = spans,
+                        agentId = raw.agentId,
+                        agentRole = raw.agentRole,
+                        isBackgroundVocal = raw.isBackgroundVocal
                     )
                 )
             } else {
@@ -119,7 +125,10 @@ object LyricsTimelineEngine {
                         startMs = raw.timeMs,
                         endMs = lineEnd,
                         text = raw.text,
-                        words = emptyList()
+                        words = emptyList(),
+                        agentId = raw.agentId,
+                        agentRole = raw.agentRole,
+                        isBackgroundVocal = raw.isBackgroundVocal
                     )
                 )
             }

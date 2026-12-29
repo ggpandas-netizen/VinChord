@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 enum class LyricVocalRole {
     PRIMARY,
     DUET_SECONDARY,
+    CHORUS_GROUP,
     BACKING_VOCAL
 }
 
@@ -12,7 +13,8 @@ enum class LyricVocalRole {
 data class LyricLineExpression(
     val role: LyricVocalRole,
     val displayText: String,
-    val isRightAligned: Boolean
+    val isRightAligned: Boolean,
+    val isCentered: Boolean = false
 )
 
 /**
@@ -27,20 +29,61 @@ object LyricsExpressionAnalyzer {
     const val DEFAULT_INTERLUDE_GAP_MS: Long = 5_000L
     const val HELD_WORD_THRESHOLD_MS: Long = 900L
 
+    private val primaryPrefixRegex = Regex("""^(?:\[?v1]\s*|v1\s*:)\s*""", RegexOption.IGNORE_CASE)
     private val duetPrefixRegex = Regex("""^(?:\[?v2]?|b\s*:|duet\s*:)\s*""", RegexOption.IGNORE_CASE)
+    private val chorusPrefixRegex = Regex("""^(?:\[?(?:v1000|all|both|chorus)]\s*|(?:all|both|chorus)\s*:)\s*""", RegexOption.IGNORE_CASE)
 
     fun classifyLine(line: LyricLine): LyricLineExpression {
         val trimmed = line.text.trim()
         if (trimmed.isEmpty()) {
-            return LyricLineExpression(LyricVocalRole.PRIMARY, "", isRightAligned = false)
+            return LyricLineExpression(LyricVocalRole.PRIMARY, "", isRightAligned = false, isCentered = false)
         }
+
+        // 1. Explicit TTML metadata takes precedence (ttm:role="x-bg" & ttm:agent v1/v2/group)
+        if (line.isBackgroundVocal) {
+            return LyricLineExpression(
+                role = LyricVocalRole.BACKING_VOCAL,
+                displayText = trimmed,
+                isRightAligned = line.agentRole == LyricAgentRole.SECONDARY,
+                isCentered = line.agentRole == LyricAgentRole.GROUP_CHORUS
+            )
+        }
+        if (line.agentRole == LyricAgentRole.GROUP_CHORUS) {
+            return LyricLineExpression(
+                role = LyricVocalRole.CHORUS_GROUP,
+                displayText = trimmed,
+                isRightAligned = false,
+                isCentered = true
+            )
+        }
+        if (line.agentRole == LyricAgentRole.SECONDARY) {
+            return LyricLineExpression(
+                role = LyricVocalRole.DUET_SECONDARY,
+                displayText = trimmed,
+                isRightAligned = true,
+                isCentered = false
+            )
+        }
+
+        // 2. Fallback to LRC text conventions: (...) backing vocals, [V2]/B: duet, [V1] primary, [Chorus]/All: centered
         val isBacking = (trimmed.startsWith("(") && trimmed.endsWith(")")) ||
             (trimmed.startsWith("（") && trimmed.endsWith("）"))
         if (isBacking) {
             return LyricLineExpression(
                 role = LyricVocalRole.BACKING_VOCAL,
                 displayText = trimmed,
-                isRightAligned = false
+                isRightAligned = false,
+                isCentered = false
+            )
+        }
+        val chorusMatch = chorusPrefixRegex.find(trimmed)
+        if (chorusMatch != null) {
+            val cleaned = trimmed.removeRange(chorusMatch.range).trim()
+            return LyricLineExpression(
+                role = LyricVocalRole.CHORUS_GROUP,
+                displayText = cleaned.ifEmpty { trimmed },
+                isRightAligned = false,
+                isCentered = true
             )
         }
         val duetMatch = duetPrefixRegex.find(trimmed)
@@ -49,13 +92,21 @@ object LyricsExpressionAnalyzer {
             return LyricLineExpression(
                 role = LyricVocalRole.DUET_SECONDARY,
                 displayText = cleaned.ifEmpty { trimmed },
-                isRightAligned = true
+                isRightAligned = true,
+                isCentered = false
             )
+        }
+        val primaryMatch = primaryPrefixRegex.find(trimmed)
+        val finalDisplay = if (primaryMatch != null) {
+            trimmed.removeRange(primaryMatch.range).trim().ifEmpty { trimmed }
+        } else {
+            trimmed
         }
         return LyricLineExpression(
             role = LyricVocalRole.PRIMARY,
-            displayText = trimmed,
-            isRightAligned = false
+            displayText = finalDisplay,
+            isRightAligned = false,
+            isCentered = false
         )
     }
 

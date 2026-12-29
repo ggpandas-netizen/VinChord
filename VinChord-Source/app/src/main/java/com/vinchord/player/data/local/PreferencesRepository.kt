@@ -98,6 +98,21 @@ enum class VinylFontOption(val label: String, val tagline: String) {
     GAMBARINO("Gambarino", "Classic display serif")
 }
 enum class PauseBehavior { FULLY_INSERT, PARTIALLY_EXPOSED }
+
+enum class PlayerStageTheme(val label: String, val subtitle: String) {
+    VINYL_SLEEVE("Vinyl Sleeve", "Signature album sleeve with pull-out spinning disc"),
+    OPEN_PLATTER("Open Platter", "Full-stage turntable, rotary scratch-seek & interruptible tonearm"),
+    OPTICAL_DECK("Optical CD / MD", "Translucent jewel case, tilt rainbow sheen, laser sled & slot eject")
+}
+
+enum class DiscMaterial(val label: String, val subtitle: String) {
+    OBSIDIAN_VINYL("Obsidian Vinyl", "Classic matte black microgrooves"),
+    ALBUM_WAX("Translucent Album Wax", "Colored vinyl tinted from the active cover art"),
+    SPLATTER_PRESSING("Splatter Pressing", "Dual-tone marble & splatter collector pressing"),
+    SILVER_CD("Iridescent Silver CD", "Brushed metallic disc with rainbow diffraction"),
+    GOLD_RECORD("Gold Pressing", "Luminous studio collector's gold record")
+}
+
 enum class HoldSkipAction(val label: String) {
     SEEK_5S("Seek ±5s"),
     SEEK_10S("Seek ±10s"),
@@ -220,6 +235,8 @@ data class VinChordSettings(
     val uiTextFont: VinylFontOption = VinylFontOption.SATOSHI,
     val lyricsFont: VinylFontOption = VinylFontOption.SATOSHI,
     val pauseBehavior: PauseBehavior = PauseBehavior.FULLY_INSERT,
+    val playerStageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    val discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
     val manualVinylScrubbing: Boolean = true,
     val reducedMotion: Boolean = false,
     val parallaxDepthEnabled: Boolean = true,
@@ -318,6 +335,8 @@ class PreferencesRepository(private val context: Context) {
         val GLASS_SURFACE_STYLE = stringPreferencesKey("glass_surface_style")
         val HIGH_REFRESH_RATE = booleanPreferencesKey("high_refresh_rate")
         val PAUSE_BEHAVIOR = stringPreferencesKey("pause_behavior")
+        val PLAYER_STAGE_THEME = stringPreferencesKey("player_stage_theme")
+        val DISC_MATERIAL = stringPreferencesKey("disc_material")
         val MANUAL_SCRUB = booleanPreferencesKey("manual_scrub")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val PARALLAX_DEPTH_ENABLED = booleanPreferencesKey("parallax_depth_enabled")
@@ -447,6 +466,8 @@ class PreferencesRepository(private val context: Context) {
             pauseBehavior = runCatching {
                 PauseBehavior.valueOf(prefs[Keys.PAUSE_BEHAVIOR] ?: PauseBehavior.FULLY_INSERT.name)
             }.getOrDefault(PauseBehavior.FULLY_INSERT),
+            playerStageTheme = prefs[Keys.PLAYER_STAGE_THEME]?.let { runCatching { PlayerStageTheme.valueOf(it) }.getOrNull() } ?: PlayerStageTheme.VINYL_SLEEVE,
+            discMaterial = prefs[Keys.DISC_MATERIAL]?.let { runCatching { DiscMaterial.valueOf(it) }.getOrNull() } ?: DiscMaterial.OBSIDIAN_VINYL,
             manualVinylScrubbing = prefs[Keys.MANUAL_SCRUB] ?: true,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             parallaxDepthEnabled = prefs[Keys.PARALLAX_DEPTH_ENABLED] ?: true,
@@ -595,6 +616,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPauseBehavior(behavior: PauseBehavior) {
         context.vinchordDataStore.edit { it[Keys.PAUSE_BEHAVIOR] = behavior.name }
+    }
+
+    suspend fun setPlayerStageTheme(theme: PlayerStageTheme) {
+        context.vinchordDataStore.edit { it[Keys.PLAYER_STAGE_THEME] = theme.name }
+    }
+
+    suspend fun setDiscMaterial(material: DiscMaterial) {
+        context.vinchordDataStore.edit { it[Keys.DISC_MATERIAL] = material.name }
     }
 
     suspend fun setManualVinylScrubbing(enabled: Boolean) {
