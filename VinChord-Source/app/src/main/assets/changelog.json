@@ -1,5 +1,17 @@
 [
   {
+    "versionCode": 338,
+    "versionName": "1.0.0-beta.26",
+    "date": "2026-12-29",
+    "title": "Refined Dark/AMOLED Crystal Glass, Frosted Refraction & Glass Buttons",
+    "highlights": [
+      "Zero Milky Glare on Dark & AMOLED: Replaced Haze's bright light-mode GlassStyle glaze with a deep smoked-crystal dark backdrop so glass panels, bottom bars, and sheets stay rich and sleek over AMOLED black while keeping Light mode airy and readable.",
+      "Hybrid Refraction on Both Glass Modes (Option A): Frosted Glass now combines soft 16dp blur with subtle optical edge light-bending and a crisp Fresnel rim; Glassmorphism delivers clearer 8dp crystal refraction with prismatic edge dispersion.",
+      "Crisp Dark-Mode Text on Glass: Boosted primary and secondary text/icon contrast inside all QuietGlassSurface panels, frosted dialogs (such as Listen on), Mini-Player, and floating navigation pills.",
+      "Glass-Aware Play & Action Buttons: Player Play/Pause, Prev/Next skip pills, Mini-Player Play/Pause, and Home Hero Play pill now adapt to Glassmorphism (crystal glass), Frosted (matte frosted glass), and Material (classic solid fill)."
+    ]
+  },
+  {
     "versionCode": 337,
     "versionName": "1.0.0-beta.25",
     "date": "2026-12-29",

@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
+import com.vinchord.player.ui.components.liquidGlassRimOverlay
+import com.vinchord.player.ui.theme.LocalGlassSurfaceStyle
+import com.vinchord.player.ui.theme.GlassSurfaceStyle
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 
@@ -1135,13 +1138,47 @@ private fun WideEditorialHeroCarousel(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    val pillBg = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
-                                    val pillFg = if (isDark) Color(0xFF121212) else Color.White
+                                    val heroGlassStyle = LocalGlassSurfaceStyle.current
+                                    val pillShape = RoundedCornerShape(50)
+                                    val pillBg = when (heroGlassStyle) {
+                                        GlassSurfaceStyle.GLASSMORPHISM -> if (useLightHeroInk) {
+                                            Color(0xFF121620).copy(alpha = 0.44f)
+                                        } else {
+                                            Color.White.copy(alpha = 0.42f)
+                                        }
+                                        GlassSurfaceStyle.FROSTED -> if (useLightHeroInk) {
+                                            Color(0xFF161922).copy(alpha = 0.62f)
+                                        } else {
+                                            Color(0xFFF4F1EA).copy(alpha = 0.68f)
+                                        }
+                                        GlassSurfaceStyle.MATERIAL -> if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
+                                    }
+                                    val pillFg = when (heroGlassStyle) {
+                                        GlassSurfaceStyle.GLASSMORPHISM, GlassSurfaceStyle.FROSTED -> {
+                                            if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
+                                        }
+                                        GlassSurfaceStyle.MATERIAL -> if (isDark) Color(0xFF121212) else Color.White
+                                    }
                                     Surface(
                                         onClick = { onPlayIndex(realIdx) },
-                                        shape = RoundedCornerShape(50),
+                                        shape = pillShape,
                                         color = pillBg,
-                                        contentColor = pillFg
+                                        contentColor = pillFg,
+                                        modifier = when (heroGlassStyle) {
+                                            GlassSurfaceStyle.GLASSMORPHISM -> Modifier.liquidGlassRimOverlay(
+                                                shape = pillShape,
+                                                isDarkSurface = useLightHeroInk,
+                                                rimWidth = 1.15.dp,
+                                                rainbowIntensity = 0.28f
+                                            )
+                                            GlassSurfaceStyle.FROSTED -> Modifier.liquidGlassRimOverlay(
+                                                shape = pillShape,
+                                                isDarkSurface = useLightHeroInk,
+                                                rimWidth = 0.95.dp,
+                                                rainbowIntensity = 0.08f
+                                            )
+                                            GlassSurfaceStyle.MATERIAL -> Modifier
+                                        }
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,

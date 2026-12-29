@@ -178,36 +178,36 @@ data class QuietGlassTokens(
 object QuietGlassDefaults {
     // 2026 Haze 2.2.0 frosted + Liquid Glass tokens with subtle OLED anti-banding micro-grain
     val Light = QuietGlassTokens(
-        blurRadius = 22.dp,
-        tintColor = Color(0xFFF3EFE6).copy(alpha = 0.60f),
-        liquidTintColor = Color.White.copy(alpha = 0.12f),
+        blurRadius = 16.dp,
+        tintColor = Color(0xFFF4F1EA).copy(alpha = 0.58f),
+        liquidTintColor = Color.White.copy(alpha = 0.24f),
         fallbackColor = Color(0xFFEBE7DE).copy(alpha = 0.92f),
-        borderColor = Color(0xFF161513).copy(alpha = 0.09f),
+        borderColor = Color(0xFF161513).copy(alpha = 0.10f),
         ambientShadowColor = Color(0xFF161513).copy(alpha = 0.09f),
         spotShadowColor = Color(0xFF161513).copy(alpha = 0.12f),
-        noiseFactor = 0.025f
+        noiseFactor = 0.022f
     )
 
     val Dark = QuietGlassTokens(
-        blurRadius = 22.dp,
-        tintColor = Color(0xFF181A20).copy(alpha = 0.58f),
-        liquidTintColor = Color.White.copy(alpha = 0.035f),
-        fallbackColor = Color(0xFF1C1E24).copy(alpha = 0.93f),
-        borderColor = Color.White.copy(alpha = 0.10f),
-        ambientShadowColor = Color.Black.copy(alpha = 0.30f),
-        spotShadowColor = Color.Black.copy(alpha = 0.36f),
-        noiseFactor = 0.028f
+        blurRadius = 16.dp,
+        tintColor = Color(0xFF14161D).copy(alpha = 0.60f),
+        liquidTintColor = Color(0xFF10131B).copy(alpha = 0.44f),
+        fallbackColor = Color(0xFF181B22).copy(alpha = 0.94f),
+        borderColor = Color.White.copy(alpha = 0.14f),
+        ambientShadowColor = Color.Black.copy(alpha = 0.32f),
+        spotShadowColor = Color.Black.copy(alpha = 0.38f),
+        noiseFactor = 0.024f
     )
 
     val Amoled = QuietGlassTokens(
-        blurRadius = 22.dp,
-        tintColor = Color(0xFF0A0C10).copy(alpha = 0.64f),
-        liquidTintColor = Color.White.copy(alpha = 0.03f),
-        fallbackColor = Color(0xFF0E1015).copy(alpha = 0.95f),
-        borderColor = Color.White.copy(alpha = 0.11f),
+        blurRadius = 16.dp,
+        tintColor = Color(0xFF0A0C11).copy(alpha = 0.64f),
+        liquidTintColor = Color(0xFF090B10).copy(alpha = 0.50f),
+        fallbackColor = Color(0xFF0D0F15).copy(alpha = 0.95f),
+        borderColor = Color.White.copy(alpha = 0.15f),
         ambientShadowColor = Color.Black.copy(alpha = 0.50f),
         spotShadowColor = Color.Black.copy(alpha = 0.58f),
-        noiseFactor = 0.028f
+        noiseFactor = 0.024f
     )
 
     @Composable
@@ -278,26 +278,24 @@ fun QuietGlassSurface(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         resolvedBlur > 0.dp
 
-    val blurStyle = remember(resolvedBlur, themeBg, resolvedTint, resolvedFallback, tokens.noiseFactor, progressive) {
+    val effectiveBlurRadius = when (surfaceStyle) {
+        GlassSurfaceStyle.GLASSMORPHISM -> (resolvedBlur * 0.52f).coerceIn(6.dp, 11.dp)
+        else -> resolvedBlur
+    }
+    val effectiveBackdropTint = when (surfaceStyle) {
+        GlassSurfaceStyle.GLASSMORPHISM -> resolvedLiquidTint
+        else -> resolvedTint
+    }
+
+    val blurStyle = remember(effectiveBlurRadius, themeBg, effectiveBackdropTint, resolvedFallback, tokens.noiseFactor, progressive) {
         HazeBlurStyle {
             blurEnabled(true)
-            blurRadius(resolvedBlur)
+            blurRadius(effectiveBlurRadius)
             backgroundColor(themeBg)
-            colorEffects(listOf(HazeColorEffect.tint(resolvedTint)))
+            colorEffects(listOf(HazeColorEffect.tint(effectiveBackdropTint)))
             fallbackColorEffect(HazeColorEffect.tint(resolvedFallback))
             noiseFactor(tokens.noiseFactor)
             progressive(progressive)
-        }
-    }
-
-    val liquidGlassStyle = remember(shape, resolvedLiquidTint, resolvedFallback) {
-        GlassStyle.regular.then {
-            tint(resolvedLiquidTint)
-            backgroundColor(Color.Transparent)
-            fallbackColor(resolvedFallback)
-            if (shape is RoundedCornerShape) {
-                shape(shape)
-            }
         }
     }
 
@@ -341,21 +339,14 @@ fun QuietGlassSurface(
                 surfaceStyle == GlassSurfaceStyle.MATERIAL -> {
                     Modifier.background(color = materialTonalBg, shape = shape)
                 }
-                useHardwareBlur && hazeState != null && effectiveGlassMode != QuietGlassMode.LIQUID_GLASS -> {
-                    Modifier.hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = blurStyle,
-                        performanceMode = resolvedPerformanceMode
-                    )
-                }
-                useHardwareBlur && hazeState != null && effectiveGlassMode == QuietGlassMode.LIQUID_GLASS -> {
-                    // Backdrop refraction + AGSL dispersion runs on dedicated sibling backdrop Box below
-                    // so foreground icons and text remain 100% razor-sharp.
+                useHardwareBlur && hazeState != null -> {
+                    // Both FROSTED and GLASSMORPHISM run blur + AGSL edge refraction on the dedicated
+                    // sibling backdrop Box below so foreground icons and text stay 100% razor-sharp.
                     Modifier
                 }
                 surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM -> {
                     Modifier.background(
-                        color = if (isDarkSurface) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.42f),
+                        color = if (isDarkSurface) Color(0xFF10131B).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.56f),
                         shape = shape
                     )
                 }
@@ -380,7 +371,13 @@ fun QuietGlassSurface(
                         Modifier.border(width = borderWidth, color = materialOutline, shape = shape)
                     }
                     GlassSurfaceStyle.FROSTED -> {
-                        Modifier.border(width = borderWidth, color = resolvedBorder, shape = shape)
+                        Modifier.liquidGlassRimOverlay(
+                            shape = shape,
+                            isDarkSurface = isDarkSurface,
+                            rimWidth = (borderWidth + 0.2.dp),
+                            rainbowIntensity = 0.08f,
+                            enableSpecular = true
+                        )
                     }
                 }
             } else {
@@ -388,31 +385,48 @@ fun QuietGlassSurface(
             }
         )
 
+    val glassColorScheme = if (isDarkSurface && surfaceStyle != GlassSurfaceStyle.MATERIAL) {
+        MaterialTheme.colorScheme.copy(
+            onSurface = Color(0xFFF6F7FB),
+            onSurfaceVariant = Color(0xFFCED3DF)
+        )
+    } else {
+        MaterialTheme.colorScheme
+    }
+    val resolvedContentColor = if (isDarkSurface && surfaceStyle != GlassSurfaceStyle.MATERIAL && contentColor == MaterialTheme.colorScheme.onSurface) {
+        Color(0xFFF6F7FB)
+    } else {
+        contentColor
+    }
+
     Box(modifier = surfaceModifier, contentAlignment = contentAlignment) {
-        if (useHardwareBlur && hazeState != null && effectiveGlassMode == QuietGlassMode.LIQUID_GLASS) {
+        if (useHardwareBlur && hazeState != null) {
+            val isCrystalGlass = surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .hazeGlass(
+                    .hazeBlur(
                         input = HazeInput.Sources(hazeState),
-                        style = liquidGlassStyle,
+                        style = blurStyle,
                         performanceMode = resolvedPerformanceMode
                     )
                     .liquidGlassRefractionEffect(
                         shape = shape,
-                        refractionDp = 8.5.dp,
-                        rimWidthDp = 14.dp,
-                        dispersion = 1.40f,
-                        vibrancy = 1.24f,
-                        fresnelStrength = 0.78f,
-                        tintColor = Color.White,
-                        tintAlpha = if (isDarkSurface) 0.03f else 0.10f,
+                        refractionDp = if (isCrystalGlass) 9.0.dp else 5.5.dp,
+                        rimWidthDp = if (isCrystalGlass) 14.dp else 12.dp,
+                        dispersion = if (isCrystalGlass) 1.35f else 0.35f,
+                        vibrancy = if (isCrystalGlass) 1.24f else 1.14f,
+                        fresnelStrength = if (isCrystalGlass) 0.70f else 0.48f,
+                        tintColor = if (isDarkSurface) Color(0xFF0E1118) else Color.White,
+                        tintAlpha = if (isDarkSurface) 0.04f else if (isCrystalGlass) 0.08f else 0.03f,
                         enabled = !lowPower
                     )
             )
         }
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            content()
+        MaterialTheme(colorScheme = glassColorScheme) {
+            CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+                content()
+            }
         }
     }
 }

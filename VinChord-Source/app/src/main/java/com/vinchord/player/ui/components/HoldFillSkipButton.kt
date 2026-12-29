@@ -77,12 +77,14 @@ fun HoldFillSkipButton(
     var isHolding by remember { mutableStateOf(false) }
 
     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val useLiquidGlass = liquidGlass || LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val useLiquidGlass = liquidGlass || surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
+    val useFrostedGlass = !useLiquidGlass && surfaceStyle == GlassSurfaceStyle.FROSTED
     val pillShape = RoundedCornerShape(28.dp)
-    val baseBg = if (useLiquidGlass) {
-        if (isDarkSurface) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.34f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+    val baseBg = when {
+        useLiquidGlass -> if (isDarkSurface) Color(0xFF121620).copy(alpha = 0.46f) else Color.White.copy(alpha = 0.38f)
+        useFrostedGlass -> if (isDarkSurface) Color(0xFF181C26).copy(alpha = 0.64f) else Color(0xFFF3EFE6).copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val fillBg = MaterialTheme.colorScheme.primary
     val baseIconColor = MaterialTheme.colorScheme.onBackground
@@ -103,14 +105,21 @@ fun HoldFillSkipButton(
             }
             .clip(pillShape)
             .then(
-                if (useLiquidGlass) {
-                    Modifier.liquidGlassRimOverlay(
+                when {
+                    useLiquidGlass -> Modifier.liquidGlassRimOverlay(
                         shape = pillShape,
                         isDarkSurface = isDarkSurface,
                         rimWidth = 1.1.dp,
                         rainbowIntensity = 0.28f
                     )
-                } else Modifier
+                    useFrostedGlass -> Modifier.liquidGlassRimOverlay(
+                        shape = pillShape,
+                        isDarkSurface = isDarkSurface,
+                        rimWidth = 0.95.dp,
+                        rainbowIntensity = 0.08f
+                    )
+                    else -> Modifier
+                }
             )
             .pointerInput(Unit) {
                 awaitEachGesture {

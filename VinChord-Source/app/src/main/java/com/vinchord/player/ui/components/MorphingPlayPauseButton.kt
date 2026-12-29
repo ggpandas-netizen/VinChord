@@ -1,6 +1,13 @@
 package com.vinchord.player.ui.components
 
 import android.content.Context
+import com.vinchord.player.ui.theme.LocalGlassSurfaceStyle
+import com.vinchord.player.ui.theme.GlassSurfaceStyle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.border
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -122,8 +129,39 @@ fun MorphingPlayPauseButton(
 ) {
     val motionPrefs = LocalMotionPrefs.current
     val effectiveReduced = reducedMotion || motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
-    val activeBg = if (isPlaying) accentColor else accentColor.copy(alpha = 0.86f)
-    val autoFg = if (accentColor.luminance() > 0.56f) Color(0xFF141312) else Color.White
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val isDarkSurface = forceDarkSurface || MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    val activeBg = when (surfaceStyle) {
+        GlassSurfaceStyle.GLASSMORPHISM -> {
+            val base = if (isDarkSurface) Color(0xFF121620) else Color.White
+            val mixAlpha = if (isPlaying) 0.30f else 0.22f
+            Color(
+                red = base.red * (1f - mixAlpha) + accentColor.red * mixAlpha,
+                green = base.green * (1f - mixAlpha) + accentColor.green * mixAlpha,
+                blue = base.blue * (1f - mixAlpha) + accentColor.blue * mixAlpha,
+                alpha = if (isDarkSurface) 0.56f else 0.62f
+            )
+        }
+        GlassSurfaceStyle.FROSTED -> {
+            val base = if (isDarkSurface) Color(0xFF181C26) else Color(0xFFF3EFE6)
+            val mixAlpha = if (isPlaying) 0.24f else 0.16f
+            Color(
+                red = base.red * (1f - mixAlpha) + accentColor.red * mixAlpha,
+                green = base.green * (1f - mixAlpha) + accentColor.green * mixAlpha,
+                blue = base.blue * (1f - mixAlpha) + accentColor.blue * mixAlpha,
+                alpha = if (isDarkSurface) 0.72f else 0.78f
+            )
+        }
+        GlassSurfaceStyle.MATERIAL -> if (isPlaying) accentColor else accentColor.copy(alpha = 0.86f)
+    }
+
+    val autoFg = when (surfaceStyle) {
+        GlassSurfaceStyle.GLASSMORPHISM, GlassSurfaceStyle.FROSTED -> {
+            if (isDarkSurface) Color(0xFFFDFBF7) else Color(0xFF141312)
+        }
+        GlassSurfaceStyle.MATERIAL -> if (accentColor.luminance() > 0.56f) Color(0xFF141312) else Color.White
+    }
 
     val bgColorState = animateColorAsState(
         targetValue = activeBg,
@@ -165,6 +203,26 @@ fun MorphingPlayPauseButton(
                 scaleX = s
                 scaleY = s
             }
+            .clip(CircleShape)
+            .then(
+                when (surfaceStyle) {
+                    GlassSurfaceStyle.GLASSMORPHISM -> Modifier.liquidGlassRimOverlay(
+                        shape = CircleShape,
+                        isDarkSurface = isDarkSurface,
+                        rimWidth = 1.25.dp,
+                        rainbowIntensity = 0.30f,
+                        enableSpecular = true
+                    )
+                    GlassSurfaceStyle.FROSTED -> Modifier.liquidGlassRimOverlay(
+                        shape = CircleShape,
+                        isDarkSurface = isDarkSurface,
+                        rimWidth = 1.0.dp,
+                        rainbowIntensity = 0.08f,
+                        enableSpecular = true
+                    )
+                    GlassSurfaceStyle.MATERIAL -> Modifier
+                }
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             val leftPath = remember { Path() }
@@ -173,6 +231,19 @@ fun MorphingPlayPauseButton(
             Canvas(modifier = Modifier.size(buttonSize)) {
                 // Draw circular button fill in GPU draw phase (zero Surface recomposition per frame)
                 drawCircle(color = bgColorState.value)
+                if (surfaceStyle != GlassSurfaceStyle.MATERIAL) {
+                    // Subtle optical dome highlight for glass depth
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM) (if (isDarkSurface) 0.22f else 0.45f) else (if (isDarkSurface) 0.12f else 0.28f)),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.32f, size.height * 0.26f),
+                            radius = size.minDimension * 0.65f
+                        )
+                    )
+                }
             }
 
             Canvas(modifier = Modifier.size(iconSize)) {
