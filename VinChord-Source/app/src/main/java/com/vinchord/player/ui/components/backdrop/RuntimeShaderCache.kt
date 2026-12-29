@@ -14,7 +14,7 @@ package com.vinchord.player.ui.components.backdrop
 
 sealed interface RuntimeShaderCache {
 
-    fun obtainRuntimeShader(key: String, @Language("AGSL") string: String): RuntimeShader
+    fun obtainRuntimeShader(key: String, string: String): RuntimeShader
 }
 
 internal class RuntimeShaderCacheImpl : RuntimeShaderCache {

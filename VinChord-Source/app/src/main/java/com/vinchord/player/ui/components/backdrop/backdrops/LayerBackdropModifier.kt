@@ -110,7 +110,7 @@ private class LayerBackdropNode(
         // One recording per source, read in the draw phase so every frame of a transition redraws it.
         val layer = source.layer
         if (layer == null || layer.isReleased) {
-            if (layer != null) app.myspoti.host.android.Logbook.log("glass: backdrop source drawn after release, drawing the page directly")
+            if (layer != null) android.util.Log.w("VinChordGlass", "backdrop source drawn after release, drawing the page directly")
             return drawContent()
         }
         recordLayer(this@LayerBackdropNode, layer) { backdrop.onDraw(this@draw) }

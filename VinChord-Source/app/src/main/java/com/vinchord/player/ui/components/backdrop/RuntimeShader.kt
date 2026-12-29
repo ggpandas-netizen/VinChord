@@ -17,7 +17,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-fun RuntimeShader(@Language("AGSL") shaderString: String): RuntimeShader {
+fun RuntimeShader(shaderString: String): RuntimeShader {
     val shader = android.graphics.RuntimeShader(shaderString)
     return AndroidRuntimeShader(shader)
 }

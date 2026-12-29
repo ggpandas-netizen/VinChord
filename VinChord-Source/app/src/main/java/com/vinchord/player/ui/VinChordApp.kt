@@ -5,6 +5,7 @@ import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdro
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import android.os.Build
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
