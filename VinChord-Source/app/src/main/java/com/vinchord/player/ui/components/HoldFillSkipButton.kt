@@ -79,13 +79,8 @@ fun HoldFillSkipButton(
     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surfaceStyle = LocalGlassSurfaceStyle.current
     val useLiquidGlass = liquidGlass || surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
-    val useFrostedGlass = !useLiquidGlass && surfaceStyle == GlassSurfaceStyle.FROSTED
     val pillShape = RoundedCornerShape(28.dp)
-    val baseBg = when {
-        useLiquidGlass -> if (isDarkSurface) Color(0xFF121620).copy(alpha = 0.46f) else Color.White.copy(alpha = 0.38f)
-        useFrostedGlass -> if (isDarkSurface) Color(0xFF181C26).copy(alpha = 0.64f) else Color(0xFFF3EFE6).copy(alpha = 0.72f)
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
+    val baseBg = if (useLiquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant
     val fillBg = MaterialTheme.colorScheme.primary
     val baseIconColor = MaterialTheme.colorScheme.onBackground
     val filledIconColor = MaterialTheme.colorScheme.onPrimary
@@ -104,23 +99,7 @@ fun HoldFillSkipButton(
                 }
             }
             .clip(pillShape)
-            .then(
-                when {
-                    useLiquidGlass -> Modifier.liquidGlassRimOverlay(
-                        shape = pillShape,
-                        isDarkSurface = isDarkSurface,
-                        rimWidth = 1.1.dp,
-                        rainbowIntensity = 0.28f
-                    )
-                    useFrostedGlass -> Modifier.liquidGlassRimOverlay(
-                        shape = pillShape,
-                        isDarkSurface = isDarkSurface,
-                        rimWidth = 0.95.dp,
-                        rainbowIntensity = 0.08f
-                    )
-                    else -> Modifier
-                }
-            )
+
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -200,6 +179,14 @@ fun HoldFillSkipButton(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
+            if (useLiquidGlass) {
+                QuietGlassSurface(
+                    shape = pillShape,
+                    shadowElevation = 2.dp,
+                    borderWidth = 0.8.dp,
+                    modifier = Modifier.fillMaxSize()
+                ) {}
+            }
             // Read fillAnim.value exclusively in Draw phase (zero per-frame recomposition while holding)
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val f = fillAnim.value

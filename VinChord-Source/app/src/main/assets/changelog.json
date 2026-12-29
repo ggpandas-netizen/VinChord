@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 339,
+    "versionName": "1.0.0-beta.27",
+    "date": "2026-12-29",
+    "title": "Physics-Accurate Liquid Glass Refraction & Clean Frosted Restoration",
+    "highlights": [
+      "True Snell's Law Liquid Glass (Glassmorphism): Upgraded the AGSL RuntimeShader with a real spherical convex-lens cross-section, strong 22dp edge light-bending over ultra-clear 3.5dp crystal blur, and genuine environment-driven RGB chromatic dispersion—removing all hardcoded tints and painted rainbows so the glass reacts naturally to album artwork and scrolling text behind it.",
+      "Original Frosted Glass Restored: Reverted Frosted Glass panels back to calm, pure matte frosted blur (22dp) with crisp dark-mode text contrast and original solid Play/Skip/Hero buttons.",
+      "Real Environment-Reactive Glass Buttons: In Glassmorphism mode, Player Play/Pause, Prev/Next skip pills, Mini-Player Play/Pause, and the Home Hero Play button now sample the live Haze backdrop behind them with real optical refraction instead of hardcoded translucent fills."
+    ]
+  },
+  {
     "versionCode": 338,
     "versionName": "1.0.0-beta.26",
     "date": "2026-12-29",

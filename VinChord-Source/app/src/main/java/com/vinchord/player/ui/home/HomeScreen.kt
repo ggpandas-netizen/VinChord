@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
+import com.vinchord.player.ui.components.QuietGlassSurface
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
 import com.vinchord.player.ui.components.liquidGlassRimOverlay
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.data.local.GlassSurfaceStyle
@@ -745,9 +748,20 @@ private fun WideEditorialHeroCarousel(
                 }
             )
     ) {
+        val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
+        val heroBackdropHazeState = remember { HazeState() }
+
         // Blurred Album Art full-bleed backdrop (spans softly behind header + hero and dissolves into background)
         if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
-            Box(modifier = Modifier.matchParentSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM) {
+                            Modifier.hazeSource(state = heroBackdropHazeState)
+                        } else Modifier
+                    )
+            ) {
                 Crossfade(
                     targetState = activeTrack.displaySleeveUri,
                     animationSpec = tween(durationMillis = if (reducedMotion) 0 else 600),
@@ -1140,66 +1154,69 @@ private fun WideEditorialHeroCarousel(
                                     Spacer(modifier = Modifier.height(10.dp))
                                     val heroGlassStyle = LocalGlassSurfaceStyle.current
                                     val pillShape = RoundedCornerShape(50)
-                                    val pillBg = when (heroGlassStyle) {
-                                        GlassSurfaceStyle.GLASSMORPHISM -> if (useLightHeroInk) {
-                                            Color(0xFF121620).copy(alpha = 0.44f)
-                                        } else {
-                                            Color.White.copy(alpha = 0.42f)
-                                        }
-                                        GlassSurfaceStyle.FROSTED -> if (useLightHeroInk) {
-                                            Color(0xFF161922).copy(alpha = 0.62f)
-                                        } else {
-                                            Color(0xFFF4F1EA).copy(alpha = 0.68f)
-                                        }
-                                        GlassSurfaceStyle.MATERIAL -> if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
-                                    }
-                                    val pillFg = when (heroGlassStyle) {
-                                        GlassSurfaceStyle.GLASSMORPHISM, GlassSurfaceStyle.FROSTED -> {
-                                            if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
-                                        }
-                                        GlassSurfaceStyle.MATERIAL -> if (isDark) Color(0xFF121212) else Color.White
-                                    }
-                                    Surface(
-                                        onClick = { onPlayIndex(realIdx) },
-                                        shape = pillShape,
-                                        color = pillBg,
-                                        contentColor = pillFg,
-                                        modifier = when (heroGlassStyle) {
-                                            GlassSurfaceStyle.GLASSMORPHISM -> Modifier.liquidGlassRimOverlay(
-                                                shape = pillShape,
-                                                isDarkSurface = useLightHeroInk,
-                                                rimWidth = 1.15.dp,
-                                                rainbowIntensity = 0.28f
-                                            )
-                                            GlassSurfaceStyle.FROSTED -> Modifier.liquidGlassRimOverlay(
-                                                shape = pillShape,
-                                                isDarkSurface = useLightHeroInk,
-                                                rimWidth = 0.95.dp,
-                                                rainbowIntensity = 0.08f
-                                            )
-                                            GlassSurfaceStyle.MATERIAL -> Modifier
-                                        }
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                    if (heroGlassStyle == GlassSurfaceStyle.GLASSMORPHISM && heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
+                                        val glassPillFg = if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
+                                        QuietGlassSurface(
+                                            shape = pillShape,
+                                            hazeState = heroBackdropHazeState,
+                                            shadowElevation = 4.dp,
+                                            borderWidth = 0.85.dp,
+                                            contentColor = glassPillFg,
+                                            modifier = Modifier.clickable { onPlayIndex(realIdx) }
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.PlayArrow,
-                                                contentDescription = null,
-                                                tint = washColor.value,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Text(
-                                                text = heroActionLabel,
-                                                fontFamily = fontRoles.uiText,
-                                                fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = glassPillFg,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = heroActionLabel,
+                                                    fontFamily = fontRoles.uiText,
+                                                    fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
+                                                    color = glassPillFg,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        val pillBg = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
+                                        val pillFg = if (isDark) Color(0xFF121212) else Color.White
+                                        Surface(
+                                            onClick = { onPlayIndex(realIdx) },
+                                            shape = pillShape,
+                                            color = pillBg,
+                                            contentColor = pillFg
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = washColor.value,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = heroActionLabel,
+                                                    fontFamily = fontRoles.uiText,
+                                                    fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
                                     }
                                 }
