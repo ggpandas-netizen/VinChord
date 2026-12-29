@@ -80,7 +80,7 @@ fun LiquidGlassStage(
 
     val liftProgress by animateFloatAsState(
         targetValue = if (playWhenReady && hasActiveTrack) 1f else 0f,
-        animationSpec = if (reducedMotion) Motion.reduced() else Motion.mediumSpring(),
+        animationSpec = if (reducedMotion) Motion.reduced() else Motion.sheet(),
         label = "liquidGlassLift"
     )
 
@@ -90,7 +90,7 @@ fun LiquidGlassStage(
         label = "liquidGlassAccent"
     )
 
-    val sleeveReq = rememberVinylArtRequest(sleeveArtworkUri, VinylArtBucket.HERO_SLEEVE)
+    val sleeveReq = rememberVinylArtRequest(sleeveArtworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320)
     val shadowTextures = remember { StageShadowTextures.obtain() }
     val stageSizeDp = (configuration.screenWidthDp * 0.78f).coerceIn(248f, 332f).dp
 
