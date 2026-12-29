@@ -294,7 +294,7 @@ fun MiniPlayerBar(
                         PlayerStageTheme.OPTICAL_DECK -> {
                             OpticalJewelCaseSurface(
                                 artworkUri = track.displaySleeveUri,
-                                rotationProvider = { spin.angle },
+                                rotationProvider = { spin.opticalAngle },
                                 discMaterial = discMaterial,
                                 reducedMotion = reducedMotion,
                                 cornerRadiusDp = 3f,

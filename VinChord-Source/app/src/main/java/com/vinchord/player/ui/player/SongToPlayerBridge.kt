@@ -452,16 +452,29 @@ fun SleeveFlightBridgeOverlay(
                 (lerp(0.10f, stageLift, p) + arcSin * 0.18f).coerceIn(0f, 1f)
             }
 
-            drawCachedSleeveShadow(
-                shadows = shadowTextures,
-                centerX = curCx,
-                centerY = curCy,
-                sleeveSidePx = curSide,
-                lift = shadowLift,
-                strength = shadowStrength,
-                tintedShadow = computeTintedShadowColor(stageAccent, isDark),
-                isDark = isDark
-            )
+            if (stageTheme == PlayerStageTheme.OPEN_PLATTER) {
+                drawCachedDiscShadow(
+                    shadows = shadowTextures,
+                    centerX = curCx,
+                    centerY = curCy,
+                    discDiameterPx = curSide,
+                    lift = shadowLift,
+                    strength = shadowStrength,
+                    tintedShadow = computeTintedShadowColor(stageAccent, isDark),
+                    isDark = isDark
+                )
+            } else {
+                drawCachedSleeveShadow(
+                    shadows = shadowTextures,
+                    centerX = curCx,
+                    centerY = curCy,
+                    sleeveSidePx = curSide,
+                    lift = shadowLift,
+                    strength = shadowStrength,
+                    tintedShadow = computeTintedShadowColor(stageAccent, isDark),
+                    isDark = isDark
+                )
+            }
         }
 
         Box(
@@ -543,7 +556,7 @@ fun SleeveFlightBridgeOverlay(
                 PlayerStageTheme.OPTICAL_DECK -> {
                     OpticalJewelCaseSurface(
                         artworkUri = req.artworkUri,
-                        rotationProvider = { spin?.angle ?: 0f },
+                        rotationProvider = { spin?.opticalAngle ?: 0f },
                         discMaterial = discMaterial,
                         cornerRadiusDp = 5f,
                         isMini = false,
@@ -624,16 +637,29 @@ fun ScrubbableSleeveToDiscOverlay(
             val shadowStrength = (1f - c * 0.90f).coerceIn(0f, 1f)
             val shadowLift = lerp(stageLift, 0f, c)
 
-            drawCachedSleeveShadow(
-                shadows = shadowTextures,
-                centerX = curCx,
-                centerY = curCy,
-                sleeveSidePx = curSide,
-                lift = shadowLift,
-                strength = shadowStrength,
-                tintedShadow = computeTintedShadowColor(stageAccent, isDark),
-                isDark = isDark
-            )
+            if (stageTheme == PlayerStageTheme.OPEN_PLATTER) {
+                drawCachedDiscShadow(
+                    shadows = shadowTextures,
+                    centerX = curCx,
+                    centerY = curCy,
+                    discDiameterPx = curSide,
+                    lift = shadowLift,
+                    strength = shadowStrength,
+                    tintedShadow = computeTintedShadowColor(stageAccent, isDark),
+                    isDark = isDark
+                )
+            } else {
+                drawCachedSleeveShadow(
+                    shadows = shadowTextures,
+                    centerX = curCx,
+                    centerY = curCy,
+                    sleeveSidePx = curSide,
+                    lift = shadowLift,
+                    strength = shadowStrength,
+                    tintedShadow = computeTintedShadowColor(stageAccent, isDark),
+                    isDark = isDark
+                )
+            }
         }
 
         Box(
@@ -689,7 +715,7 @@ fun ScrubbableSleeveToDiscOverlay(
                 PlayerStageTheme.OPTICAL_DECK -> {
                     OpticalJewelCaseSurface(
                         artworkUri = artworkUri,
-                        rotationProvider = { spin?.angle ?: 0f },
+                        rotationProvider = { spin?.opticalAngle ?: 0f },
                         discMaterial = discMaterial,
                         cornerRadiusDp = 5f,
                         isMini = false,

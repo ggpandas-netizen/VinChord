@@ -16,8 +16,8 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 330
-        versionName = "1.0.0-beta.18"
+        versionCode = 332
+        versionName = "1.0.0-beta.20"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
 
