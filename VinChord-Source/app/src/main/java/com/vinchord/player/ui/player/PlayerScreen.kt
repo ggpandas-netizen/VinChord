@@ -2416,6 +2416,7 @@ fun PlayerScreen(
                     onCycleAbRepeat = onCycleAbRepeat,
                     onOpenRating = { if (track != null) showRatingDialog = true },
                     onOpenTrackStudio = { if (track != null) showMetadataDialog = true },
+                    liquidGlass = settings.playerStageTheme == com.vinchord.player.data.local.PlayerStageTheme.LIQUID_GLASS,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
@@ -2511,10 +2512,12 @@ fun PlayerScreen(
                         }
                     }
 
+                    val isLiquidGlassStage = settings.playerStageTheme == com.vinchord.player.data.local.PlayerStageTheme.LIQUID_GLASS
                     HoldFillSkipButton(
                         icon = Icons.Default.SkipPrevious,
                         contentDescription = "Previous track",
                         fillLeftToRight = false,
+                        liquidGlass = isLiquidGlassStage,
                         onTap = onPrevious,
                         onHoldStart = { triggerHoldStep(isForward = false) },
                         onHoldRepeat = {
@@ -2544,6 +2547,7 @@ fun PlayerScreen(
                         icon = Icons.Default.SkipNext,
                         contentDescription = "Next track",
                         fillLeftToRight = true,
+                        liquidGlass = isLiquidGlassStage,
                         onTap = onNext,
                         onHoldStart = { triggerHoldStep(isForward = true) },
                         onHoldRepeat = {

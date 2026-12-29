@@ -1,5 +1,19 @@
 [
   {
+    "versionCode": 334,
+    "versionName": "1.0.0-beta.22",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-334",
+    "publishedAt": "2026-12-29",
+    "summary": "Physics-Real Liquid Glass Player Theme, AGSL Rainbow Lens Optics & Zero-Smoky Glassmorphism Upgrade",
+    "notes": [
+      "Added the new Liquid Glass player stage theme: a minimalist, uncluttered player stage framing your album artwork in VinChord's signature 18dp sleeve corners with a floating GPU-cached shadow, tilt-reactive optical glass bezel, and prismatic Liquid Glass player controls.",
+      "Built a zero-dependency Android 13+ (API 33+) GPU AGSL RuntimeShader engine (LiquidGlassOptics) featuring convex-squircle SDF Snell's-law edge refraction, RGB chromatic dispersion (rainbow lens edge caustics), pre-tint vibrancy boost, and opposing diagonal Fresnel specular rims—with a clean API 29-32 fallback.",
+      "Upgraded global Glassmorphism surfaces in QuietGlassSurface to adopt the crystal-clear Liquid Glass optics, eliminating the old 18%-20% smoky charcoal tint while keeping Haze Frosted surfaces and Material surfaces 100% untouched.",
+      "Engineered for locked 120Hz fluidity: RuntimeShader instances are reused with draw-phase-only uniform updates (zero recompositions), automatic single-tap fastMode during swipe/fling gestures and Low Battery Mode, and foreground text/icons kept on a separate layer so they stay razor-sharp."
+    ]
+  },
+  {
     "versionCode": 320,
     "versionName": "1.0.0-beta.8",
     "channel": "BETA",

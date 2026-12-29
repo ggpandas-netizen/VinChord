@@ -180,7 +180,7 @@ object QuietGlassDefaults {
     val Light = QuietGlassTokens(
         blurRadius = 22.dp,
         tintColor = Color(0xFFF3EFE6).copy(alpha = 0.60f),
-        liquidTintColor = Color(0xFFF3EFE6).copy(alpha = 0.16f),
+        liquidTintColor = Color.White.copy(alpha = 0.12f),
         fallbackColor = Color(0xFFEBE7DE).copy(alpha = 0.92f),
         borderColor = Color(0xFF161513).copy(alpha = 0.09f),
         ambientShadowColor = Color(0xFF161513).copy(alpha = 0.09f),
@@ -191,7 +191,7 @@ object QuietGlassDefaults {
     val Dark = QuietGlassTokens(
         blurRadius = 22.dp,
         tintColor = Color(0xFF181A20).copy(alpha = 0.58f),
-        liquidTintColor = Color(0xFF181A20).copy(alpha = 0.18f),
+        liquidTintColor = Color.White.copy(alpha = 0.035f),
         fallbackColor = Color(0xFF1C1E24).copy(alpha = 0.93f),
         borderColor = Color.White.copy(alpha = 0.10f),
         ambientShadowColor = Color.Black.copy(alpha = 0.30f),
@@ -202,7 +202,7 @@ object QuietGlassDefaults {
     val Amoled = QuietGlassTokens(
         blurRadius = 22.dp,
         tintColor = Color(0xFF0A0C10).copy(alpha = 0.64f),
-        liquidTintColor = Color(0xFF0A0C10).copy(alpha = 0.20f),
+        liquidTintColor = Color.White.copy(alpha = 0.03f),
         fallbackColor = Color(0xFF0E1015).copy(alpha = 0.95f),
         borderColor = Color.White.copy(alpha = 0.11f),
         ambientShadowColor = Color.Black.copy(alpha = 0.50f),
@@ -290,10 +290,10 @@ fun QuietGlassSurface(
         }
     }
 
-    val liquidGlassStyle = remember(shape, themeBg, resolvedLiquidTint, resolvedFallback) {
+    val liquidGlassStyle = remember(shape, resolvedLiquidTint, resolvedFallback) {
         GlassStyle.regular.then {
             tint(resolvedLiquidTint)
-            backgroundColor(themeBg)
+            backgroundColor(Color.Transparent)
             fallbackColor(resolvedFallback)
             if (shape is RoundedCornerShape) {
                 shape(shape)
@@ -341,24 +341,21 @@ fun QuietGlassSurface(
                 surfaceStyle == GlassSurfaceStyle.MATERIAL -> {
                     Modifier.background(color = materialTonalBg, shape = shape)
                 }
-                useHardwareBlur && hazeState != null -> {
-                    if (effectiveGlassMode == QuietGlassMode.LIQUID_GLASS) {
-                        Modifier.hazeGlass(
-                            input = HazeInput.Sources(hazeState),
-                            style = liquidGlassStyle,
-                            performanceMode = resolvedPerformanceMode
-                        )
-                    } else {
-                        Modifier.hazeBlur(
-                            input = HazeInput.Sources(hazeState),
-                            style = blurStyle,
-                            performanceMode = resolvedPerformanceMode
-                        )
-                    }
+                useHardwareBlur && hazeState != null && effectiveGlassMode != QuietGlassMode.LIQUID_GLASS -> {
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle,
+                        performanceMode = resolvedPerformanceMode
+                    )
+                }
+                useHardwareBlur && hazeState != null && effectiveGlassMode == QuietGlassMode.LIQUID_GLASS -> {
+                    // Backdrop refraction + AGSL dispersion runs on dedicated sibling backdrop Box below
+                    // so foreground icons and text remain 100% razor-sharp.
+                    Modifier
                 }
                 surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM -> {
                     Modifier.background(
-                        color = resolvedFallback.copy(alpha = if (isDarkSurface) 0.78f else 0.82f),
+                        color = if (isDarkSurface) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.42f),
                         shape = shape
                     )
                 }
@@ -371,10 +368,12 @@ fun QuietGlassSurface(
             if (showBorder && borderWidth > 0.dp) {
                 when (surfaceStyle) {
                     GlassSurfaceStyle.GLASSMORPHISM -> {
-                        Modifier.border(
-                            width = (borderWidth + 0.35.dp),
-                            brush = glassmorphismBorderBrush,
-                            shape = shape
+                        Modifier.liquidGlassRimOverlay(
+                            shape = shape,
+                            isDarkSurface = isDarkSurface,
+                            rimWidth = (borderWidth + 0.35.dp),
+                            rainbowIntensity = 0.30f,
+                            enableSpecular = true
                         )
                     }
                     GlassSurfaceStyle.MATERIAL -> {
@@ -390,6 +389,28 @@ fun QuietGlassSurface(
         )
 
     Box(modifier = surfaceModifier, contentAlignment = contentAlignment) {
+        if (useHardwareBlur && hazeState != null && effectiveGlassMode == QuietGlassMode.LIQUID_GLASS) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .hazeGlass(
+                        input = HazeInput.Sources(hazeState),
+                        style = liquidGlassStyle,
+                        performanceMode = resolvedPerformanceMode
+                    )
+                    .liquidGlassRefractionEffect(
+                        shape = shape,
+                        refractionDp = 8.5.dp,
+                        rimWidthDp = 14.dp,
+                        dispersion = 1.40f,
+                        vibrancy = 1.24f,
+                        fresnelStrength = 0.78f,
+                        tintColor = Color.White,
+                        tintAlpha = if (isDarkSurface) 0.03f else 0.10f,
+                        enabled = !lowPower
+                    )
+            )
+        }
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
         }

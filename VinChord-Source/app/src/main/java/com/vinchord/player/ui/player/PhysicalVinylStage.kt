@@ -164,6 +164,23 @@ fun PhysicalVinylStage(
         )
         return
     }
+    if (stageTheme == PlayerStageTheme.LIQUID_GLASS) {
+        LiquidGlassStage(
+            trackId = trackId,
+            sleeveArtworkUri = sleeveArtworkUri,
+            playWhenReady = playWhenReady,
+            hasActiveTrack = hasActiveTrack,
+            reducedMotion = reducedMotion,
+            anchors = anchors,
+            sleeveVisible = sleeveVisible,
+            onPauseRequested = onPauseRequested,
+            onPlayRequested = onPlayRequested,
+            onVerticalDragDelta = onVerticalDragDelta,
+            onVerticalDragStopped = onVerticalDragStopped,
+            modifier = modifier
+        )
+        return
+    }
 
     val scope = rememberCoroutineScope()
     var isDraggingDisc by remember { mutableStateOf(false) }

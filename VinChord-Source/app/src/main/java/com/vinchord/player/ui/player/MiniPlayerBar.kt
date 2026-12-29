@@ -254,14 +254,15 @@ fun MiniPlayerBar(
             val socketShape = when (stageTheme) {
                 PlayerStageTheme.OPEN_PLATTER -> CircleShape
                 PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(3.dp)
-                PlayerStageTheme.VINYL_SLEEVE -> sleeveShape
+                PlayerStageTheme.VINYL_SLEEVE,
+                PlayerStageTheme.LIQUID_GLASS -> sleeveShape
             }
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(socketShape)
                     .then(
-                        if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                        if (stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
                             Modifier
                                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                                 .border(
@@ -303,7 +304,8 @@ fun MiniPlayerBar(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        PlayerStageTheme.VINYL_SLEEVE -> {
+                        PlayerStageTheme.VINYL_SLEEVE,
+                        PlayerStageTheme.LIQUID_GLASS -> {
                             if (track.displaySleeveUri.isNotBlank()) {
                                 AsyncImage(
                                     model = sleeveReq,

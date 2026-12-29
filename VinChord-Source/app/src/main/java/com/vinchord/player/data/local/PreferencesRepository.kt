@@ -85,7 +85,7 @@ enum class LyricsBackgroundStyle(val label: String, val subtitle: String) {
 
 enum class GlassSurfaceStyle(val label: String, val subtitle: String) {
     FROSTED("Frosted", "Calm satin backdrop blur on floating glass elements"),
-    GLASSMORPHISM("Glassmorphism", "Refractive liquid glass with crisp specular rim"),
+    GLASSMORPHISM("Glassmorphism", "Crystal-clear AGSL liquid glass with prismatic rainbow rim"),
     MATERIAL("Material", "Clean solid Material 3 tonal surfaces with zero blur overhead")
 }
 
@@ -102,7 +102,8 @@ enum class PauseBehavior { FULLY_INSERT, PARTIALLY_EXPOSED }
 enum class PlayerStageTheme(val label: String, val subtitle: String) {
     VINYL_SLEEVE("Vinyl Sleeve", "Signature album sleeve with pull-out spinning disc"),
     OPEN_PLATTER("Open Platter", "Full-stage turntable, rotary scratch-seek & interruptible tonearm"),
-    OPTICAL_DECK("Optical CD / MD", "Translucent jewel case, tilt rainbow sheen, laser sled & slot eject")
+    OPTICAL_DECK("Optical CD / MD", "Translucent jewel case, tilt rainbow sheen, laser sled & slot eject"),
+    LIQUID_GLASS("Liquid Glass", "Simple minimalist player with floating optical glass sleeve & prismatic controls")
 }
 
 enum class DiscMaterial(val label: String, val subtitle: String) {

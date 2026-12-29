@@ -61,7 +61,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.vinchord.player.ui.components.FrostedGlassDialog
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassDropdownPanel
+import com.vinchord.player.ui.components.liquidGlassRimOverlay
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 
 data class ActiveAudioOutputDevice(
@@ -170,10 +175,13 @@ fun PlayerFrostedActionRow(
     onCycleAbRepeat: () -> Unit = {},
     onOpenRating: () -> Unit = {},
     onOpenTrackStudio: () -> Unit,
+    liquidGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val accent = LocalVinylDynamicAccent.current
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val useLiquidGlass = liquidGlass || LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
     val activeDevice = remember(trackTitle) { detectActiveAudioOutput(context) }
     var showMenuCard by remember { mutableStateOf(false) }
     var menuAnchorBounds by remember { mutableStateOf<Rect?>(null) }
@@ -184,16 +192,31 @@ fun PlayerFrostedActionRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Flushed, borderless surfaceVariant fill matching HoldFillSkipButton (skip pills)
-        val pillBg = MaterialTheme.colorScheme.surfaceVariant
+        val pillBg = if (useLiquidGlass) {
+            if (isDarkSurface) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.34f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+        val activeGlassTint = if (useLiquidGlass) accent.copy(alpha = 0.20f) else accent.copy(alpha = 0.16f)
 
-        // 1. Heart pill — flushed, borderless, centered
+        // 1. Heart pill
         Surface(
             onClick = onToggleFavourite,
             enabled = hasTrack,
             shape = CircleShape,
-            color = if (isFavourite) accent.copy(alpha = 0.16f) else pillBg,
-            modifier = Modifier.size(40.dp)
+            color = if (isFavourite) activeGlassTint else pillBg,
+            modifier = Modifier
+                .size(40.dp)
+                .then(
+                    if (useLiquidGlass) {
+                        Modifier.liquidGlassRimOverlay(
+                            shape = CircleShape,
+                            isDarkSurface = isDarkSurface,
+                            rimWidth = 1.05.dp,
+                            rainbowIntensity = 0.28f
+                        )
+                    } else Modifier
+                )
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -205,14 +228,24 @@ fun PlayerFrostedActionRow(
             }
         }
 
-        // 2. Playing Device pill (Speaker, Bluetooth, Wired, USB DAC) — flushed, borderless
+        // 2. Playing Device pill (Speaker, Bluetooth, Wired, USB DAC)
         Surface(
             onClick = { showDeviceSheet = true },
             shape = RoundedCornerShape(999.dp),
-            color = if (activeDevice.isExternal) accent.copy(alpha = 0.16f) else pillBg,
+            color = if (activeDevice.isExternal) activeGlassTint else pillBg,
             modifier = Modifier
                 .height(40.dp)
                 .widthIn(max = 210.dp)
+                .then(
+                    if (useLiquidGlass) {
+                        Modifier.liquidGlassRimOverlay(
+                            shape = RoundedCornerShape(999.dp),
+                            isDarkSurface = isDarkSurface,
+                            rimWidth = 1.05.dp,
+                            rainbowIntensity = 0.28f
+                        )
+                    } else Modifier
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -244,9 +277,19 @@ fun PlayerFrostedActionRow(
             Surface(
                 onClick = { showMenuCard = true },
                 shape = CircleShape,
-                color = if (menuActive) accent.copy(alpha = 0.16f) else pillBg,
+                color = if (menuActive) activeGlassTint else pillBg,
                 modifier = Modifier
                     .size(40.dp)
+                    .then(
+                        if (useLiquidGlass) {
+                            Modifier.liquidGlassRimOverlay(
+                                shape = CircleShape,
+                                isDarkSurface = isDarkSurface,
+                                rimWidth = 1.05.dp,
+                                rainbowIntensity = 0.28f
+                            )
+                        } else Modifier
+                    )
                     .onGloballyPositioned { coords -> menuAnchorBounds = coords.boundsInRoot() }
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

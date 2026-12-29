@@ -510,12 +510,14 @@ fun SleeveFlightBridgeOverlay(
                     val stageCornerTarget = when (stageTheme) {
                         PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
                         PlayerStageTheme.OPTICAL_DECK -> 5f
-                        PlayerStageTheme.VINYL_SLEEVE -> STAGE_CORNER_DP
+                        PlayerStageTheme.VINYL_SLEEVE,
+                        PlayerStageTheme.LIQUID_GLASS -> STAGE_CORNER_DP
                     }
                     val miniCornerTarget = when (stageTheme) {
                         PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
                         PlayerStageTheme.OPTICAL_DECK -> 3f
-                        PlayerStageTheme.VINYL_SLEEVE -> MINI_CORNER_DP
+                        PlayerStageTheme.VINYL_SLEEVE,
+                        PlayerStageTheme.LIQUID_GLASS -> MINI_CORNER_DP
                     }
                     val openSourceCorner = if (stageTheme == PlayerStageTheme.OPEN_PLATTER && req.sourceCornerDp == MINI_CORNER_DP) {
                         STAGE_SLEEVE_DP * 0.5f
@@ -536,7 +538,7 @@ fun SleeveFlightBridgeOverlay(
                     clip = true
                 }
                 .then(
-                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
                         Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
                     } else {
                         Modifier
@@ -564,7 +566,8 @@ fun SleeveFlightBridgeOverlay(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                PlayerStageTheme.VINYL_SLEEVE -> {
+                PlayerStageTheme.VINYL_SLEEVE,
+                PlayerStageTheme.LIQUID_GLASS -> {
                     if (req.artworkUri.isNotBlank()) {
                         AsyncImage(
                             model = imgRequest,
@@ -686,7 +689,8 @@ fun ScrubbableSleeveToDiscOverlay(
                             val visualCornerDp = lerp(5f, 3f, c)
                             (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(3f, STAGE_SLEEVE_DP * 0.5f)
                         }
-                        PlayerStageTheme.VINYL_SLEEVE -> {
+                        PlayerStageTheme.VINYL_SLEEVE,
+                        PlayerStageTheme.LIQUID_GLASS -> {
                             val visualCornerDp = lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c)
                             (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
                         }
@@ -695,7 +699,7 @@ fun ScrubbableSleeveToDiscOverlay(
                     clip = true
                 }
                 .then(
-                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE) {
+                    if (stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
                         Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
                     } else {
                         Modifier
@@ -723,7 +727,8 @@ fun ScrubbableSleeveToDiscOverlay(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                PlayerStageTheme.VINYL_SLEEVE -> {
+                PlayerStageTheme.VINYL_SLEEVE,
+                PlayerStageTheme.LIQUID_GLASS -> {
                     if (artworkUri.isNotBlank()) {
                         AsyncImage(
                             model = imgRequest,

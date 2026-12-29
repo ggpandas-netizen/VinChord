@@ -33,6 +33,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
@@ -55,6 +58,7 @@ fun HoldFillSkipButton(
     onHoldStart: () -> Unit,
     onHoldRepeat: () -> Unit,
     onHoldEnd: () -> Unit,
+    liquidGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -72,13 +76,20 @@ fun HoldFillSkipButton(
     val pressScale = remember { Animatable(1f) }
     var isHolding by remember { mutableStateOf(false) }
 
-    val baseBg = MaterialTheme.colorScheme.surfaceVariant
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val useLiquidGlass = liquidGlass || LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val pillShape = RoundedCornerShape(28.dp)
+    val baseBg = if (useLiquidGlass) {
+        if (isDarkSurface) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.34f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     val fillBg = MaterialTheme.colorScheme.primary
     val baseIconColor = MaterialTheme.colorScheme.onBackground
     val filledIconColor = MaterialTheme.colorScheme.onPrimary
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = pillShape,
         color = baseBg,
         modifier = modifier
             .width(84.dp)
@@ -90,7 +101,17 @@ fun HoldFillSkipButton(
                     scaleY = s
                 }
             }
-            .clip(RoundedCornerShape(28.dp))
+            .clip(pillShape)
+            .then(
+                if (useLiquidGlass) {
+                    Modifier.liquidGlassRimOverlay(
+                        shape = pillShape,
+                        isDarkSurface = isDarkSurface,
+                        rimWidth = 1.1.dp,
+                        rainbowIntensity = 0.28f
+                    )
+                } else Modifier
+            )
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
