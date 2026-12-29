@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
@@ -735,9 +737,12 @@ internal fun OpenPlatterStage(
 }
 
 /**
- * Shared Polycarbonate Jewel Case + Optical CD Visual:
- * Used consistently across [OpticalDeckStage], [MiniPlayerBar], and Player <-> MiniPlayer
- * flight overlays so the CD and its translucent jewel case transition as a single physical object.
+ * Shared Top-Hinged Matte Clamshell + Transparent Polycarbonate Lid + Center-Artwork Optical CD:
+ * - Soft-touch matte song-accent base chassis with dual machined top hinge barrels & molded circular CD bay.
+ * - Subtly sharp architectural corners (5.dp on stage, 3.dp on MiniPlayer).
+ * - Full metallic iridescent CD (Silver or Gold) with crisp circular album artwork in the center (50% diameter).
+ * - Top-hinged transparent polycarbonate lid that closes flush (0°) when playing and swings open (+36°) when paused
+ *   or swapping discs while the matte container stays completely stationary.
  */
 @Composable
 fun OpticalJewelCaseSurface(
@@ -745,17 +750,35 @@ fun OpticalJewelCaseSurface(
     rotationProvider: () -> Float,
     discMaterial: DiscMaterial,
     reducedMotion: Boolean = false,
-    cornerRadiusDp: Float = 20f,
+    cornerRadiusDp: Float = 5f,
     isMini: Boolean = false,
     slideOffsetProvider: () -> Float = { 0f },
     playbackProgress: Float = 0f,
     playWhenReady: Boolean = false,
+    lidOpenOverride: Boolean = false,
     showLaserSled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalVinylDynamicAccent.current
+    val rawAccent = LocalVinylDynamicAccent.current
+    val matteAccent by animateColorAsState(
+        targetValue = rawAccent,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 420, easing = FastOutSlowInEasing),
+        label = "opticalMatteAccent"
+    )
     val parallax = LocalParallaxTilt.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    val isLidOpen = !playWhenReady || lidOpenOverride
+    val lidAngleDeg by animateFloatAsState(
+        targetValue = if (isLidOpen) (if (isMini) 24f else 36f) else 0f,
+        animationSpec = if (reducedMotion) {
+            tween(durationMillis = 0)
+        } else {
+            spring(dampingRatio = 0.80f, stiffness = 210f)
+        },
+        label = "opticalLidAngle"
+    )
+    val lidOpenFrac = (lidAngleDeg / 36f).coerceIn(0f, 1f)
 
     val artRequest = if (artworkUri.isNotBlank()) {
         rememberVinylArtRequest(
@@ -767,300 +790,383 @@ fun OpticalJewelCaseSurface(
     } else null
 
     val caseShape = RoundedCornerShape(cornerRadiusDp.dp)
-    val caseBgBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.13f),
-                Color.White.copy(alpha = 0.05f),
-                Color.Black.copy(alpha = 0.22f)
-            )
-        )
-    } else {
-        // Rich cool smoky polycarbonate tint so the jewel case stands out unmistakably on Light Ivory
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF282E3A).copy(alpha = 0.12f),
-                Color(0xFF1C2029).copy(alpha = 0.18f),
-                Color(0xFF10131A).copy(alpha = 0.24f)
-            )
-        )
-    }
-    val outerBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.30f)
-    } else {
-        Color(0xFF181A22).copy(alpha = 0.28f)
-    }
+    val matteLight = lerpColor(matteAccent, Color.White, if (isDark) 0.16f else 0.24f)
+    val matteMid = lerpColor(matteAccent, if (isDark) Color(0xFF18181D) else Color(0xFF2B2825), if (isDark) 0.18f else 0.08f)
+    val matteDark = lerpColor(matteAccent, Color(0xFF100E0C), if (isDark) 0.48f else 0.34f)
+    val matteBaseBrush = Brush.linearGradient(
+        colors = listOf(matteLight, matteMid, matteDark)
+    )
 
     Box(
-        modifier = modifier
-            .clip(caseShape)
-            .background(caseBgBrush)
-            .border(if (isMini) 0.9.dp else 1.4.dp, outerBorderColor, caseShape),
+        modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        // 1. Ribbed Polycarbonate Spine + Molded Hinge Clips + Inner Circular Tray Well
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val spineW = if (isMini) size.width * 0.145f else 18.dp.toPx()
-
-            // Spine tinted bar
-            drawRect(
-                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF181B22).copy(alpha = 0.22f),
-                topLeft = Offset.Zero,
-                size = Size(spineW, size.height)
-            )
-
-            // Molded horizontal grip ridges along spine
-            val ridgeCount = if (isMini) 5 else 14
-            val ridgeMarginY = size.height * 0.14f
-            val ridgeSpanY = size.height - ridgeMarginY * 2f
-            val ridgeColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.34f)
-            for (i in 0 until ridgeCount) {
-                val frac = if (ridgeCount <= 1) 0.5f else i.toFloat() / (ridgeCount - 1)
-                val y = ridgeMarginY + frac * ridgeSpanY
-                drawLine(
-                    color = ridgeColor,
-                    start = Offset(spineW * 0.22f, y),
-                    end = Offset(spineW * 0.78f, y),
-                    strokeWidth = if (isMini) 0.7.dp.toPx() else 1.1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Spine divider seam
-            drawLine(
-                color = if (isDark) Color.White.copy(alpha = 0.26f) else Color(0xFF14161C).copy(alpha = 0.28f),
-                start = Offset(spineW, 0f),
-                end = Offset(spineW, size.height),
-                strokeWidth = if (isMini) 0.8.dp.toPx() else 1.2.dp.toPx()
-            )
-
-            // Top & bottom molded polycarbonate hinge tabs (full size)
-            if (!isMini) {
-                val tabW = 8.dp.toPx()
-                val tabH = 18.dp.toPx()
-                val tabColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFF181B22).copy(alpha = 0.16f)
-                drawRoundRect(
-                    color = tabColor,
-                    topLeft = Offset(spineW + 4.dp.toPx(), 10.dp.toPx()),
-                    size = Size(tabW, tabH),
-                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                )
-                drawRoundRect(
-                    color = tabColor,
-                    topLeft = Offset(spineW + 4.dp.toPx(), size.height - 28.dp.toPx()),
-                    size = Size(tabW, tabH),
-                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                )
-            }
-
-            // Molded circular inner tray recess behind the CD
-            val trayCx = spineW + (size.width - spineW) * 0.5f
-            val trayCy = size.height * 0.5f
-            val trayR = minOf(size.width - spineW, size.height) * 0.445f
-            drawCircle(
-                color = if (isDark) Color.Black.copy(alpha = 0.26f) else Color(0xFF14161C).copy(alpha = 0.14f),
-                radius = trayR,
-                center = Offset(trayCx, trayCy)
-            )
-            drawCircle(
-                color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.45f),
-                radius = trayR,
-                center = Offset(trayCx, trayCy),
-                style = Stroke(width = if (isMini) 0.6.dp.toPx() else 1.1.dp.toPx())
-            )
-        }
-
-        // 2. Sliding & Spinning Optical Disc seated cleanly inside the tray
+        // 1. Stationary Matte Song-Accent Base Container
         Box(
             modifier = Modifier
-                .fillMaxSize(0.82f)
-                .padding(start = if (isMini) 4.dp else 14.dp)
-                .graphicsLayer {
-                    val s = slideOffsetProvider()
-                    if (s != 0f) {
-                        translationX = s * size.width
-                        rotationZ = s * 24f
-                        alpha = (1f - abs(s) * 0.72f).coerceIn(0f, 1f)
-                    }
-                },
+                .fillMaxSize()
+                .clip(caseShape)
+                .background(matteBaseBrush)
+                .border(
+                    width = if (isMini) 0.75.dp else 1.2.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.16f else 0.28f),
+                    shape = caseShape
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                // Vivid printed album artwork on the CD label surface
-                if (artRequest != null) {
-                    AsyncImage(
-                        model = artRequest,
-                        contentDescription = "Optical disc art",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                rotationZ = rotationProvider() * 1.45f
-                                alpha = 0.82f
-                            }
+            // Matte subtle micro-grain bevel, dual top hinge barrels, recessed circular CD bay, status LED
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+
+                // Soft matte inner top highlight & bottom lip depth
+                drawLine(
+                    color = Color.White.copy(alpha = 0.30f),
+                    start = Offset(0f, 1.dp.toPx()),
+                    end = Offset(w, 1.dp.toPx()),
+                    strokeWidth = if (isMini) 0.8.dp.toPx() else 1.4.dp.toPx()
+                )
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.26f),
+                    start = Offset(0f, h - 1.dp.toPx()),
+                    end = Offset(w, h - 1.dp.toPx()),
+                    strokeWidth = if (isMini) 1.dp.toPx() else 2.dp.toPx()
+                )
+
+                // Machined Dual Top Hinge Barrels (Clamshell top edge)
+                if (!isMini) {
+                    val hingeW = w * 0.125f
+                    val hingeH = 7.5.dp.toPx()
+                    val hingeInsetX = w * 0.165f
+                    val hingeBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.58f),
+                            Color(0xFFA0A4AF).copy(alpha = 0.50f),
+                            Color(0xFF1E2026).copy(alpha = 0.62f)
+                        ),
+                        startY = 0f,
+                        endY = hingeH
+                    )
+                    drawRoundRect(
+                        brush = hingeBrush,
+                        topLeft = Offset(hingeInsetX, 0f),
+                        size = Size(hingeW, hingeH),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    )
+                    drawRoundRect(
+                        brush = hingeBrush,
+                        topLeft = Offset(w - hingeInsetX - hingeW, 0f),
+                        size = Size(hingeW, hingeH),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                     )
                 }
 
-                // Metallic optical clearcoat + micro-pit rings + holographic iridescent sheen + clamping hub
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2f
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val isGold = discMaterial == DiscMaterial.GOLD_RECORD
+                // Recessed circular disc tray bay molded into the matte base
+                val wellCx = w * 0.5f
+                val wellCy = h * (if (isMini) 0.50f else 0.52f)
+                val wellR = minOf(w, h) * (if (isMini) 0.43f else 0.415f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.Black.copy(alpha = 0.24f),
+                        0.76f to Color.Black.copy(alpha = 0.34f),
+                        1.0f to Color.Black.copy(alpha = 0.48f),
+                        center = Offset(wellCx, wellCy),
+                        radius = wellR
+                    ),
+                    radius = wellR,
+                    center = Offset(wellCx, wellCy)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.22f),
+                    radius = wellR,
+                    center = Offset(wellCx, wellCy),
+                    style = Stroke(width = if (isMini) 0.6.dp.toPx() else 1.2.dp.toPx())
+                )
 
-                    // Translucent metallic clearcoat so artwork stays rich & readable
-                    val sheenBaseAlpha = if (artRequest != null) 0.34f else 0.78f
-                    val baseBrush = if (isGold) {
-                        Brush.radialGradient(
-                            0.0f to Color(0xFFFEF08A).copy(alpha = sheenBaseAlpha + 0.14f),
-                            0.55f to Color(0xFFEAB308).copy(alpha = sheenBaseAlpha),
-                            1.0f to Color(0xFFA16207).copy(alpha = sheenBaseAlpha + 0.16f),
-                            center = center,
-                            radius = r
-                        )
-                    } else {
-                        Brush.radialGradient(
-                            0.0f to Color(0xFFF4F4F5).copy(alpha = sheenBaseAlpha + 0.12f),
-                            0.52f to Color(0xFFD4D4D8).copy(alpha = sheenBaseAlpha - 0.04f),
-                            0.88f to Color(0xFFA1A1AA).copy(alpha = sheenBaseAlpha + 0.06f),
-                            1.0f to Color(0xFFE4E4E7).copy(alpha = sheenBaseAlpha + 0.18f),
-                            center = center,
-                            radius = r
-                        )
-                    }
-                    drawCircle(brush = baseBrush, radius = r, center = center)
+                // Micro chassis status LED (bottom-right: green when playing, warm amber when paused)
+                if (!isMini) {
+                    val ledCenter = Offset(w - 14.dp.toPx(), h - 12.dp.toPx())
+                    val ledColor = if (playWhenReady && !lidOpenOverride) Color(0xFF4ADE80) else Color(0xFFFBBF24)
+                    drawCircle(color = ledColor.copy(alpha = 0.35f), radius = 5.5.dp.toPx(), center = ledCenter)
+                    drawCircle(color = ledColor, radius = 2.6.dp.toPx(), center = ledCenter)
+                }
+            }
 
-                    // Gyroscope / Parallax tilt-reactive iridescent rainbow diffraction band
-                    val tx = if (reducedMotion || isMini) 0.18f else (parallax?.tiltX ?: 0.18f)
-                    val ty = if (reducedMotion || isMini) 0.12f else (parallax?.tiltY ?: 0.12f)
-                    val sheenAngle = (tx * 55f + ty * 28f) + if (isMini) 24f else 0f
-                    rotate(degrees = sheenAngle, pivot = center) {
-                        val rainbow = Brush.sweepGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Transparent,
-                                0.08f to Color(0xFF38BDF8).copy(alpha = 0.36f),
-                                0.16f to Color(0xFFF472B6).copy(alpha = 0.38f),
-                                0.24f to Color(0xFFFACC15).copy(alpha = 0.32f),
-                                0.32f to Color.Transparent,
-                                0.50f to Color.Transparent,
-                                0.58f to Color(0xFF34D399).copy(alpha = 0.32f),
-                                0.66f to Color(0xFFA78BFA).copy(alpha = 0.36f),
-                                0.74f to Color.Transparent,
-                                1.00f to Color.Transparent
-                            ),
-                            center = center
-                        )
-                        drawCircle(brush = rainbow, radius = r * 0.98f, center = center)
-                    }
+            // 2. Sliding & Spinning Optical CD seated inside the recessed matte well
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(if (isMini) 0.80f else 0.79f)
+                    .padding(top = if (isMini) 0.dp else 6.dp)
+                    .graphicsLayer {
+                        val s = slideOffsetProvider()
+                        if (s != 0f) {
+                            translationX = s * size.width * 1.05f
+                            rotationZ = s * 20f
+                            alpha = (1f - abs(s) * 0.85f).coerceIn(0f, 1f)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .graphicsLayer {
+                            rotationZ = rotationProvider() * 1.45f
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Full Reflective Silver or Gold Optical CD Base + Rainbow Diffraction + Micro-Pit Rings
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val isGold = discMaterial == DiscMaterial.GOLD_RECORD
 
-                    // Subtle concentric optical data-track rings
-                    if (!isMini) {
-                        for (ringFrac in listOf(0.46f, 0.64f, 0.80f, 0.92f)) {
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.16f),
-                                radius = r * ringFrac,
+                        val baseBrush = if (isGold) {
+                            Brush.radialGradient(
+                                0.0f to Color(0xFFFEF9C3),
+                                0.36f to Color(0xFFFDE047),
+                                0.68f to Color(0xFFEAB308),
+                                0.90f to Color(0xFFA16207),
+                                1.0f to Color(0xFFFEF08A),
                                 center = center,
-                                style = Stroke(width = 0.8.dp.toPx())
+                                radius = r
+                            )
+                        } else {
+                            Brush.radialGradient(
+                                0.0f to Color(0xFFF8FAFC),
+                                0.34f to Color(0xFFE2E8F0),
+                                0.64f to Color(0xFFCBD5E1),
+                                0.86f to Color(0xFF94A3B8),
+                                0.96f to Color(0xFFE2E8F0),
+                                1.0f to Color(0xFFF8FAFC),
+                                center = center,
+                                radius = r
+                            )
+                        }
+                        drawCircle(brush = baseBrush, radius = r, center = center)
+
+                        // Gyroscope / Parallax tilt-reactive iridescent rainbow diffraction band
+                        val tx = if (reducedMotion || isMini) 0.18f else (parallax?.tiltX ?: 0.18f)
+                        val ty = if (reducedMotion || isMini) 0.12f else (parallax?.tiltY ?: 0.12f)
+                        val sheenAngle = (tx * 55f + ty * 28f) + if (isMini) 24f else 0f
+                        rotate(degrees = sheenAngle, pivot = center) {
+                            val rainbow = Brush.sweepGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.08f to Color(0xFF38BDF8).copy(alpha = 0.40f),
+                                    0.16f to Color(0xFFF472B6).copy(alpha = 0.42f),
+                                    0.24f to Color(0xFFFACC15).copy(alpha = 0.34f),
+                                    0.32f to Color.Transparent,
+                                    0.50f to Color.Transparent,
+                                    0.58f to Color(0xFF34D399).copy(alpha = 0.36f),
+                                    0.66f to Color(0xFFA78BFA).copy(alpha = 0.40f),
+                                    0.74f to Color.Transparent,
+                                    1.00f to Color.Transparent
+                                ),
+                                center = center
+                            )
+                            drawCircle(brush = rainbow, radius = r * 0.98f, center = center)
+                        }
+
+                        // Subtle concentric optical data-track rings
+                        if (!isMini) {
+                            for (ringFrac in listOf(0.56f, 0.66f, 0.76f, 0.85f, 0.93f)) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.24f),
+                                    radius = r * ringFrac,
+                                    center = center,
+                                    style = Stroke(width = 0.75.dp.toPx())
+                                )
+                            }
+                        }
+
+                        // Outer chrome rim
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.72f),
+                            radius = r - (if (isMini) 0.5.dp.toPx() else 1.2.dp.toPx()),
+                            center = center,
+                            style = Stroke(width = if (isMini) 0.9.dp.toPx() else 1.5.dp.toPx())
+                        )
+                    }
+
+                    // Center Album Artwork — strictly 50% of CD diameter
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize(0.50f)
+                            .clip(CircleShape)
+                            .border(
+                                width = if (isMini) 0.7.dp else 1.4.dp,
+                                color = Color.White.copy(alpha = 0.78f),
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (artRequest != null) {
+                            AsyncImage(
+                                model = artRequest,
+                                contentDescription = "Optical disc center artwork",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(matteAccent)
                             )
                         }
                     }
 
-                    // Outer chrome polycarbonate rim
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.58f),
-                        radius = r - (if (isMini) 0.5.dp.toPx() else 1.2.dp.toPx()),
-                        center = center,
-                        style = Stroke(width = if (isMini) 1.dp.toPx() else 1.6.dp.toPx())
-                    )
+                    // Transparent Polycarbonate Inner Clamping Ring + Dark Clamping Rosette Spindle
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
 
-                    // Inner clear polycarbonate clamping ring + silver inner band + spindle hole
-                    drawCircle(color = Color.White.copy(alpha = 0.34f), radius = r * 0.31f, center = center)
-                    drawCircle(
-                        color = lerpColor(accent, Color.White, 0.35f).copy(alpha = 0.68f),
-                        radius = r * 0.31f,
-                        center = center,
-                        style = Stroke(width = if (isMini) 0.8.dp.toPx() else 1.3.dp.toPx())
-                    )
-                    drawCircle(color = Color(0xFF141418), radius = r * 0.16f, center = center)
-                    drawCircle(color = VinylIvory.copy(alpha = 0.90f), radius = r * 0.065f, center = center)
+                        drawCircle(color = Color.White.copy(alpha = 0.26f), radius = r * 0.26f, center = center)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.75f),
+                            radius = r * 0.26f,
+                            center = center,
+                            style = Stroke(width = if (isMini) 0.7.dp.toPx() else 1.15.dp.toPx())
+                        )
+                        drawCircle(color = Color(0xFF141418), radius = r * 0.14f, center = center)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.35f),
+                            radius = r * 0.14f,
+                            center = center,
+                            style = Stroke(width = if (isMini) 0.5.dp.toPx() else 1.dp.toPx())
+                        )
+                        drawCircle(color = matteLight.copy(alpha = 0.92f), radius = r * 0.055f, center = center)
+                    }
+                }
+
+                // 3. Gliding Radial Optical Laser Sled (full stage only)
+                if (showLaserSled) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val railY = cy + r * 0.44f
+                        val railStart = cx + r * 0.28f
+                        val railEnd = cx + r * 0.88f
+
+                        drawLine(
+                            color = Color.Black.copy(alpha = 0.42f),
+                            start = Offset(railStart, railY),
+                            end = Offset(railEnd, railY),
+                            strokeWidth = 3.8.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.58f),
+                            start = Offset(railStart, railY),
+                            end = Offset(railEnd, railY),
+                            strokeWidth = 1.4.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+
+                        val lx = railStart + playbackProgress.coerceIn(0f, 1f) * (railEnd - railStart)
+                        val activeLaser = playWhenReady && !lidOpenOverride
+                        drawCircle(
+                            color = Color(0xFFFF4D4F).copy(alpha = if (activeLaser) 0.48f else 0.14f),
+                            radius = 6.dp.toPx(),
+                            center = Offset(lx, railY)
+                        )
+                        drawCircle(
+                            color = if (activeLaser) Color(0xFFFF4D4F) else Color(0xFF7F1D1D),
+                            radius = 2.5.dp.toPx(),
+                            center = Offset(lx, railY)
+                        )
+                    }
                 }
             }
 
-            // 3. Gliding Radial Optical Laser Sled (full stage only)
-            if (showLaserSled) {
+            // Soft dynamic shadow cast downward onto matte base when the top-hinged lid swings open
+            if (lidOpenFrac > 0.01f && !isMini) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val r = size.minDimension / 2f
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val railY = cy + r * 0.44f
-                    val railStart = cx + r * 0.28f
-                    val railEnd = cx + r * 0.88f
-
-                    // Machined dark rail slot + chrome guide bar
-                    drawLine(
-                        color = Color.Black.copy(alpha = 0.36f),
-                        start = Offset(railStart, railY),
-                        end = Offset(railEnd, railY),
-                        strokeWidth = 4.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.55f),
-                        start = Offset(railStart, railY),
-                        end = Offset(railEnd, railY),
-                        strokeWidth = 1.6.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-
-                    val lx = railStart + playbackProgress.coerceIn(0f, 1f) * (railEnd - railStart)
-                    drawCircle(
-                        color = Color(0xFFFF4D4F).copy(alpha = if (playWhenReady) 0.46f else 0.14f),
-                        radius = 6.5.dp.toPx(),
-                        center = Offset(lx, railY)
-                    )
-                    drawCircle(
-                        color = if (playWhenReady) Color(0xFFFF4D4F) else Color(0xFF7F1D1D),
-                        radius = 2.6.dp.toPx(),
-                        center = Offset(lx, railY)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.24f * lidOpenFrac),
+                            0.55f to Color.Black.copy(alpha = 0.08f * lidOpenFrac),
+                            1.0f to Color.Transparent
+                        ),
+                        topLeft = Offset(0f, 12.dp.toPx() * lidOpenFrac),
+                        size = Size(size.width, size.height * 0.86f)
                     )
                 }
             }
         }
 
-        // 4. Acrylic Front Lid Specular Glass Reflection Streak + Inner Bevel
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val streakPath = Path().apply {
-                moveTo(size.width * 0.16f, 0f)
-                lineTo(size.width * 0.54f, 0f)
-                lineTo(size.width * 0.14f, size.height * 0.62f)
-                lineTo(size.width * 0.14f, size.height * 0.28f)
-                close()
-            }
-            drawPath(
-                path = streakPath,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (isDark) 0.12f else 0.28f),
-                        Color.White.copy(alpha = 0.0f)
-                    ),
-                    start = Offset(size.width * 0.2f, 0f),
-                    end = Offset(size.width * 0.4f, size.height * 0.55f)
+        // 4. Top-Hinged Transparent Polycarbonate Clamshell Lid (closes 0° when playing, lifts +36° when paused)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.5f, 0.02f)
+                    rotationX = lidAngleDeg
+                    cameraDistance = 14f * density
+                }
+                .clip(caseShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.20f else 0.34f),
+                            Color.White.copy(alpha = if (isDark) 0.06f else 0.11f),
+                            Color.White.copy(alpha = 0.02f),
+                            Color.White.copy(alpha = if (isDark) 0.14f else 0.24f)
+                        )
+                    )
                 )
-            )
+                .border(
+                    width = if (isMini) 0.85.dp else 1.5.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.38f else 0.62f),
+                    shape = caseShape
+                )
+        ) {
+            // Diagonal acrylic specular glass reflection streak + bottom thumb latch notch
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val shiftY = -12.dp.toPx() * lidOpenFrac
+                val streakPath = Path().apply {
+                    moveTo(size.width * 0.12f, 0f)
+                    lineTo(size.width * 0.56f, 0f)
+                    lineTo(0f, size.height * 0.66f + shiftY)
+                    lineTo(0f, size.height * 0.24f + shiftY)
+                    close()
+                }
+                drawPath(
+                    path = streakPath,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.15f else 0.32f),
+                            Color.White.copy(alpha = 0.0f)
+                        ),
+                        start = Offset(size.width * 0.2f, 0f),
+                        end = Offset(size.width * 0.38f, size.height * 0.58f)
+                    )
+                )
+
+                // Centered bottom lid thumb-latch notch
+                if (!isMini) {
+                    val notchW = 36.dp.toPx()
+                    val notchH = 4.5.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.55f),
+                        topLeft = Offset((size.width - notchW) * 0.5f, size.height - notchH),
+                        size = Size(notchW, notchH),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    )
+                }
+            }
         }
     }
 }
 
 /**
  * Optical CD / MiniDisc Deck stage:
- * - Floating translucent polycarbonate jewel case with ribbed spine, hinge clips & glass sheen.
- * - Gyroscope/tilt-reactive holographic iridescent rainbow sheen via [LocalParallaxTilt].
- * - Gliding radial optical laser sled tracking [playbackProgress] with glowing red diode.
- * - Slot-eject and spring-insert disc swap animation whenever [trackId] changes.
+ * - Stationary top-hinged matte song-accent clamshell (5.dp subtly sharp corners).
+ * - Transparent polycarbonate lid closes flush (0°) on play and lifts open (+36°) on pause.
+ * - Center-artwork (50% diameter) iridescent optical CD swaps cleanly while the matte container stays stationary.
  */
 @Composable
 internal fun OpticalDeckStage(
@@ -1085,11 +1191,15 @@ internal fun OpticalDeckStage(
 
     var displayedTrackId by remember { mutableStateOf(trackId) }
     var displayedArtUri by remember { mutableStateOf(labelArtworkUri) }
+    var isSwappingDisc by remember { mutableStateOf(false) }
     val slideOffset = remember { Animatable(0f) }
 
     LaunchedEffect(trackId, labelArtworkUri) {
         if (trackId != displayedTrackId && !reducedMotion) {
-            slideOffset.animateTo(1.25f, animationSpec = tween(durationMillis = 220))
+            // Keep matte container stationary: open top lid -> eject old disc -> insert new disc -> close lid
+            isSwappingDisc = true
+            kotlinx.coroutines.delay(140L)
+            slideOffset.animateTo(1.25f, animationSpec = tween(durationMillis = 210))
             displayedTrackId = trackId
             displayedArtUri = labelArtworkUri
             slideOffset.snapTo(-1.18f)
@@ -1100,9 +1210,12 @@ internal fun OpticalDeckStage(
                     stiffness = Spring.StiffnessMediumLow
                 )
             )
+            kotlinx.coroutines.delay(90L)
+            isSwappingDisc = false
         } else {
             displayedTrackId = trackId
             displayedArtUri = labelArtworkUri
+            isSwappingDisc = false
         }
     }
 
@@ -1114,7 +1227,7 @@ internal fun OpticalDeckStage(
             .aspectRatio(1f),
         contentAlignment = Alignment.Center
     ) {
-        // Floating jewel case ambient + contact drop shadow
+        // Floating clamshell ambient + contact drop shadow (matches 5.dp subtly sharp corners)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -1124,33 +1237,34 @@ internal fun OpticalDeckStage(
             val left = (size.width - side) * 0.5f
             val top = (size.height - side) * 0.5f
             val shadowTint = computeTintedShadowColor(accent, isDark)
-            val corner = 20.dp.toPx()
+            val corner = 5.dp.toPx()
 
             drawRoundRect(
-                color = shadowTint.copy(alpha = if (isDark) 0.42f else 0.16f),
-                topLeft = Offset(left - 3.dp.toPx(), top + 12.dp.toPx()),
-                size = Size(side + 6.dp.toPx(), side + 4.dp.toPx()),
-                cornerRadius = CornerRadius(corner + 4.dp.toPx(), corner + 4.dp.toPx())
+                color = shadowTint.copy(alpha = if (isDark) 0.44f else 0.18f),
+                topLeft = Offset(left - 2.dp.toPx(), top + 12.dp.toPx()),
+                size = Size(side + 4.dp.toPx(), side + 4.dp.toPx()),
+                cornerRadius = CornerRadius(corner + 3.dp.toPx(), corner + 3.dp.toPx())
             )
             drawRoundRect(
-                color = Color.Black.copy(alpha = if (isDark) 0.34f else 0.12f),
+                color = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
                 topLeft = Offset(left, top + 5.dp.toPx()),
                 size = Size(side, side),
                 cornerRadius = CornerRadius(corner, corner)
             )
         }
 
-        // Physical Jewel Case + Spinning CD (captures anchors.stageCoords for seamless MiniPlayer transition)
+        // Stationary Top-Hinged Matte Clamshell + Spinning Center-Artwork CD
         OpticalJewelCaseSurface(
             artworkUri = displayedArtUri,
             rotationProvider = { spin.angle },
             discMaterial = discMaterial,
             reducedMotion = reducedMotion,
-            cornerRadiusDp = 20f,
+            cornerRadiusDp = 5f,
             isMini = false,
             slideOffsetProvider = { slideOffset.value },
             playbackProgress = playbackProgress,
             playWhenReady = playWhenReady,
+            lidOpenOverride = isSwappingDisc,
             showLaserSled = true,
             modifier = Modifier
                 .fillMaxSize(0.86f)

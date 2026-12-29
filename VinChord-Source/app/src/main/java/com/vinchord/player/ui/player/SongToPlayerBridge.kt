@@ -496,18 +496,18 @@ fun SleeveFlightBridgeOverlay(
 
                     val stageCornerTarget = when (stageTheme) {
                         PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
-                        PlayerStageTheme.OPTICAL_DECK -> 20f
+                        PlayerStageTheme.OPTICAL_DECK -> 5f
                         PlayerStageTheme.VINYL_SLEEVE -> STAGE_CORNER_DP
                     }
                     val miniCornerTarget = when (stageTheme) {
                         PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
-                        PlayerStageTheme.OPTICAL_DECK -> 8f
+                        PlayerStageTheme.OPTICAL_DECK -> 3f
                         PlayerStageTheme.VINYL_SLEEVE -> MINI_CORNER_DP
                     }
                     val openSourceCorner = if (stageTheme == PlayerStageTheme.OPEN_PLATTER && req.sourceCornerDp == MINI_CORNER_DP) {
                         STAGE_SLEEVE_DP * 0.5f
                     } else if (stageTheme == PlayerStageTheme.OPTICAL_DECK && req.sourceCornerDp == MINI_CORNER_DP) {
-                        8f
+                        3f
                     } else {
                         req.sourceCornerDp
                     }
@@ -545,8 +545,9 @@ fun SleeveFlightBridgeOverlay(
                         artworkUri = req.artworkUri,
                         rotationProvider = { spin?.angle ?: 0f },
                         discMaterial = discMaterial,
-                        cornerRadiusDp = 20f,
+                        cornerRadiusDp = 5f,
                         isMini = false,
+                        playWhenReady = isPlaying,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -656,8 +657,8 @@ fun ScrubbableSleeveToDiscOverlay(
                     val unscaledCornerDp = when (stageTheme) {
                         PlayerStageTheme.OPEN_PLATTER -> STAGE_SLEEVE_DP * 0.5f
                         PlayerStageTheme.OPTICAL_DECK -> {
-                            val visualCornerDp = lerp(20f, 8f, c)
-                            (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(4f, STAGE_SLEEVE_DP * 0.5f)
+                            val visualCornerDp = lerp(5f, 3f, c)
+                            (visualCornerDp / uniformScale.coerceAtLeast(0.12f)).coerceIn(3f, STAGE_SLEEVE_DP * 0.5f)
                         }
                         PlayerStageTheme.VINYL_SLEEVE -> {
                             val visualCornerDp = lerp(STAGE_CORNER_DP, MINI_CORNER_DP, c)
@@ -690,8 +691,9 @@ fun ScrubbableSleeveToDiscOverlay(
                         artworkUri = artworkUri,
                         rotationProvider = { spin?.angle ?: 0f },
                         discMaterial = discMaterial,
-                        cornerRadiusDp = 20f,
+                        cornerRadiusDp = 5f,
                         isMini = false,
+                        playWhenReady = isPlaying,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

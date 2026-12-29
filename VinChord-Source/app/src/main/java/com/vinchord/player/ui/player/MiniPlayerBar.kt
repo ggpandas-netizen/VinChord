@@ -253,7 +253,7 @@ fun MiniPlayerBar(
             // Stage-aware 38dp MiniPlayer artwork socket (spinning vinyl disc / optical CD case / rounded-square sleeve)
             val socketShape = when (stageTheme) {
                 PlayerStageTheme.OPEN_PLATTER -> CircleShape
-                PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(8.dp)
+                PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(3.dp)
                 PlayerStageTheme.VINYL_SLEEVE -> sleeveShape
             }
             Box(
@@ -297,8 +297,9 @@ fun MiniPlayerBar(
                                 rotationProvider = { spin.angle },
                                 discMaterial = discMaterial,
                                 reducedMotion = reducedMotion,
-                                cornerRadiusDp = 8f,
+                                cornerRadiusDp = 3f,
                                 isMini = true,
+                                playWhenReady = playbackState.playWhenReady,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
