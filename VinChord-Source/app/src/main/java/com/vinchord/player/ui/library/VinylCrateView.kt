@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import androidx.activity.compose.BackHandler
+import com.vinchord.player.ui.components.VinylBackButton
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1037,22 +1038,10 @@ fun VinylCrateView(
                         translationY = (1f - hAlpha) * 14.dp.toPx()
                     }
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { closeSpotlight() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                VinylBackButton(
+                    onClick = { closeSpotlight() },
+                    size = 36.dp
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier

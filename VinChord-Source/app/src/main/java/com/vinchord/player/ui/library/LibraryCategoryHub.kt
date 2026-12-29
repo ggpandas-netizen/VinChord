@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.ui.layout.boundsInRoot
@@ -329,24 +330,12 @@ fun VinylSubPageTopBar(
             label = "subPageSearchWidth"
         )
 
-        // Left: sleek 36.dp circular back chevron button
-        Surface(
+        // Left: unified 36.dp circular back chevron button (Liquid Glass in Glassmorphism mode)
+        VinylBackButton(
             onClick = onBack,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(pillSize)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
+            size = pillSize,
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
 
         // Right: leftward-stretching search pill + contextual trailing pills
         Row(

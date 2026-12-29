@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.components
 
 import android.os.Build
+import com.vinchord.player.ui.components.backdrop.backdrops.LayerBackdrop
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -230,6 +231,7 @@ fun QuietGlassSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalQuietGlassHazeState.current,
+    liquidBackdrop: LayerBackdrop? = LocalLiquidGlassBackdrop.current,
     blurRadius: Dp = Dp.Unspecified,
     tintColor: Color = Color.Unspecified,
     fallbackColor: Color = Color.Unspecified,
@@ -269,6 +271,46 @@ fun QuietGlassSurface(
         GlassSurfaceStyle.GLASSMORPHISM -> QuietGlassMode.LIQUID_GLASS
         GlassSurfaceStyle.FROSTED -> QuietGlassMode.FROSTED_BLUR
         GlassSurfaceStyle.MATERIAL -> QuietGlassMode.FROSTED_BLUR
+    }
+
+    val useKyantLiquidGlass = surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
+        blurEnabled &&
+        !lowPower &&
+        liquidBackdrop != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    if (useKyantLiquidGlass && liquidBackdrop != null) {
+        val glassColorScheme = if (isDarkSurface) {
+            MaterialTheme.colorScheme.copy(
+                onSurface = Color(0xFFF6F7FB),
+                onSurfaceVariant = Color(0xFFCED3DF)
+            )
+        } else {
+            MaterialTheme.colorScheme
+        }
+        val resolvedContentColor = if (isDarkSurface && contentColor == MaterialTheme.colorScheme.onSurface) {
+            Color(0xFFF6F7FB)
+        } else {
+            contentColor
+        }
+        Box(
+            modifier = modifier.vinChordLiquidGlass(
+                shape = shape,
+                page = liquidBackdrop,
+                isDarkSurface = isDarkSurface,
+                pageBgColor = themeBg,
+                lens = true,
+                rim = showBorder
+            ),
+            contentAlignment = contentAlignment
+        ) {
+            MaterialTheme(colorScheme = glassColorScheme) {
+                CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+                    content()
+                }
+            }
+        }
+        return
     }
 
     val useHardwareBlur = surfaceStyle != GlassSurfaceStyle.MATERIAL &&
@@ -446,6 +488,7 @@ fun QuietGlassDropdownPanel(
 ) {
     val host = LocalFrostedOverlayHost.current
     val callerHazeState = LocalQuietGlassHazeState.current
+    val callerLiquidBackdrop = LocalLiquidGlassBackdrop.current
     val motionPrefs = LocalMotionPrefs.current
     val lowPower = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
     val overlayId = remember { Any() }
@@ -459,6 +502,7 @@ fun QuietGlassDropdownPanel(
     val latestAlignEnd by rememberUpdatedState(alignEnd)
     val latestContent by rememberUpdatedState(content)
     val latestCallerHaze by rememberUpdatedState(callerHazeState)
+    val latestCallerLiquidBackdrop by rememberUpdatedState(callerLiquidBackdrop)
 
     LaunchedEffect(expanded, lowPower) {
         if (expanded) {
@@ -494,7 +538,11 @@ fun QuietGlassDropdownPanel(
             if (keepMounted) {
                 host.upsert(overlayId) {
                     val effectiveHaze = latestCallerHaze ?: LocalQuietGlassHazeState.current
-                    CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
+                    val effectiveLiquidBackdrop = latestCallerLiquidBackdrop ?: LocalLiquidGlassBackdrop.current
+                    CompositionLocalProvider(
+                        LocalQuietGlassHazeState provides effectiveHaze,
+                        LocalLiquidGlassBackdrop provides effectiveLiquidBackdrop
+                    ) {
                         val density = LocalDensity.current
                         val scrimModifier = if (latestExpanded) {
                             Modifier

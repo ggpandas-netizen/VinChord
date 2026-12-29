@@ -1,5 +1,16 @@
 [
   {
+    "versionCode": 340,
+    "versionName": "1.0.0-beta.28",
+    "date": "2026-12-29",
+    "title": "Kyant0 Backdrop Liquid Glass Engine & Unified Circular Back Buttons",
+    "highlights": [
+      "Kyant0/backdrop Liquid Glass Engine (Apache-2.0, with v2.0.2 uneven-corner SDF fix): Integrated full-page 0.33x LayerBackdrop recording + pre-blur vibrancy (1.6x saturation) + size-adaptive blur (3.5dp thin bars to 14dp sheets) + Android 13+ 3D convex Snell lens refraction with 7-band corner-weighted chromatic dispersion + additive BlendMode.Plus AGSL specular rim for true iOS 26 background bending and reflection.",
+      "Unified Circular Chevron Back Buttons: Standardized every back button across Settings, Profile, Search, Home categories, Library, Album details, and Vinyl Crate to the same sleek 36dp circular chevron button—automatically gaining live Liquid Glass refraction and press-bulge when Glassmorphism is active.",
+      "Pure Frosted Glass Preserved: Frosted mode remains clean matte Haze frosted blur with original solid buttons and crisp dark-mode readability."
+    ]
+  },
+  {
     "versionCode": 339,
     "versionName": "1.0.0-beta.27",
     "date": "2026-12-29",

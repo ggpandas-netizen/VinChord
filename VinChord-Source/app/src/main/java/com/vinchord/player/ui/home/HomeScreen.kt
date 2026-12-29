@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.QuietGlassSurface
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
@@ -750,6 +753,7 @@ private fun WideEditorialHeroCarousel(
     ) {
         val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
         val heroBackdropHazeState = remember { HazeState() }
+        val heroLiquidBackdrop = rememberLayerBackdrop()
 
         // Blurred Album Art full-bleed backdrop (spans softly behind header + hero and dissolves into background)
         if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
@@ -758,7 +762,13 @@ private fun WideEditorialHeroCarousel(
                     .matchParentSize()
                     .then(
                         if (heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM) {
-                            Modifier.hazeSource(state = heroBackdropHazeState)
+                            Modifier
+                                .hazeSource(state = heroBackdropHazeState)
+                                .then(
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        Modifier.layerBackdrop(heroLiquidBackdrop)
+                                    } else Modifier
+                                )
                         } else Modifier
                     )
             ) {
@@ -1159,6 +1169,7 @@ private fun WideEditorialHeroCarousel(
                                         QuietGlassSurface(
                                             shape = pillShape,
                                             hazeState = heroBackdropHazeState,
+                                            liquidBackdrop = heroLiquidBackdrop,
                                             shadowElevation = 4.dp,
                                             borderWidth = 0.85.dp,
                                             contentColor = glassPillFg,
@@ -1763,13 +1774,10 @@ private fun HomeCategoryFullView(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+                    VinylBackButton(
+                        onClick = onBack,
+                        modifier = Modifier.padding(start = 6.dp, end = 10.dp)
+                    )
                     Text(
                         text = category.title,
                         fontFamily = LocalVinylFontRoles.current.title,

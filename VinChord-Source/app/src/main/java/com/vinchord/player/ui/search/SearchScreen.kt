@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.search
 
 import androidx.compose.foundation.background
+import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -278,15 +279,13 @@ fun SearchScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (drillTitle != null) {
-                    IconButton(
+                    VinylBackButton(
                         onClick = {
                             drillTitle = null
                             drillTracks = emptyList()
                         },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
+                        size = 36.dp
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 

@@ -1,6 +1,11 @@
 package com.vinchord.player.ui
 
 import androidx.compose.ui.graphics.TransformOrigin
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import android.os.Build
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -677,6 +682,7 @@ fun VinChordApp(
         lyricsFont = settings.lyricsFont
     ) {
         val quietGlassHazeState = remember { HazeState() }
+        val liquidGlassBackdrop = rememberLayerBackdrop()
         val frostedOverlayHost = remember { FrostedOverlayHost() }
         val songBridgeController = remember(scope, context) { SongBridgeController(scope, context.applicationContext) }
         var playerActiveForParallax by remember { mutableStateOf(false) }
@@ -694,6 +700,7 @@ fun VinChordApp(
             LocalMotionPrefs provides motionPrefs,
             LocalParallaxTilt provides parallaxState,
             LocalQuietGlassHazeState provides quietGlassHazeState,
+            LocalLiquidGlassBackdrop provides liquidGlassBackdrop,
             LocalGlassSurfaceStyle provides settings.glassSurfaceStyle,
             LocalFrostedOverlayHost provides frostedOverlayHost,
             LocalSongBridgeController provides songBridgeController,
@@ -1262,9 +1269,17 @@ fun VinChordApp(
                                         }
                                     }
                                     .hazeSource(state = quietGlassHazeState)
+                                    .then(
+                                        if (settings.glassSurfaceStyle == GlassSurfaceStyle.GLASSMORPHISM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            Modifier.layerBackdrop(liquidGlassBackdrop)
+                                        } else Modifier
+                                    )
                                     .nestedScroll(autoHideScrollConnection)
                             ) {
-                                CompositionLocalProvider(LocalQuietGlassHazeState provides null) {
+                                CompositionLocalProvider(
+                                    LocalQuietGlassHazeState provides null,
+                                    LocalLiquidGlassBackdrop provides null
+                                ) {
                                 LinerCurtainHost(
                                     targetState = activeTab,
                                     directionProvider = { from, to ->
@@ -2524,14 +2539,11 @@ fun VinChordApp(
                                 .background(MaterialTheme.colorScheme.background)
                                 .statusBarsPadding()
                         ) {
-                            IconButton(
+                            VinylBackButton(
                                 onClick = { closeProfileOverlay() },
-                                modifier = Modifier
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate back from Profile")
-                            }
+                                contentDescription = "Navigate back from Profile",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                             ProfileScreen(
                                 settings = settings,
                                 stats = stats,

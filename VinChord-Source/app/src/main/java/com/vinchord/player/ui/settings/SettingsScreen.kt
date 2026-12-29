@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import com.vinchord.player.scrobble.ScrobbleConfig
@@ -530,7 +531,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                IconButton(
+                                VinylBackButton(
                                     onClick = {
                                         if (page != SettingsPage.HUB) {
                                             currentPage = page.parent ?: SettingsPage.HUB
@@ -538,10 +539,8 @@ fun SettingsScreen(
                                             onBack()
                                         }
                                     },
-                                    modifier = Modifier.offset(x = (-10).dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                }
+                                    modifier = Modifier.padding(end = 10.dp)
+                                )
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)

@@ -153,21 +153,10 @@ fun UnifiedAlbumDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
+                    VinylBackButton(
                         onClick = onBack,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.size(VinylPageHeaderSpec.PillSize)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
+                        size = VinylPageHeaderSpec.PillSize
+                    )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap),

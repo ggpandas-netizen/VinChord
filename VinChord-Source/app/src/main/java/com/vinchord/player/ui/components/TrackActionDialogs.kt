@@ -95,6 +95,7 @@ fun FrostedGlassDialog(
     val scrimColor = if (isDark) Color.Black.copy(alpha = 0.44f) else Color.Black.copy(alpha = 0.22f)
     val host = LocalFrostedOverlayHost.current
     val callerHazeState = LocalQuietGlassHazeState.current
+    val callerLiquidBackdrop = LocalLiquidGlassBackdrop.current
     val overlayId = remember { Any() }
 
     if (host != null) {
@@ -127,8 +128,12 @@ fun FrostedGlassDialog(
         SideEffect {
             host.upsert(overlayId) {
                 val effectiveHaze = callerHazeState ?: LocalQuietGlassHazeState.current
+                val effectiveLiquidBackdrop = callerLiquidBackdrop ?: LocalLiquidGlassBackdrop.current
                 val p = progress.value
-                CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
+                CompositionLocalProvider(
+                    LocalQuietGlassHazeState provides effectiveHaze,
+                    LocalLiquidGlassBackdrop provides effectiveLiquidBackdrop
+                ) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()

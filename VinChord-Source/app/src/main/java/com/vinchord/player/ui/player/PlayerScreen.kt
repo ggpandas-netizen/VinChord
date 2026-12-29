@@ -1,6 +1,11 @@
 package com.vinchord.player.ui.player
 
 import kotlinx.coroutines.flow.StateFlow
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.playback.PlaybackClockTick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -404,7 +409,12 @@ fun PlayerScreen(
     }
 
     val playerHazeState = remember { HazeState() }
-    CompositionLocalProvider(LocalQuietGlassHazeState provides playerHazeState) {
+    val playerLiquidBackdrop = rememberLayerBackdrop()
+    val isPlayerGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    CompositionLocalProvider(
+        LocalQuietGlassHazeState provides playerHazeState,
+        LocalLiquidGlassBackdrop provides playerLiquidBackdrop
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Surface(
             color = MaterialTheme.colorScheme.background,
@@ -412,6 +422,11 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = playerHazeState)
+                .then(
+                    if (isPlayerGlassmorphism && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Modifier.layerBackdrop(playerLiquidBackdrop)
+                    } else Modifier
+                )
         ) {
             val playerAdaptive = LocalVinylAdaptiveLayout.current
             val useAdaptivePlayerLayout = playerAdaptive.isFlipCover ||
