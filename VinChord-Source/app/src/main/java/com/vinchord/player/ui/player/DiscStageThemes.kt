@@ -1024,7 +1024,7 @@ fun OpticalJewelCaseSurface(
                                         drawCircle(brush = backingBrush, radius = r, center = center)
                                         // Subtle data track zone micro-rings
                                         if (!isMini) {
-                                            for (ringFrac in listOf(0.55f, 0.62f, 0.70f, 0.78f, 0.86f, 0.93f)) {
+                                            for (ringFrac in listOf(0.42f, 0.51f, 0.60f, 0.70f, 0.80f, 0.90f)) {
                                                 drawCircle(
                                                     color = Color.White.copy(alpha = 0.22f),
                                                     radius = r * ringFrac,
@@ -1046,10 +1046,10 @@ fun OpticalJewelCaseSurface(
                         )
                     }
 
-                    // Center Album Artwork — strictly 50% of CD diameter
+                    // Center Album Artwork — strictly 35% of CD diameter
                     Box(
                         modifier = Modifier
-                            .fillMaxSize(0.50f)
+                            .fillMaxSize(0.35f)
                             .clip(CircleShape)
                             .border(
                                 width = if (isMini) 0.7.dp else 1.25.dp,
@@ -1080,7 +1080,7 @@ fun OpticalJewelCaseSurface(
                             val r = size.minDimension / 2f
                             val cx = size.width / 2f
                             val cy = size.height / 2f
-                            val detentR = r * 0.145f
+                            val detentR = r * 0.125f
                             for (k in 0..2) {
                                 val ang = (k * 120.0) * (PI / 180.0)
                                 val bx = cx + (detentR * cos(ang)).toFloat()
@@ -1120,12 +1120,12 @@ fun OpticalJewelCaseSurface(
                             ),
                             center = center
                         )
-                        // Draw specular strictly on the outer reflective optical ring (0.50R..1.0R)
+                        // Draw specular across the full exposed reflective optical ring (0.35R..1.0R)
                         drawCircle(
                             brush = anisotropicSpecular,
-                            radius = r * 0.75f,
+                            radius = r * 0.675f,
                             center = center,
-                            style = Stroke(width = r * 0.50f)
+                            style = Stroke(width = r * 0.65f)
                         )
 
                         // Holographic optical diffraction bands hugging the bright specular cones
@@ -1147,9 +1147,9 @@ fun OpticalJewelCaseSurface(
                         )
                         drawCircle(
                             brush = diffraction,
-                            radius = r * 0.75f,
+                            radius = r * 0.675f,
                             center = center,
-                            style = Stroke(width = r * 0.48f)
+                            style = Stroke(width = r * 0.63f)
                         )
                     }
 
@@ -1171,46 +1171,46 @@ fun OpticalJewelCaseSurface(
 
                     // Inner clear polycarbonate clamping hub + molded stacking ridge + machined dark spindle
                     drawCircle(
-                        color = Color(0xFF121216).copy(alpha = 0.42f),
-                        radius = r * 0.27f,
+                        color = Color(0xFF121216).copy(alpha = 0.38f),
+                        radius = r * 0.215f,
                         center = center
                     )
                     drawCircle(
                         brush = Brush.linearGradient(
                             colors = listOf(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.22f)),
-                            start = Offset(center.x - r * 0.27f, center.y - r * 0.27f),
-                            end = Offset(center.x + r * 0.27f, center.y + r * 0.27f)
+                            start = Offset(center.x - r * 0.215f, center.y - r * 0.215f),
+                            end = Offset(center.x + r * 0.215f, center.y + r * 0.215f)
                         ),
-                        radius = r * 0.27f,
+                        radius = r * 0.215f,
                         center = center,
-                        style = Stroke(width = if (isMini) 0.8.dp.toPx() else 1.4.dp.toPx())
+                        style = Stroke(width = if (isMini) 0.7.dp.toPx() else 1.25.dp.toPx())
                     )
                     // Raised polycarbonate stacking ring
                     if (!isMini) {
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.42f),
-                            radius = r * 0.215f,
+                            color = Color.White.copy(alpha = 0.40f),
+                            radius = r * 0.175f,
                             center = center,
-                            style = Stroke(width = 0.9.dp.toPx())
+                            style = Stroke(width = 0.85.dp.toPx())
                         )
                     }
                     // Machined dark gunmetal spindle hub
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(Color(0xFF4B4B56), Color(0xFF18181D), Color(0xFF0A0A0C)),
-                            center = Offset(center.x - r * 0.03f, center.y - r * 0.03f),
-                            radius = r * 0.145f
+                            center = Offset(center.x - r * 0.025f, center.y - r * 0.025f),
+                            radius = r * 0.125f
                         ),
-                        radius = r * 0.145f,
+                        radius = r * 0.125f,
                         center = center
                     )
                     drawCircle(
                         color = Color.White.copy(alpha = 0.36f),
-                        radius = r * 0.145f,
+                        radius = r * 0.125f,
                         center = center,
-                        style = Stroke(width = if (isMini) 0.5.dp.toPx() else 1.dp.toPx())
+                        style = Stroke(width = if (isMini) 0.5.dp.toPx() else 0.95.dp.toPx())
                     )
-                    drawCircle(color = matteLight.copy(alpha = 0.90f), radius = r * 0.052f, center = center)
+                    drawCircle(color = matteLight.copy(alpha = 0.90f), radius = r * 0.046f, center = center)
                 }
 
                 // 2C. Gliding Radial Optical Laser Sled (full stage only)
@@ -1273,7 +1273,8 @@ fun OpticalJewelCaseSurface(
             }
         }
 
-        // 3. Top-Hinged Transparent Polycarbonate Clamshell Lid (wall-thickness bevel + inner magnetic clamp ring)
+        // 3. Top-Hinged Optical-Grade Polycarbonate Clamshell Lid
+        // Crystal-clear interior (zero milky wash), real Fresnel edge refraction, and feathered tilt/hinge light sweep
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1283,74 +1284,129 @@ fun OpticalJewelCaseSurface(
                     cameraDistance = 14f * density
                 }
                 .clip(caseShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isDark) 0.18f else 0.30f),
-                            Color.White.copy(alpha = if (isDark) 0.05f else 0.09f),
-                            Color.White.copy(alpha = 0.01f),
-                            Color.White.copy(alpha = if (isDark) 0.13f else 0.22f)
-                        )
-                    )
-                )
-                .border(
-                    width = if (isMini) 0.85.dp else 1.5.dp,
-                    color = Color.White.copy(alpha = if (isDark) 0.38f else 0.64f),
-                    shape = caseShape
-                )
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
                 val lidOpenFrac = (lidAngleState.value / 36f).coerceIn(0f, 1f)
-                val shiftY = -12.dp.toPx() * lidOpenFrac
+                val tx = if (reducedMotion || isMini) 0f else (parallax?.tiltX ?: 0f)
+                val ty = if (reducedMotion || isMini) 0f else (parallax?.tiltY ?: 0f)
 
-                // Subtle polycarbonate wall-thickness inner bevel frame (KM5 CP1 style)
-                if (!isMini) {
-                    val inset = 3.2.dp.toPx()
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = if (isDark) 0.12f else 0.26f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                        style = Stroke(width = 0.9.dp.toPx())
-                    )
-                    // Subtle clear circular magnetic clamp ring molded into the underside of the lid (FiiO DM13 style)
-                    drawCircle(
-                        color = Color.White.copy(alpha = if (isDark) 0.10f else 0.22f),
-                        radius = size.minDimension * 0.125f,
-                        center = Offset(size.width * 0.5f, size.height * 0.52f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-
-                // Diagonal acrylic specular glass reflection streak
-                val streakPath = Path().apply {
-                    moveTo(size.width * 0.12f, 0f)
-                    lineTo(size.width * 0.56f, 0f)
-                    lineTo(0f, size.height * 0.66f + shiftY)
-                    lineTo(0f, size.height * 0.24f + shiftY)
-                    close()
-                }
-                drawPath(
-                    path = streakPath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isDark) 0.14f else 0.30f),
-                            Color.White.copy(alpha = 0.0f)
-                        ),
-                        start = Offset(size.width * 0.2f, 0f),
-                        end = Offset(size.width * 0.38f, size.height * 0.58f)
+                // A. Ultra-subtle optical glass Fresnel tint (crystal clear in center, faint cool catch near top/bottom edges)
+                val topFresnelAlpha = (if (isDark) 0.08f else 0.13f) + lidOpenFrac * 0.06f
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to Color.White.copy(alpha = topFresnelAlpha),
+                        0.16f to Color.White.copy(alpha = 0.015f),
+                        0.84f to Color.Transparent,
+                        1.00f to Color(0xFFE2E8F0).copy(alpha = if (isDark) 0.07f else 0.10f)
                     )
                 )
 
-                // Centered bottom lid thumb-latch notch
+                // B. Soft Feathered Environmental Window/Sky Reflection (smooth bell-curve gradient, ZERO hard triangle edges)
+                // Glides organically across the polycarbonate surface as the lid opens or phone tilts
+                val sweepShiftX = (tx * w * 0.24f) + (lidOpenFrac * w * 0.08f)
+                val sweepShiftY = (ty * h * 0.22f) - (lidOpenFrac * h * 0.26f)
+                val peakAlpha = (if (isDark) 0.13f else 0.20f) + lidOpenFrac * 0.05f
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.18f to Color.Transparent,
+                            0.30f to Color.White.copy(alpha = peakAlpha * 0.42f),
+                            0.38f to Color.White.copy(alpha = peakAlpha),
+                            0.46f to Color.White.copy(alpha = peakAlpha * 0.26f),
+                            0.55f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            0.81f to Color.White.copy(alpha = peakAlpha * 0.32f),
+                            0.88f to Color.Transparent,
+                            1.00f to Color.Transparent
+                        ),
+                        start = Offset(-w * 0.12f + sweepShiftX, -h * 0.08f + sweepShiftY),
+                        end = Offset(w * 0.96f + sweepShiftX, h * 0.98f + sweepShiftY)
+                    )
+                )
+
+                // C. Subtle grazing-angle rim glow near bottom edge when lid tilts up toward overhead light
+                if (lidOpenFrac > 0.02f && !isMini) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.72f to Color.Transparent,
+                            0.94f to Color.White.copy(alpha = 0.14f * lidOpenFrac),
+                            1.00f to Color.White.copy(alpha = 0.34f * lidOpenFrac)
+                        )
+                    )
+                }
+
+                // D. Physical Polycarbonate Wall-Thickness Internal Refraction & Crisp Outer Chamfer
+                val outerCorner = CornerRadius(cornerRadiusDp.dp.toPx(), cornerRadiusDp.dp.toPx())
+                // Outer directional refractive rim (bright top-left catch-light -> dark bottom-right acrylic edge)
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.White.copy(alpha = if (isDark) 0.56f else 0.84f),
+                            0.32f to Color.White.copy(alpha = if (isDark) 0.22f else 0.36f),
+                            0.68f to Color.Black.copy(alpha = if (isDark) 0.26f else 0.16f),
+                            1.00f to Color.Black.copy(alpha = if (isDark) 0.44f else 0.28f)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(w, h)
+                    ),
+                    cornerRadius = outerCorner,
+                    style = Stroke(width = if (isMini) 0.9.dp.toPx() else 1.6.dp.toPx())
+                )
+
                 if (!isMini) {
-                    val notchW = 36.dp.toPx()
-                    val notchH = 4.5.dp.toPx()
+                    // Secondary internal-reflection glass thickness wall (2.8dp inset, shifts subtly with tilt/lid)
+                    val inset = 2.8.dp.toPx()
+                    val innerOffY = lidOpenFrac * 1.4.dp.toPx()
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.58f),
-                        topLeft = Offset((size.width - notchW) * 0.5f, size.height - notchH),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFFE0F2FE).copy(alpha = if (isDark) 0.16f else 0.30f),
+                                Color.White.copy(alpha = 0.05f),
+                                Color.White.copy(alpha = if (isDark) 0.14f else 0.26f)
+                            ),
+                            start = Offset(inset, inset + innerOffY),
+                            end = Offset(w - inset, h - inset)
+                        ),
+                        topLeft = Offset(inset, inset + innerOffY),
+                        size = Size(w - inset * 2f, (h - inset * 2f - innerOffY).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        style = Stroke(width = 0.85.dp.toPx())
+                    )
+
+                    // Subtle molded circular magnetic clamp ring in the lid center (barely-there clear refraction)
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isDark) 0.12f else 0.22f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.10f)
+                            ),
+                            start = Offset(w * 0.40f, h * 0.42f),
+                            end = Offset(w * 0.60f, h * 0.62f)
+                        ),
+                        radius = size.minDimension * 0.115f,
+                        center = Offset(w * 0.5f, h * 0.52f),
+                        style = Stroke(width = 0.9.dp.toPx())
+                    )
+
+                    // Subtle etched acrylic bottom lift tab (translucent ridge, not solid white bar)
+                    val notchW = 32.dp.toPx()
+                    val notchH = 3.2.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.54f),
+                                Color.White.copy(alpha = 0.16f)
+                            ),
+                            startY = h - notchH - 1.5.dp.toPx(),
+                            endY = h - 1.5.dp.toPx()
+                        ),
+                        topLeft = Offset((w - notchW) * 0.5f, h - notchH - 1.5.dp.toPx()),
                         size = Size(notchW, notchH),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                     )
                 }
             }
