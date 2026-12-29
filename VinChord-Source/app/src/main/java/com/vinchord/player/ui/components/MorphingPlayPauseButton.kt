@@ -1,8 +1,7 @@
 package com.vinchord.player.ui.components
 
 import android.content.Context
-import com.vinchord.player.ui.theme.LocalGlassSurfaceStyle
-import com.vinchord.player.ui.theme.GlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip

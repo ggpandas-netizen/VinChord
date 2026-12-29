@@ -2,8 +2,8 @@ package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
 import com.vinchord.player.ui.components.liquidGlassRimOverlay
-import com.vinchord.player.ui.theme.LocalGlassSurfaceStyle
-import com.vinchord.player.ui.theme.GlassSurfaceStyle
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 
