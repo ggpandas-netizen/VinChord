@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.settings
 
 import android.content.Intent
+import com.vinchord.player.ui.components.DownloadProgressMorphButton
+import com.vinchord.player.ui.components.DownloadMorphPhase
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -404,65 +406,24 @@ fun UpdatesSettingsPage(
                         }
 
                         when (val dl = state.downloadState) {
-                            UpdateDownloadState.Idle -> {
-                                Button(
-                                    onClick = { updateManager.startDownload(manifest) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Download Update (${formatBytes(manifest.apkSizeBytes)})")
-                                }
-                            }
-
+                            UpdateDownloadState.Idle,
                             is UpdateDownloadState.Downloading -> {
-                                val smoothProgress by animateFloatAsState(
-                                    targetValue = dl.progress.coerceIn(0f, 1f),
-                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                                    label = "settingsUpdateDownloadProgress"
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = if (dl.bytesDownloaded <= 0L) "Connecting…" else "Downloading… ${(dl.progress * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "${formatBytes(dl.bytesDownloaded)} / ${formatBytes(dl.totalBytes)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (dl.bytesDownloaded <= 0L) {
-                                        LinearProgressIndicator(
-                                            color = accent,
-                                            trackColor = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                        )
-                                    } else {
-                                        LinearProgressIndicator(
-                                            progress = { smoothProgress },
-                                            color = accent,
-                                            trackColor = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                        )
-                                    }
-                                    TextButton(onClick = { updateManager.cancelDownload() }) {
-                                        Text("Pause / Cancel")
-                                    }
+                                val isDownloading = dl is UpdateDownloadState.Downloading
+                                val dlProgress = (dl as? UpdateDownloadState.Downloading)?.let {
+                                    if (it.bytesDownloaded <= 0L) null else it.progress.coerceIn(0f, 1f)
                                 }
+                                val dlSubtitle = (dl as? UpdateDownloadState.Downloading)?.let {
+                                    "${formatBytes(it.bytesDownloaded)} / ${formatBytes(it.totalBytes)}"
+                                }
+                                DownloadProgressMorphButton(
+                                    phase = if (isDownloading) DownloadMorphPhase.DOWNLOADING else DownloadMorphPhase.IDLE,
+                                    idleLabel = "Download Update (${formatBytes(manifest.apkSizeBytes)})",
+                                    progress = dlProgress,
+                                    subtitle = dlSubtitle,
+                                    accentColor = accent,
+                                    onClick = { updateManager.startDownload(manifest) },
+                                    onCancel = if (isDownloading) ({ updateManager.cancelDownload() }) else null
+                                )
                             }
 
                             is UpdateDownloadState.Verifying -> {

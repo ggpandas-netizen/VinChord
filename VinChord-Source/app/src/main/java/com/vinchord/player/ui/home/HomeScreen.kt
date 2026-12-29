@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Shadow
 
 import androidx.compose.runtime.snapshotFlow
 
@@ -1064,7 +1066,40 @@ private fun WideEditorialHeroCarousel(
                                     }
                                 }
 
-                                // Right: Balanced editorial hierarchy — bold title, quiet artist line, Poppins-safe "Play again" pill
+                                // Right: Adaptive high-contrast editorial hierarchy — always readable over any artwork wash
+                                val useLightHeroInk = when (heroCarouselStyle) {
+                                    HeroCarouselStyle.BLURRED_ART -> {
+                                        val compositeBackdrop = lerp(
+                                            washColor.value,
+                                            bgColor,
+                                            if (isDark) 0.40f else 0.28f
+                                        )
+                                        compositeBackdrop.luminance() < 0.46f
+                                    }
+                                    HeroCarouselStyle.AMBIENT_WASH -> {
+                                        val compositeBackdrop = lerp(bgColor, washColor.value, peakAlpha * 0.65f)
+                                        compositeBackdrop.luminance() < 0.44f
+                                    }
+                                    else -> isDark
+                                }
+                                val heroTitleColor = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART || heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
+                                    if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                }
+                                val heroArtistColor = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART || heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
+                                    if (useLightHeroInk) Color(0xFFFDFBF7).copy(alpha = 0.86f) else Color(0xFF141414).copy(alpha = 0.78f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                val heroTextShadow = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
+                                    if (useLightHeroInk) {
+                                        Shadow(color = Color.Black.copy(alpha = 0.46f), offset = Offset(0f, 1.5f), blurRadius = 8f)
+                                    } else {
+                                        Shadow(color = Color.White.copy(alpha = 0.60f), offset = Offset(0f, 1f), blurRadius = 6f)
+                                    }
+                                } else null
+
                                 Column(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.Start,
@@ -1074,12 +1109,15 @@ private fun WideEditorialHeroCarousel(
                                 ) {
                                     Text(
                                         text = track.title,
-                                        fontFamily = fontRoles.songTitle,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = if (fontRoles.songTitle == PoppinsFontFamily) 18.sp else 19.5.sp,
-                                        lineHeight = if (fontRoles.songTitle == PoppinsFontFamily) 22.sp else 23.5.sp,
-                                        letterSpacing = if (fontRoles.songTitle == PoppinsFontFamily) (-0.25).sp else 0.sp,
-                                        color = MaterialTheme.colorScheme.onBackground,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = fontRoles.songTitle,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (fontRoles.songTitle == PoppinsFontFamily) 18.sp else 19.5.sp,
+                                            lineHeight = if (fontRoles.songTitle == PoppinsFontFamily) 22.sp else 23.5.sp,
+                                            letterSpacing = if (fontRoles.songTitle == PoppinsFontFamily) (-0.25).sp else 0.sp,
+                                            shadow = heroTextShadow
+                                        ),
+                                        color = heroTitleColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1087,8 +1125,11 @@ private fun WideEditorialHeroCarousel(
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = track.artist,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) FontWeight.Medium else FontWeight.Normal,
+                                                shadow = heroTextShadow
+                                            ),
+                                            color = heroArtistColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

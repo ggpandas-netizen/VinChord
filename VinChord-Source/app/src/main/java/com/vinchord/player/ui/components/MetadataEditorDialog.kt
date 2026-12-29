@@ -656,11 +656,10 @@ fun TrackMetadataEditorDialog(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        ToggleSquashSwitch(
                             checked = embedIntoFile && supportsFileEmbed,
                             onCheckedChange = { if (supportsFileEmbed) embedIntoFile = it },
-                            enabled = supportsFileEmbed,
-                            colors = vinylSwitchColors()
+                            enabled = supportsFileEmbed
                         )
                     }
                 }

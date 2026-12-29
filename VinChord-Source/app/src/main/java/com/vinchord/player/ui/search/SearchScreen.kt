@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.search
 
 import androidx.compose.foundation.background
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1080,7 +1081,7 @@ fun SearchScreen(
                     Text("Also download for offline", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Text("Keep off to stream from cloud", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = cloudDownloadWithPlaylist, onCheckedChange = { cloudDownloadWithPlaylist = it })
+                ToggleSquashSwitch(checked = cloudDownloadWithPlaylist, onCheckedChange = { cloudDownloadWithPlaylist = it })
             }
             if (playlists.isEmpty()) {
                 Text("No playlists yet. Create one in Playlists first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

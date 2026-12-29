@@ -809,7 +809,7 @@ fun AudioIdentityInfoDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = fineOn,
                         onCheckedChange = { enabled ->
                             onUpdateUsbDriverProfile(usbDriverProfile.copy(fineVolumeEnabled = enabled))

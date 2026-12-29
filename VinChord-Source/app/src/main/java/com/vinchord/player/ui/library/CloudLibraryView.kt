@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -1744,7 +1745,7 @@ fun CloudLibraryView(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = downloadWhenAddingToPlaylist,
                     onCheckedChange = { downloadWhenAddingToPlaylist = it }
                 )

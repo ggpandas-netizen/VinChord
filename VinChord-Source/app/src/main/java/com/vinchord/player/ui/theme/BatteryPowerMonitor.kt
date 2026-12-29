@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.theme
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -22,12 +23,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
+enum class DeviceFluidityTier { ULTRA, BALANCED, CONSERVATIVE }
+
 @Immutable
 data class PowerRenderPolicy(
     val isLowBatteryMode: Boolean = false,
     val discSpinMaxFps: Int = 120,
-    val allowHighRefreshRate: Boolean = true
+    val allowHighRefreshRate: Boolean = true,
+    val deviceTier: DeviceFluidityTier = DeviceFluidityTier.ULTRA,
+    val systemAnimatorScale: Float = 1f
 )
+
+private fun detectDeviceFluidityTier(context: Context): DeviceFluidityTier {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (am?.isLowRamDevice == true) return DeviceFluidityTier.CONSERVATIVE
+    val memInfo = ActivityManager.MemoryInfo()
+    runCatching { am?.getMemoryInfo(memInfo) }
+    val totalRamGb = memInfo.totalMem / (1024L * 1024L * 1024L)
+    val perfClass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
+    return when {
+        totalRamGb in 1L..4L -> DeviceFluidityTier.CONSERVATIVE
+        perfClass >= Build.VERSION_CODES.TIRAMISU || totalRamGb >= 8L -> DeviceFluidityTier.ULTRA
+        else -> DeviceFluidityTier.BALANCED
+    }
+}
+
+private fun readSystemAnimatorScale(context: Context): Float =
+    runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f).coerceIn(0f, 2f)
 
 val LocalPowerRenderPolicy = compositionLocalOf { PowerRenderPolicy() }
 
@@ -47,10 +71,19 @@ private fun readCurrentPowerPolicy(context: Context, batteryIntent: Intent? = nu
     val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
 
     val lowBattery = powerSave || (!isCharging && pct in 1..20)
+    val tier = detectDeviceFluidityTier(context)
+    val animScale = readSystemAnimatorScale(context)
+    val effectiveLow = lowBattery || tier == DeviceFluidityTier.CONSERVATIVE && animScale == 0f
     return PowerRenderPolicy(
-        isLowBatteryMode = lowBattery,
-        discSpinMaxFps = if (lowBattery) 30 else 120,
-        allowHighRefreshRate = !lowBattery
+        isLowBatteryMode = effectiveLow,
+        discSpinMaxFps = when {
+            effectiveLow -> 30
+            tier == DeviceFluidityTier.CONSERVATIVE -> 60
+            else -> 120
+        },
+        allowHighRefreshRate = !effectiveLow,
+        deviceTier = tier,
+        systemAnimatorScale = animScale
     )
 }
 

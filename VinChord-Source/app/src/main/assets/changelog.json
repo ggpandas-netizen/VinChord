@@ -1,5 +1,44 @@
 [
   {
+    "versionCode": 337,
+    "versionName": "1.0.0-beta.25",
+    "date": "2026-12-29",
+    "title": "Reliable Auto-Update Checks & Floating Update Window",
+    "highlights": [
+      "Floating Update Window: Replaced the top update notification strip with a compact frosted-glass window displaying version details, APK size, scrollable release notes / changelog, and clear 'Later' and 'Update' buttons with live download progress morphing.",
+      "Faster, More Reliable Auto-Update Checks: Shortened background WorkManager checks from 24 hours to 4 hours (using UPDATE policy and removing OEM-deferred battery constraints), added automatic foreground resume checks every 30 minutes, and added an automatic 8-second retry if cold-start hits a transient network error."
+    ]
+  },
+  {
+    "versionCode": 336,
+    "versionName": "1.0.0-beta.24",
+    "date": "2026-12-29",
+    "title": "High-Craft Micro-Interactions & Adaptive Readability",
+    "highlights": [
+      "Toggle Squash Switches: Upgraded all 19 switches across VinChord with physics-driven horizontal squash-and-stretch thumb motion and crisp high-contrast track/border visibility in both Light and Dark/AMOLED themes (fixing all 9 flushed switches).",
+      "Hold-to-Delete Confirmation: Replaced instant tap-to-delete on permanent file removal with a tactile Hold-to-Confirm pill that fills smoothly while held, drains back if released early, and fires with haptic confirmation at 100%.",
+      "Download-to-Progress Morph: OTA Update and Offline Language Pack download buttons now morph smoothly into live progress pills with percentage readout and clean completion states.",
+      "Origin-Aware Floating Menus & Dialogs: All floating Quiet Glass menus and dialogs now spring open directly from their trigger button's anchor coordinates instead of fading in from mid-air.",
+      "Adaptive Hero Text Readability: Home screen hero track titles and artist names now dynamically adapt contrast ink and subtle text shadow against any blurred album artwork or color wash."
+    ]
+  },
+  {
+    "versionCode": 335,
+    "versionName": "1.0.0-beta.23",
+    "channel": "BETA",
+    "releaseTag": "vinchord-build-335",
+    "publishedAt": "2026-12-29",
+    "summary": "Fluidity & Animation Refinement: Live Mini-Player Tracking, Splash Spin-and-Sit Fix, Beat-Locked Word-Sync & Cross-OEM AOT Profiles",
+    "notes": [
+      "Fixed Launcher Icon -> Mini-Player spin-and-sit animation so it never restarts mid-spin when cached track state resolves and always lands smoothly on the Mini-Player artwork socket.",
+      "Fixed Player <-> Mini-Player live position tracking across expanded and minimized (compact-between-orbs) states via synchronous DiscAnchors live coordinate resolution.",
+      "Eliminated 1-frame page-push flashes and rapid back-gesture animation skips in PushPopHost using UNDISPATCHED synchronization, pending-pop commit guards, and velocity-preserving spring retargeting.",
+      "Smoothed List <-> Grid layout switches in PinchGridState by eliminating intermediate lazy-grid mounts when jumping across non-adjacent view modes.",
+      "Tightened word-sync lyrics timing in LyricsPlaybackClock (32% phase-lock convergence + 38ms visual-anticipation lead) and optimized the blurred lyrics backdrop (THUMB_160 + 36dp blur) to keep the exact same dreamy look with ~4-6x lower GPU fill-rate and zero 120Hz frame skips.",
+      "Added cross-OEM DeviceFluidityTier (RAM, MEDIA_PERFORMANCE_CLASS & system Animator Duration Scale awareness) and expanded baseline-prof.txt for instant AOT smoothness across all devices."
+    ]
+  },
+  {
     "versionCode": 334,
     "versionName": "1.0.0-beta.22",
     "channel": "BETA",

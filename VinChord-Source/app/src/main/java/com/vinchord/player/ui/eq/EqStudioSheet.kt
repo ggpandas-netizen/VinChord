@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.eq
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -469,11 +470,10 @@ fun EqStudioDialog(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Switch(
+                                            ToggleSquashSwitch(
                                                 checked = eqState.enabled,
                                                 onCheckedChange = repo::setEnabled,
-                                                enabled = interactive,
-                                                colors = vinylSwitchColors()
+                                                enabled = interactive
                                             )
                                             Text(
                                                 text = if (eqState.enabled && !isBitPerfectBypassed) "Equalizer Active" else "Equalizer Off",
@@ -1167,10 +1167,9 @@ fun EqStudioDialog(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                Switch(
+                                                ToggleSquashSwitch(
                                                     checked = prof.autoSwitchEnabled,
-                                                    onCheckedChange = { auto -> repo.saveHeadphoneProfile(prof.copy(autoSwitchEnabled = auto)) },
-                                                    colors = vinylSwitchColors()
+                                                    onCheckedChange = { auto -> repo.saveHeadphoneProfile(prof.copy(autoSwitchEnabled = auto)) }
                                                 )
                                                 IconButton(onClick = { repo.deleteHeadphoneProfile(prof.id) }, modifier = Modifier.size(30.dp)) {
                                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete profile", modifier = Modifier.size(17.dp))

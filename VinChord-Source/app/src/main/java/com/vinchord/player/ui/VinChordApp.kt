@@ -1,6 +1,10 @@
 package com.vinchord.player.ui
 
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.vinchord.player.ui.components.UpdateAvailableDialog
 
 import android.app.Activity
 import android.net.Uri
@@ -73,7 +77,6 @@ import androidx.compose.material3.OutlinedButton
 import com.vinchord.player.VinChordShortcutAction
 import com.vinchord.player.playback.ExternalAudioRequest
 import com.vinchord.player.ui.components.FrostedGlassDialog
-import com.vinchord.player.ui.components.UpdateAvailableBanner
 import com.vinchord.player.di.AppContainer
 import com.vinchord.player.library.ScanResult
 import com.vinchord.player.lyrics.FingerprintResult
@@ -231,6 +234,16 @@ fun VinChordApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { container.updateManager.checkOnAppLaunch() }
+    val appLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(appLifecycleOwner, container.updateManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                container.updateManager.checkOnForegroundResume()
+            }
+        }
+        appLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { appLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val haptic = LocalHapticFeedback.current
 
     val settings by container.preferencesRepository.settingsFlow.collectAsStateWithLifecycle(initialValue = initialSettings)
@@ -816,11 +829,12 @@ fun VinChordApp(
                     if (artUri.isNotBlank()) {
                         prefetchVinylArt(context, listOf(artUri), VinylArtBucket.HERO_720)
                     }
+                    val liveMiniRect = anchors.resolveMiniRect()
                     val tookBridge = !settings.reducedMotion &&
-                        (songBridgeController.hasPrimedFlight() || anchors.mini != null) &&
+                        (songBridgeController.hasPrimedFlight() || liveMiniRect != null) &&
                         songBridgeController.launchOpen(
                             fallbackArtworkUri = artUri,
-                            fallbackMiniRect = anchors.mini,
+                            fallbackMiniRect = liveMiniRect,
                             reducedMotion = false
                         )
                     if (tookBridge) {
@@ -832,10 +846,12 @@ fun VinChordApp(
                 fun minimizePlayer() {
                     if (songBridgeController.isClosing) return
                     val artUri = (playbackState.currentTrack ?: cachedMiniTrack)?.displaySleeveUri.orEmpty()
-                    if (!settings.reducedMotion && anchors.mini != null && anchors.stage != null && transition.progress.value > 0.7f) {
+                    val liveMiniRect = anchors.resolveMiniRect()
+                    val liveStageRect = anchors.resolveStageRect()
+                    if (!settings.reducedMotion && liveMiniRect != null && liveStageRect != null && transition.progress.value > 0.7f) {
                         songBridgeController.launchCloseToMini(
                             artworkUri = artUri,
-                            miniRect = anchors.mini,
+                            miniRect = liveMiniRect,
                             reducedMotion = false,
                             skipDiscTuck = settings.playerStageTheme != com.vinchord.player.data.local.PlayerStageTheme.VINYL_SLEEVE,
                             onFinished = {
@@ -2455,16 +2471,13 @@ fun VinChordApp(
                         }
 
                         if (!isPlayerVisible && !showSettingsOverlay && !showProfileOverlay && !showLyricsOverlay) {
-                            UpdateAvailableBanner(
+                            UpdateAvailableDialog(
                                 updateState = updateUiState,
                                 dismissedVersionCode = dismissedUpdateBannerCode,
                                 onDownload = { manifest -> container.updateManager.startDownload(manifest) },
                                 onInstall = { container.updateManager.launchInstall(context) },
                                 onDismiss = { code -> dismissedUpdateBannerCode = code },
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .statusBarsPadding()
-                                    .zIndex(850f)
+                                onCancelDownload = { container.updateManager.cancelDownload() }
                             )
                         }
 
@@ -2909,6 +2922,10 @@ fun VinChordApp(
                         reducedMotion = settings.reducedMotion,
                         hasCachedTrack = hasCachedTrack,
                         miniDiscBounds = anchors.mini,
+                        hasCachedTrackProvider = {
+                            effectiveMiniPlaybackState.currentTrack != null || settings.lastTrackId > 0L
+                        },
+                        miniDiscBoundsProvider = { anchors.resolveMiniRect() },
                         onFinished = { showRegularSplash = false }
                     )
                 }

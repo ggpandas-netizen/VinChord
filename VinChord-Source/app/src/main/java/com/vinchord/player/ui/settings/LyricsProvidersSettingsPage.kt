@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +103,7 @@ fun LyricsProvidersSettingsPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = reconciled.onlineLyricsEnabled,
                     onCheckedChange = onOnlineLyricsEnabledChanged
                 )
@@ -380,7 +381,7 @@ private fun ProviderCardRow(
                     )
                 }
 
-                Switch(
+                ToggleSquashSwitch(
                     checked = enabled,
                     onCheckedChange = { onToggleEnabled() }
                 )

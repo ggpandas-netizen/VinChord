@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import android.content.Intent
 import android.net.Uri
@@ -211,7 +212,7 @@ private fun BitPerfectToggleCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(checked = checked, onCheckedChange = onCheckedChange, colors = vinylSwitchColors())
+                ToggleSquashSwitch(checked = checked, onCheckedChange = onCheckedChange)
             }
 
             routes.forEach { route ->
@@ -1063,6 +1064,6 @@ private fun DriverToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = vinylSwitchColors())
+        ToggleSquashSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

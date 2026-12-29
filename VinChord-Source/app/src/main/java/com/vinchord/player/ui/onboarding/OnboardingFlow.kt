@@ -95,26 +95,24 @@ fun VinChordRegularSplash(
     reducedMotion: Boolean,
     hasCachedTrack: Boolean = false,
     miniDiscBounds: Rect? = null,
+    hasCachedTrackProvider: () -> Boolean = { hasCachedTrack },
+    miniDiscBoundsProvider: () -> Rect? = { miniDiscBounds },
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     // Exact same pre-warmed 148-groove 180g crimson-label disc used by the launcher icon & system splash
     val sharedDiscBitmap = remember(context) { VinylDiscBitmapCache.getOrLoadLauncherDisc(context) }
 
-    // Single continuous master timeline in ms (0 recompositions per frame; zero mid-flight pause or velocity jump!)
+    // Single continuous master timeline locked at startup (never restarts mid-spin when DataStore/layout resolves!)
     val elapsedMs = remember { mutableFloatStateOf(0f) }
-    val totalDurationMs = remember(reducedMotion, hasCachedTrack) {
-        when {
-            reducedMotion -> 380f
-            hasCachedTrack -> 860f
-            else -> 780f
-        }
+    val totalDurationMs = remember(reducedMotion) {
+        if (reducedMotion) 380f else 860f
     }
 
     val powerPolicy = LocalPowerRenderPolicy.current
     val minFrameStepNanos = if (powerPolicy.discSpinMaxFps <= 30) 1_000_000_000L / 30L else 0L
 
-    LaunchedEffect(totalDurationMs, minFrameStepNanos) {
+    LaunchedEffect(Unit) {
         val startNanos = withFrameNanos { it }
         var lastEmitNanos = 0L
         while (true) {
@@ -147,10 +145,9 @@ fun VinChordRegularSplash(
         val centerY = screenH * 0.5f
         val baseDiscPx = with(density) { systemMatchedDiscDp.toPx() }
 
-        val targetMiniCx = miniDiscBounds?.center?.x ?: with(density) { 49.dp.toPx() }
-        val targetMiniCy = miniDiscBounds?.center?.y ?: (screenH - with(density) { 114.dp.toPx() })
-        val targetMiniDiam = miniDiscBounds?.minDimension ?: with(density) { 42.dp.toPx() }
-        val targetMiniScale = (targetMiniDiam / baseDiscPx).coerceIn(0.18f, 0.45f)
+        val fallbackMiniCx = with(density) { 49.dp.toPx() }
+        val fallbackMiniCy = screenH - with(density) { 114.dp.toPx() }
+        val fallbackMiniDiam = with(density) { 38.dp.toPx() }
 
         val exitStartMs = if (reducedMotion) 180f else 480f
         val exitDurMs = (totalDurationMs - exitStartMs).coerceAtLeast(1f)
@@ -203,11 +200,18 @@ fun VinChordRegularSplash(
                     val exRaw = ((t - exitStartMs) / exitDurMs).coerceIn(0f, 1f)
                     val ex = exitGlideEasing.transform(exRaw)
 
+                    val liveHasTrack = hasCachedTrackProvider()
+                    val liveMiniRect = miniDiscBoundsProvider()?.takeIf { it.width >= 8f && it.height >= 8f }
+                    val targetMiniCx = liveMiniRect?.center?.x ?: fallbackMiniCx
+                    val targetMiniCy = liveMiniRect?.center?.y ?: fallbackMiniCy
+                    val targetMiniDiam = liveMiniRect?.minDimension ?: fallbackMiniDiam
+                    val targetMiniScale = (targetMiniDiam / baseDiscPx).coerceIn(0.18f, 0.45f)
+
                     // Single unbroken rotation across the entire splash (zero stop-and-restart stutter!)
-                    rotationZ = if (reducedMotion) 0f else smoothOutEasing.transform(norm) * (if (hasCachedTrack) 420f else 320f)
+                    rotationZ = if (reducedMotion) 0f else smoothOutEasing.transform(norm) * (if (liveHasTrack) 420f else 320f)
 
                     val holdScale = lerp(1.0f, 0.84f, settle)
-                    if (hasCachedTrack && !reducedMotion && miniDiscBounds != null && miniDiscBounds.width >= 8f) {
+                    if (liveHasTrack && !reducedMotion) {
                         val curScale = lerp(holdScale, targetMiniScale, ex)
                         scaleX = curScale
                         scaleY = curScale

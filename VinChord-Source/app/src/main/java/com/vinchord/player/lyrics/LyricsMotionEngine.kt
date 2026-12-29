@@ -298,14 +298,17 @@ fun rememberLyricsPlaybackClock(
 
                     val wallElapsedMs = ((System.nanoTime() - clock.anchorWallNanos) / 1_000_000.0 * speed)
                         .coerceIn(0.0, 520.0)
-                    val targetExact = clock.anchorPosMs.toDouble() + wallElapsedMs
+                    // 38ms visual-anticipation lead compensates for Media3 binder poll + AudioTrack HAL + display vsync
+                    // so word-sync syllables light up right on the vocal beat rather than trailing behind.
+                    val visualLeadMs = 38.0 * speed
+                    val targetExact = clock.anchorPosMs.toDouble() + wallElapsedMs + visualLeadMs
                     val stepped = clock.positionMsExact + dtMs * speed
                     val errorMs = targetExact - stepped
 
-                    // Gently phase-lock toward the authoritative anchor (14% per frame) without snapping
+                    // Tight phase-lock (32% per frame) keeps word-sync crisp without snapping or micro-stutter
                     val nextExact = when {
-                        abs(errorMs) > 180.0 -> targetExact
-                        else -> stepped + errorMs * 0.14
+                        abs(errorMs) > 160.0 -> targetExact
+                        else -> stepped + errorMs * 0.32
                     }
                     if (nextExact >= clock.positionMsExact) {
                         clock.positionMsExact = nextExact

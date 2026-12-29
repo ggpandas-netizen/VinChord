@@ -133,8 +133,19 @@ class PinchGridState(
             onAnchor(current, targetMode, Offset.Unspecified)
         }
         settleJob = scope.launch {
-            if (reducedMotion) {
-                colsF = targetCols
+            if (reducedMotion || abs(targetCols - colsF) > 1.1f) {
+                // Direct single-hop settle when jumping across non-adjacent modes (e.g. LIST <-> GRID)
+                // avoids mounting/tearing down intermediate GRID_4/GRID_3 lazy layouts mid-spring!
+                val startOffset = if (targetCols > colsF) targetCols - 0.18f else targetCols + 0.18f
+                colsF = if (reducedMotion) targetCols else startOffset
+                if (!reducedMotion) {
+                    Animatable(startOffset).animateTo(
+                        targetValue = targetCols,
+                        animationSpec = Motion.snappy()
+                    ) {
+                        colsF = value
+                    }
+                }
             } else {
                 Animatable(colsF).animateTo(
                     targetValue = targetCols,

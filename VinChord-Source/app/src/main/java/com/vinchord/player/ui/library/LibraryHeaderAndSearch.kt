@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -320,7 +321,7 @@ fun LiveFolderFilterSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = skipShortTracks,
                         onCheckedChange = onToggleSkipShortTracks
                     )
@@ -443,7 +444,7 @@ fun LiveFolderFilterSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Switch(
+                            ToggleSquashSwitch(
                                 checked = enabled,
                                 onCheckedChange = { onToggleFolder(folderPath) }
                             )

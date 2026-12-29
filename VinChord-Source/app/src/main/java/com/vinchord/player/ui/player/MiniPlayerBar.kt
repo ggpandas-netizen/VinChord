@@ -274,7 +274,7 @@ fun MiniPlayerBar(
                             Modifier
                         }
                     )
-                    .onGloballyPositioned { anchors.miniCoords = it },
+                    .onGloballyPositioned { anchors.updateMini(it) },
                 contentAlignment = Alignment.Center
             ) {
                 Box(

@@ -1,6 +1,8 @@
 package com.vinchord.player.update
 
 import android.content.Context
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
 import com.vinchord.player.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,7 @@ class UpdateManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val checkMutex = Mutex()
     private val checkedThisSession = AtomicBoolean(false)
+    private val lastAutoAttemptMs = AtomicLong(0L)
     @Volatile
     private var downloadJob: Job? = null
 
@@ -113,11 +116,43 @@ class UpdateManager(
     }
 
     /**
-     * Non-blocking background update check executed quietly on every app launch.
-     * Deduplicated once per launch session; failures stay silent so playback is never interrupted.
+     * Non-blocking update check executed quietly on app launch.
+     * Automatically retries once after 8 seconds if cold-start hits a transient network error.
      */
     fun checkOnAppLaunch() {
         if (!checkedThisSession.compareAndSet(false, true)) return
+        lastAutoAttemptMs.set(System.currentTimeMillis())
+        scope.launch {
+            val outcome = checkForUpdates(force = true, fromBackground = false)
+            if (outcome is UpdateCheckResult.Error && outcome.retryable) {
+                delay(8_000L)
+                lastAutoAttemptMs.set(System.currentTimeMillis())
+                checkForUpdates(force = true, fromBackground = false)
+            }
+        }
+    }
+
+    /**
+     * Called when VinChord returns to the foreground (ON_RESUME).
+     * Re-checks quietly whenever the previous check failed, was only hydrated from disk cache,
+     * or at least 30 minutes have elapsed since the last successful check.
+     */
+    fun checkOnForegroundResume() {
+        val nowMs = System.currentTimeMillis()
+        val prevAttempt = lastAutoAttemptMs.get()
+        if (nowMs - prevAttempt < 15_000L) return
+
+        val state = _uiState.value
+        if (state.checkResult is UpdateCheckResult.Checking) return
+
+        val needsRetry = state.checkResult is UpdateCheckResult.Error ||
+            state.checkResult is UpdateCheckResult.Idle ||
+            (state.checkResult is UpdateCheckResult.UpdateAvailable && state.checkResult.fromCache)
+        val cooldownElapsed = !UpdateVersionLogic.isWithinCooldown(state.lastSuccessfulCheckMs, nowMs)
+
+        if (!needsRetry && !cooldownElapsed) return
+        if (!lastAutoAttemptMs.compareAndSet(prevAttempt, nowMs)) return
+
         scope.launch {
             checkForUpdates(force = true, fromBackground = false)
         }

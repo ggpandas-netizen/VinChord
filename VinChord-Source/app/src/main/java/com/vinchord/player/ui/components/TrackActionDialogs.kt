@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,6 +88,7 @@ import coil3.compose.AsyncImage
 fun FrostedGlassDialog(
     onDismissRequest: () -> Unit,
     alignment: Alignment = Alignment.Center,
+    anchorBounds: Rect? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -116,7 +119,7 @@ fun FrostedGlassDialog(
         LaunchedEffect(overlayId) {
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f)
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
             )
         }
 
@@ -126,7 +129,7 @@ fun FrostedGlassDialog(
                 val effectiveHaze = callerHazeState ?: LocalQuietGlassHazeState.current
                 val p = progress.value
                 CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(scrimColor.copy(alpha = scrimColor.alpha * p.coerceIn(0f, 1f)))
@@ -138,16 +141,22 @@ fun FrostedGlassDialog(
                         .padding(horizontal = 18.dp, vertical = 28.dp),
                     contentAlignment = alignment
                 ) {
+                    val winW = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                    val winH = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                    val originX = anchorBounds?.let { (it.center.x / winW).coerceIn(0.10f, 0.90f) } ?: 0.5f
+                    val originY = anchorBounds?.let { (it.center.y / winH).coerceIn(0.10f, 0.90f) }
+                        ?: if (alignment == Alignment.BottomCenter) 0.92f else 0.5f
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer {
-                                val s = 0.94f + 0.06f * p
+                                val clampedP = p.coerceIn(0f, 1.08f)
+                                val s = 0.86f + 0.14f * clampedP
                                 scaleX = s
                                 scaleY = s
-                                translationY = (1f - p) * 10.dp.toPx()
+                                translationY = (1f - clampedP) * 12.dp.toPx()
                                 alpha = p.coerceIn(0f, 1f)
-                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                transformOrigin = TransformOrigin(originX, originY)
                             }
                     ) {
                     QuietGlassSurface(
@@ -531,16 +540,15 @@ fun TrackDeleteConfirmDialog(
         ) {
             Text("Remove from Library Only")
         }
-        Button(
-            onClick = {
+        HoldToConfirmButton(
+            idleLabel = "Hold to Delete Permanently",
+            holdingLabel = "Keep holding…",
+            confirmedLabel = "Deleting…",
+            onConfirmed = {
                 onDeletePermanently(tracks)
                 onDismiss()
-            },
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Delete Permanently from Device")
-        }
+            }
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End

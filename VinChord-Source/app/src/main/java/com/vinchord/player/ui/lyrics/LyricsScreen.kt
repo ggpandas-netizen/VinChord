@@ -420,12 +420,12 @@ fun LyricsScreen(
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
                 if (artUri.isNotBlank()) {
                     AsyncImage(
-                        model = rememberVinylArtRequest(artUri, VinylArtBucket.GRID_320),
+                        model = rememberVinylArtRequest(artUri, VinylArtBucket.THUMB_160),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(64.dp)
+                            .blur(36.dp)
                             .graphicsLayer { alpha = 0.42f; scaleX = 1.15f; scaleY = 1.15f }
                     )
                     Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
@@ -910,12 +910,12 @@ fun LyricsScreen(
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
                 if (artUri.isNotBlank()) {
                     AsyncImage(
-                        model = rememberVinylArtRequest(artUri, VinylArtBucket.GRID_320),
+                        model = rememberVinylArtRequest(artUri, VinylArtBucket.THUMB_160),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(64.dp)
+                            .blur(36.dp)
                             .graphicsLayer { alpha = 0.44f; scaleX = 1.16f; scaleY = 1.16f }
                     )
                     Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.50f)))

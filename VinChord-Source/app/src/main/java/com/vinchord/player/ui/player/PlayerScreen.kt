@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.player
 
 import kotlinx.coroutines.flow.StateFlow
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.playback.PlaybackClockTick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
@@ -3144,10 +3145,9 @@ fun EqualizerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Enable Audio Effects")
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = state.enabled,
-                        onCheckedChange = onEnabled,
-                        colors = vinylSwitchColors()
+                        onCheckedChange = onEnabled
                     )
                 }
 

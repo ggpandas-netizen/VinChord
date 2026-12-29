@@ -454,7 +454,7 @@ fun QuietGlassDropdownPanel(
             } else {
                 animProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = Motion.snappy()
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 460f)
                 )
             }
         } else if (keepMounted) {
@@ -531,19 +531,28 @@ fun QuietGlassDropdownPanel(
                             }
                             val clampedY = rawY.coerceIn(marginPx, (maxH - effectiveMenuHeightPx - marginPx).coerceAtLeast(marginPx))
 
+                            val originPivotX = if (curAnchor != null && menuWidthPx > 0) {
+                                ((curAnchor.center.x - clampedX) / menuWidthPx.toFloat()).coerceIn(0.06f, 0.94f)
+                            } else {
+                                if (curAlignEnd) 0.92f else 0.08f
+                            }
+                            val originPivotY = if (opensUpward) 1.0f else 0.0f
+
                             Box(
                                 modifier = Modifier
                                     .offset { IntOffset(clampedX, clampedY) }
                                     .graphicsLayer {
-                                        val p = animProgress.value.coerceIn(0f, 1.05f)
-                                        val sc = 0.90f + 0.10f * p
+                                        val p = animProgress.value.coerceIn(0f, 1.08f)
+                                        val sc = 0.78f + 0.22f * p
                                         scaleX = sc
                                         scaleY = sc
+                                        val travelPx = 10.dp.toPx()
+                                        translationY = (1f - p) * (if (opensUpward) travelPx else -travelPx)
                                         // Hide until first measure pass completes so upward menus never jump on Frame 0
                                         alpha = if (measuredHeightPx > 0) p.coerceIn(0f, 1f) else 0f
                                         transformOrigin = TransformOrigin(
-                                            pivotFractionX = if (curAlignEnd) 0.90f else 0.10f,
-                                            pivotFractionY = if (opensUpward) 1.0f else 0.0f
+                                            pivotFractionX = originPivotX,
+                                            pivotFractionY = originPivotY
                                         )
                                     }
                             ) {

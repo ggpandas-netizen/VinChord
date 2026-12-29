@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.settings
 
 import android.app.LocaleManager
+import com.vinchord.player.ui.components.DownloadProgressMorphButton
+import com.vinchord.player.ui.components.DownloadMorphPhase
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.foundation.layout.Arrangement
@@ -369,7 +372,7 @@ fun LanguageSettingsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = autoTranslateLyrics,
                         onCheckedChange = onToggleAutoTranslate
                     )
@@ -391,7 +394,7 @@ fun LanguageSettingsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = autoRomanizeLyrics,
                         onCheckedChange = onToggleAutoRomanize
                     )
@@ -543,15 +546,29 @@ fun OfflineLanguagePacksPage(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (isBusy) {
-                                    VinylSpinLoader(size = 20.dp)
-                                } else if (isDl) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "Downloaded",
-                                        tint = Color(0xFF22C55E),
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                DownloadProgressMorphButton(
+                                    phase = when {
+                                        isBusy -> DownloadMorphPhase.DOWNLOADING
+                                        isDl -> DownloadMorphPhase.DONE
+                                        else -> DownloadMorphPhase.IDLE
+                                    },
+                                    idleLabel = "Download ${lang.displayName} pack",
+                                    doneLabel = "Downloaded",
+                                    progress = null,
+                                    accentColor = accent,
+                                    compact = true,
+                                    onClick = {
+                                        scope.launch {
+                                            statusText = "Downloading ${lang.displayName} pack..."
+                                            translationManager.downloadLanguagePack(lang.code)
+                                                .onSuccess { statusText = "Downloaded ${lang.displayName} for offline use" }
+                                                .onFailure { err ->
+                                                    statusText = "Download failed: ${err.message ?: "check internet"}"
+                                                }
+                                        }
+                                    }
+                                )
+                                if (isDl && !isBusy) {
                                     IconButton(
                                         onClick = {
                                             scope.launch {
@@ -563,22 +580,6 @@ fun OfflineLanguagePacksPage(
                                         modifier = Modifier.size(34.dp)
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = "Remove pack", modifier = Modifier.size(18.dp))
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                statusText = "Downloading ${lang.displayName} pack..."
-                                                translationManager.downloadLanguagePack(lang.code)
-                                                    .onSuccess { statusText = "Downloaded ${lang.displayName} for offline use" }
-                                                    .onFailure { err ->
-                                                        statusText = "Download failed: ${err.message ?: "check internet"}"
-                                                    }
-                                            }
-                                        },
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(Icons.Default.Download, contentDescription = "Download pack", tint = accent, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import com.vinchord.player.scrobble.ScrobbleConfig
 
@@ -844,11 +845,10 @@ fun SettingsScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Switch(
+                                            ToggleSquashSwitch(
                                                 checked = settings.spatialAudioEnabled && spatialCaps.deviceSupported,
                                                 onCheckedChange = audioCallbacks.onSpatialAudioEnabledChanged,
-                                                enabled = spatialCaps.deviceSupported,
-                                                colors = vinylSwitchColors()
+                                                enabled = spatialCaps.deviceSupported
                                             )
                                         }
                                         StatusLine("Device Support", spatialCaps.summaryLabel)
@@ -3549,10 +3549,9 @@ internal fun ToggleRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        ToggleSquashSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = vinylSwitchColors()
+            onCheckedChange = onCheckedChange
         )
     }
 }

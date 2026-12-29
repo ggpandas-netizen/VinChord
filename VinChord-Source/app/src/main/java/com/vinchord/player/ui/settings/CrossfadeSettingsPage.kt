@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -127,10 +128,9 @@ fun CrossfadeSettingsPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = blend.enabled,
-                    onCheckedChange = { onUpdate(blend.copy(enabled = it)) },
-                    colors = vinylSwitchColors()
+                    onCheckedChange = { onUpdate(blend.copy(enabled = it)) }
                 )
             }
         }
@@ -568,7 +568,7 @@ private fun BlendToggleRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange, colors = vinylSwitchColors())
+            ToggleSquashSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }

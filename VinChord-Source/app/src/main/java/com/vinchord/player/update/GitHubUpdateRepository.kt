@@ -13,7 +13,7 @@ import java.net.UnknownHostException
  */
 object UpdateVersionLogic {
     const val PRODUCTION_APPLICATION_ID = "com.vinchord.player"
-    const val LAUNCH_COOLDOWN_MS = 6L * 60L * 60L * 1000L // 6 hours
+    const val LAUNCH_COOLDOWN_MS = 30L * 60L * 1000L // 30 minutes
 
     fun isWithinCooldown(lastSuccessfulCheckMs: Long, nowMs: Long, cooldownMs: Long = LAUNCH_COOLDOWN_MS): Boolean {
         if (lastSuccessfulCheckMs <= 0L) return false

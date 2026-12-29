@@ -79,21 +79,28 @@ class PushPopState<T>(
     /** 1f = top fully shown, 0f = previous page revealed. */
     val progress = Animatable(1f)
     private var activeJob: Job? = null
+    private var isPopping: Boolean = false
 
     val top: T get() = stack.last()
     val below: T? get() = stack.getOrNull(stack.lastIndex - 1)
     val canPop: Boolean get() = stack.size > 1
 
     fun push(next: T, reduced: Boolean = false) {
+        if (isPopping && stack.size > 1) {
+            stack = stack.dropLast(1)
+            isPopping = false
+        }
         activeJob?.cancel()
-        stack = stack + next
-        activeJob = scope.launch {
+        // UNDISPATCHED snaps progress to 0f synchronously BEFORE the incoming page renders Frame 1 (zero flash/skip!)
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.snapTo(0f)
+            stack = stack + next
             progress.animateTo(1f, if (reduced) Motion.reduced() else Motion.sheet())
         }
     }
 
     fun dragBack(p: Float) {
+        if (isPopping) isPopping = false
         activeJob?.cancel()
         activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.snapTo(p.coerceIn(0f, 1f))
@@ -102,27 +109,45 @@ class PushPopState<T>(
 
     fun finishPop(velocity: Float = 0f, reduced: Boolean = false) {
         if (!canPop) return
-        activeJob?.cancel()
-        activeJob = scope.launch {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
-                initialVelocity = velocity.coerceIn(-6.5f, 6.5f)
-            )
-            if (stack.size > 1) {
-                stack = stack.dropLast(1)
+        // If user rapidly taps back while a pop is already animating, commit the previous pop cleanly first
+        if (isPopping && stack.size > 1) {
+            activeJob?.cancel()
+            stack = stack.dropLast(1)
+            isPopping = false
+            if (!canPop) {
+                activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(1f) }
+                return
             }
-            progress.snapTo(1f)
+        }
+        val carryVelocity = (if (velocity != 0f) velocity else progress.velocity).coerceIn(-6.5f, 6.5f)
+        activeJob?.cancel()
+        isPopping = true
+        activeJob = scope.launch {
+            try {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
+                    initialVelocity = carryVelocity
+                )
+                if (stack.size > 1) {
+                    stack = stack.dropLast(1)
+                }
+                progress.snapTo(1f)
+            } finally {
+                isPopping = false
+            }
         }
     }
 
     fun cancelPop(velocity: Float = 0f, reduced: Boolean = false) {
+        isPopping = false
+        val carryVelocity = (if (velocity != 0f) velocity else progress.velocity).coerceIn(-6.5f, 6.5f)
         activeJob?.cancel()
         activeJob = scope.launch {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
-                initialVelocity = velocity.coerceIn(-6.5f, 6.5f)
+                initialVelocity = carryVelocity
             )
         }
     }
