@@ -373,8 +373,9 @@ fun MiniPlayerBar(
             )
 
             if (!compactBetweenOrbs) {
+                val isDarkMiniSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 val skipTint = if (LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM) {
-                    miniAccent.readableAccentOnGlass(isDarkSurface = isDark)
+                    miniAccent.readableAccentOnGlass(isDarkSurface = isDarkMiniSurface)
                 } else {
                     miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
                 }

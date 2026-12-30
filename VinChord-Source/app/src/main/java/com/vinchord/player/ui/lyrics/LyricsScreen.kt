@@ -421,7 +421,7 @@ fun LyricsScreen(
         val dualInk = if (isCleanWhite) VinylCharcoal else VinylIvory
         val dualPillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
         val dualPillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
-        val dualPillBorder = if (isCleanWhite) Color.Black.copy(alpha = 0.14f) else dualPillBorder
+        val dualPillBorder = if (isCleanWhite) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
         Box(modifier = Modifier.fillMaxSize().background(dualStageBg)) {
             if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
