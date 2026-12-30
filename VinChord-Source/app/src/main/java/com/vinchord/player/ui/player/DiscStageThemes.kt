@@ -127,6 +127,8 @@ internal fun OpenPlatterStage(
     val latestProgress by rememberUpdatedState(playbackProgress.coerceIn(0f, 1f))
     val latestHasTrack by rememberUpdatedState(hasActiveTrack)
     val latestReducedMotion by rememberUpdatedState(reducedMotion)
+    val stageReady = discVisible() && sleeveVisible()
+    val latestStageReady by rememberUpdatedState(stageReady)
 
     var isScratching by remember { mutableStateOf(false) }
     val latestScratching by rememberUpdatedState(isScratching)
@@ -240,7 +242,7 @@ internal fun OpenPlatterStage(
                     TonearmMode.PARKED -> {
                         desiredLift = 1f
                         desiredDeg = ARM_PARKED_DEG
-                        if (latestHasTrack && latestPlayWhenReady && !latestAtTrackEnd && nowNs >= skipSettleUntilNs) {
+                        if (latestStageReady && latestHasTrack && latestPlayWhenReady && !latestAtTrackEnd && nowNs >= skipSettleUntilNs) {
                             armMode = TonearmMode.SWINGING_TO_GROOVE
                         }
                     }
@@ -278,7 +280,13 @@ internal fun OpenPlatterStage(
                     }
                 }
 
-                if (latestReducedMotion) {
+                if (!latestStageReady && !latestReducedMotion) {
+                    // Hold tonearm cleanly parked in its cradle while the disc is in mid-flight
+                    armMode = TonearmMode.PARKED
+                    armAngleDeg = ARM_PARKED_DEG
+                    armAngVelDeg = 0f
+                    armLift = 1f
+                } else if (latestReducedMotion) {
                     armAngleDeg = desiredDeg
                     armAngVelDeg = 0f
                     armLift = desiredLift
@@ -296,7 +304,32 @@ internal fun OpenPlatterStage(
         }
     }
 
-    val stageVisAlpha = if (discVisible() && sleeveVisible()) 1f else 0f
+    val stageVisAlpha = if (stageReady) 1f else 0f
+
+    // Smoothly choreograph the tonearm entrance/exit during Mini-Player <-> Full Player disc flight:
+    // While the disc is flying (!stageReady), keep the tonearm tucked off-stage in its rest cradle.
+    // The moment the flying disc lands on the platter (stageReady -> true), glide the pivot assembly
+    // in smoothly from the right edge (340ms), pause 140ms so the user sees it arrive cleanly, and
+    // let the physics spring swing the stylus naturally onto the spinning groove.
+    LaunchedEffect(stageReady, reducedMotion) {
+        if (!stageReady && !reducedMotion) {
+            armMode = TonearmMode.PARKED
+            armAngleDeg = ARM_PARKED_DEG
+            armAngVelDeg = 0f
+            armLift = 1f
+        } else if (stageReady && !reducedMotion) {
+            skipSettleUntilNs = maxOf(skipSettleUntilNs, System.nanoTime() + 140_000_000L)
+        }
+    }
+    val tonearmReveal by animateFloatAsState(
+        targetValue = if (stageReady) 1f else 0f,
+        animationSpec = when {
+            reducedMotion -> tween(0)
+            stageReady -> tween(durationMillis = 340, easing = FastOutSlowInEasing)
+            else -> tween(durationMillis = 150, easing = FastOutSlowInEasing)
+        },
+        label = "tonearmFlightEntrance"
+    )
 
     Box(
         modifier = modifier
@@ -406,7 +439,15 @@ internal fun OpenPlatterStage(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = stageVisAlpha }
+                .graphicsLayer {
+                    val r = tonearmReveal
+                    alpha = r
+                    translationX = lerp(22.dp.toPx(), 0f, r)
+                    val s = lerp(0.95f, 1f, r)
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.89f, 0.17f)
+                }
         ) {
             val pivotX = size.width * 0.89f
             val pivotY = size.height * 0.17f

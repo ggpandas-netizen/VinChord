@@ -46,6 +46,7 @@ import com.vinchord.player.lyrics.LyricsProviderCatalog
 import com.vinchord.player.lyrics.LyricsProviderDescriptor
 import com.vinchord.player.lyrics.LyricsProviderSettings
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
 
 /**
  * Dedicated P1.3 Lyrics Providers settings screen:
@@ -312,6 +313,7 @@ private fun ProviderCardRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val safeProviderAccent = accent.readableAccentOn(MaterialTheme.colorScheme.surface)
                         if (priorityNumber != null) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -321,7 +323,7 @@ private fun ProviderCardRow(
                                     text = "#$priorityNumber",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = accent,
+                                    color = safeProviderAccent,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -338,7 +340,7 @@ private fun ProviderCardRow(
                     Text(
                         text = "${descriptor.capabilitySummary} · ${descriptor.commercialStatus.badgeLabel}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent.copy(alpha = 0.88f),
+                        color = accent.readableAccentOn(MaterialTheme.colorScheme.surface).copy(alpha = 0.90f),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                     Text(

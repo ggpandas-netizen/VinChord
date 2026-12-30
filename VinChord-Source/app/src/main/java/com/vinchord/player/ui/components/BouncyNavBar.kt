@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import com.vinchord.player.ui.theme.LocalMotionPrefs
@@ -94,7 +95,8 @@ fun BouncyFloatingNavBar(
 ) {
     if (items.isEmpty()) return
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val targetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val rawTargetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val targetAccent = rawTargetAccent.readableAccentOnGlass(isDarkSurface = isDark)
     val activeAccent by animateColorAsState(
         targetValue = targetAccent,
         animationSpec = Motion.smooth(),
@@ -382,7 +384,7 @@ fun FloatingNavOrb(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val activeAccent = LocalVinylDynamicAccent.current
+    val activeAccent = LocalVinylDynamicAccent.current.readableAccentOnGlass(isDarkSurface = isDark)
     val glowAlphaState = animateFloatAsState(
         targetValue = if (highlighted) 1f else 0f,
         animationSpec = Motion.smooth(),
@@ -469,7 +471,8 @@ fun QuietGlassNavRail(
 ) {
     if (items.isEmpty()) return
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val targetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val rawTargetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val targetAccent = rawTargetAccent.readableAccentOnGlass(isDarkSurface = isDark)
     val activeAccent by animateColorAsState(
         targetValue = targetAccent,
         animationSpec = Motion.smooth(),

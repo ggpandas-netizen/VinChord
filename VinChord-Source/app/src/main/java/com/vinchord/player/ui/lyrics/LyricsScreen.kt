@@ -413,8 +413,15 @@ fun LyricsScreen(
             16.dp
         }
 
-        val effectiveBlurEnabled = lyricsBlurInactive && lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
-        val dualStageBg = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.background else Color.Black
+        val isCleanWhite = lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE
+        val effectiveBlurEnabled = lyricsBlurInactive && !isCleanWhite
+        val cleanWhiteCanvas = Color(0xFFFAFAFA)
+        val cleanWhiteInk = Color(0xFF141416)
+        val dualStageBg = if (isCleanWhite) cleanWhiteCanvas else Color.Black
+        val dualInk = if (isCleanWhite) VinylCharcoal else VinylIvory
+        val dualPillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
+        val dualPillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+        val dualPillBorder = if (isCleanWhite) Color.Black.copy(alpha = 0.14f) else dualPillBorder
         Box(modifier = Modifier.fillMaxSize().background(dualStageBg)) {
             if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
@@ -445,7 +452,7 @@ fun LyricsScreen(
             // LEFT PANE: Compact Studio Deck (Back, Artwork, Title, Sync Offset, Seek & Transport)
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = Color.White.copy(alpha = 0.08f),
+                color = if (isCleanWhite) Color.Black.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.08f),
                 modifier = Modifier
                     .weight(0.42f)
                     .fillMaxHeight()
@@ -470,19 +477,19 @@ fun LyricsScreen(
                         Surface(
                             onClick = onClose,
                             shape = RoundedCornerShape(16.dp),
-                            color = Color.White.copy(alpha = 0.14f)
+                            color = if (isCleanWhite) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.14f)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Close lyrics",
-                                tint = VinylIvory,
+                                tint = dualInk,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).size(18.dp)
                             )
                         }
                         Text(
                             text = parsedLyrics.source.ifBlank { "Lyrics" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = VinylIvory.copy(alpha = 0.72f),
+                            color = dualInk.copy(alpha = 0.72f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -496,7 +503,7 @@ fun LyricsScreen(
                             Icon(
                                 imageVector = Icons.Default.Fingerprint,
                                 contentDescription = "Identify audio",
-                                tint = VinylIvory,
+                                tint = dualInk,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -530,14 +537,14 @@ fun LyricsScreen(
                                 text = track?.title ?: "Lyrics",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = VinylIvory,
+                                color = dualInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = track?.artist.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = VinylIvory.copy(alpha = 0.70f),
+                                color = dualInk.copy(alpha = 0.70f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -546,11 +553,11 @@ fun LyricsScreen(
                                 Surface(
                                     onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs - 250L) },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color.White.copy(alpha = 0.12f)
+                                    color = dualPillBg
                                 ) {
                                     Text(
                                         text = "-0.25s",
-                                        color = VinylIvory,
+                                        color = dualInk,
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         softWrap = false,
@@ -560,11 +567,11 @@ fun LyricsScreen(
                                 Surface(
                                     onClick = { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = Color.White.copy(alpha = 0.12f)
+                                    color = dualPillBg
                                 ) {
                                     Text(
                                         text = "+0.25s",
-                                        color = VinylIvory,
+                                        color = dualInk,
                                         fontSize = 10.sp,
                                         maxLines = 1,
                                         softWrap = false,
@@ -582,9 +589,9 @@ fun LyricsScreen(
                     ) {
                         MinimalGlowProgressBar(
                             progress = displayFraction,
-                            activeColor = VinylIvory,
-                            trackColor = VinylIvory.copy(alpha = 0.22f),
-                            glowColor = Color.White,
+                            activeColor = dualInk,
+                            trackColor = dualInk.copy(alpha = 0.22f),
+                            glowColor = dualInk,
                             onValueChange = { next -> sliderDragFraction = next },
                             onValueChangeFinished = {
                                 if (sliderDragFraction >= 0f) {
@@ -598,8 +605,8 @@ fun LyricsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(formatDurationMs(displayPosMs), color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
-                            Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                            Text(formatDurationMs(displayPosMs), color = dualInk.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
+                            Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = dualInk.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
                         }
 
                     }
@@ -623,20 +630,20 @@ fun LyricsScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "Finding lyrics...",
-                                color = VinylIvory.copy(alpha = 0.78f),
+                                color = dualInk.copy(alpha = 0.78f),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
                         } else {
                             BrokenVinylEmptyIcon(
                                 size = 54.dp,
-                                discColor = Color.White.copy(alpha = 0.12f),
-                                strokeColor = VinylIvory.copy(alpha = 0.65f)
+                                discColor = dualPillBg,
+                                strokeColor = dualInk.copy(alpha = 0.65f)
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "No lyrics found",
-                                color = VinylIvory.copy(alpha = 0.85f),
+                                color = dualInk.copy(alpha = 0.85f),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
@@ -648,16 +655,16 @@ fun LyricsScreen(
                                         showCandidateDialog = true
                                     },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    contentColor = VinylIvory
+                                    color = dualPillBg,
+                                    contentColor = dualInk
                                 ) {
                                     Text("Search", modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge)
                                 }
                                 Surface(
                                     onClick = onImportLrc,
                                     shape = RoundedCornerShape(999.dp),
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    contentColor = VinylIvory
+                                    color = dualPillBg,
+                                    contentColor = dualInk
                                 ) {
                                     Text("Import LRC", modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge)
                                 }
@@ -735,8 +742,8 @@ fun LyricsScreen(
                                 translatedText = if (translationEnabled) translatedMap[idx] else null,
                                 accentColor = LocalVinylDynamicAccent.current,
                                 reducedMotion = reducedMotion,
-                                textColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White,
-                                mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
+                                textColor = if (isCleanWhite) cleanWhiteInk else Color.White,
+                                mutedWordColor = (if (isCleanWhite) cleanWhiteInk else Color.White).copy(alpha = if (isCleanWhite) 0.30f else 0.34f),
                                 animationStyle = lyricsAnimationStyle,
                                 colorMode = lyricsColorMode,
                                 colorPalette = lyricsColorPalette,
@@ -759,8 +766,8 @@ fun LyricsScreen(
                                 scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.16f),
-                            contentColor = Color.White
+                            color = dualPillBgStrong,
+                            contentColor = dualInk
                         ) {
                             Text(
                                 text = "Return to current line",
@@ -775,7 +782,7 @@ fun LyricsScreen(
                 // Subtle top-right action pill (Search, Import LRC, Fingerprint)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.Black.copy(alpha = 0.35f),
+                    color = if (isCleanWhite) Color.Black.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.35f),
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
                     Row(
@@ -789,13 +796,13 @@ fun LyricsScreen(
                             },
                             modifier = Modifier.size(30.dp)
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
                         IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
                         IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylIvory, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -817,7 +824,7 @@ fun LyricsScreen(
                             color = if (romanizationEnabled) trAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
                             border = BorderStroke(
                                 width = 0.85.dp,
-                                color = if (romanizationEnabled) trAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
+                                color = if (romanizationEnabled) trAccent.copy(alpha = 0.65f) else dualPillBorder
                             ),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -829,7 +836,7 @@ fun LyricsScreen(
                                         text = "Aa",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                        color = if (romanizationEnabled) trAccent else dualInk.copy(alpha = 0.92f)
                                     )
                                 }
                             }
@@ -842,7 +849,7 @@ fun LyricsScreen(
                             color = if (translationEnabled) trAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
                             border = BorderStroke(
                                 width = 0.85.dp,
-                                color = if (translationEnabled) trAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
+                                color = if (translationEnabled) trAccent.copy(alpha = 0.65f) else dualPillBorder
                             ),
                             modifier = Modifier.size(42.dp)
                         ) {
@@ -853,7 +860,7 @@ fun LyricsScreen(
                                     Icon(
                                         imageVector = Icons.Default.Translate,
                                         contentDescription = "Translate lyrics",
-                                        tint = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f),
+                                        tint = if (translationEnabled) trAccent else dualInk.copy(alpha = 0.92f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -868,15 +875,15 @@ fun LyricsScreen(
                                     if (romanizationEnabled) runRomanization(true)
                                 },
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.11f),
-                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                                color = dualPillBg,
+                                border = BorderStroke(0.75.dp, dualPillBorder),
                                 modifier = Modifier.size(34.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Regenerate lyrics layers",
-                                        tint = VinylIvory.copy(alpha = 0.86f),
+                                        tint = dualInk.copy(alpha = 0.86f),
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -894,12 +901,15 @@ fun LyricsScreen(
         val topPaddingDp = with(density) { headerHeightPx.toDp() }.coerceAtLeast(94.dp)
         val bottomPaddingDp = with(density) { bottomDockHeightPx.toDp() }.coerceAtLeast(116.dp)
 
-        val effectiveBlurEnabled = lyricsBlurInactive && lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
-        val stageBgColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) {
-            MaterialTheme.colorScheme.background
-        } else {
-            Color.Black
-        }
+        val isCleanWhite = lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE
+        val effectiveBlurEnabled = lyricsBlurInactive && !isCleanWhite
+        val cleanWhiteCanvas = Color(0xFFFAFAFA)
+        val cleanWhiteInk = Color(0xFF141416)
+        val stageBgColor = if (isCleanWhite) cleanWhiteCanvas else Color.Black
+        val stageInk = if (isCleanWhite) VinylCharcoal else VinylIvory
+        val stagePillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.11f)
+        val stagePillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
+        val stageScrim = if (isCleanWhite) cleanWhiteCanvas else Color.Black
         // Full-screen lyrics stage (Original black default, Blurred Artwork, or Simple Clean)
         Box(
             modifier = Modifier
@@ -936,20 +946,20 @@ fun LyricsScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = "Finding lyrics...",
-                                color = VinylIvory.copy(alpha = 0.80f),
+                                color = stageInk.copy(alpha = 0.80f),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
                         } else {
                             BrokenVinylEmptyIcon(
                                 size = 60.dp,
-                                discColor = Color.White.copy(alpha = 0.12f),
-                                strokeColor = VinylIvory.copy(alpha = 0.65f)
+                                discColor = stagePillBg,
+                                strokeColor = stageInk.copy(alpha = 0.65f)
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = "No lyrics found",
-                                color = VinylIvory.copy(alpha = 0.86f),
+                                color = stageInk.copy(alpha = 0.86f),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
@@ -960,8 +970,8 @@ fun LyricsScreen(
                                     showCandidateDialog = true
                                 },
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.13f),
-                                contentColor = VinylIvory
+                                color = stagePillBgStrong,
+                                contentColor = stageInk
                             ) {
                                 Text("Search Multi-Source Lyrics", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
                             }
@@ -969,8 +979,8 @@ fun LyricsScreen(
                             Surface(
                                 onClick = onImportLrc,
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.10f),
-                                contentColor = VinylIvory.copy(alpha = 0.90f)
+                                color = stagePillBg,
+                                contentColor = stageInk.copy(alpha = 0.90f)
                             ) {
                                 Text("Import Local .lrc / .ttml", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
                             }
@@ -978,8 +988,8 @@ fun LyricsScreen(
                             Surface(
                                 onClick = onIdentifyFingerprint,
                                 shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.10f),
-                                contentColor = VinylIvory.copy(alpha = 0.90f)
+                                color = stagePillBg,
+                                contentColor = stageInk.copy(alpha = 0.90f)
                             ) {
                                 Text("Identify via Audio Fingerprint", modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
                             }
@@ -1024,14 +1034,14 @@ fun LyricsScreen(
                                     Text(
                                         text = track.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = VinylIvory,
+                                        color = stageInk,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = track.artist,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = VinylIvory.copy(alpha = 0.68f),
+                                        color = stageInk.copy(alpha = 0.68f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1128,8 +1138,8 @@ fun LyricsScreen(
                                         translatedText = if (translationEnabled) translatedMap[idx] else null,
                                         accentColor = LocalVinylDynamicAccent.current,
                                         reducedMotion = reducedMotion,
-                                        textColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White,
-                                        mutedWordColor = (if (lyricsBackgroundStyle == LyricsBackgroundStyle.SIMPLE) MaterialTheme.colorScheme.onBackground else Color.White).copy(alpha = 0.34f),
+                                        textColor = if (isCleanWhite) cleanWhiteInk else Color.White,
+                                        mutedWordColor = (if (isCleanWhite) cleanWhiteInk else Color.White).copy(alpha = if (isCleanWhite) 0.30f else 0.34f),
                                         animationStyle = lyricsAnimationStyle,
                                         colorMode = lyricsColorMode,
                                         colorPalette = lyricsColorPalette,
@@ -1155,8 +1165,8 @@ fun LyricsScreen(
                                         scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
                                     },
                                     shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    contentColor = Color.White
+                                    color = stagePillBgStrong,
+                                    contentColor = stageInk
                                 ) {
                                     Text(
                                         text = "Return to current line",
@@ -1182,9 +1192,9 @@ fun LyricsScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Black,
-                                0.38f to Color.Black.copy(alpha = 0.86f),
-                                0.72f to Color.Black.copy(alpha = 0.34f),
+                                0.0f to stageScrim,
+                                0.38f to stageScrim.copy(alpha = 0.86f),
+                                0.72f to stageScrim.copy(alpha = 0.34f),
                                 1.0f to Color.Transparent
                             )
                         )
@@ -1200,10 +1210,11 @@ fun LyricsScreen(
                     .onGloballyPositioned { coords -> headerHeightPx = coords.size.height }
             ) {
                 Surface(
-                    color = VinylIvory,
+                    color = if (isCleanWhite) Color.White else VinylIvory,
                     contentColor = VinylCharcoal,
                     shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
-                    shadowElevation = 14.dp,
+                    border = if (isCleanWhite) BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.08f)) else null,
+                    shadowElevation = if (isCleanWhite) 6.dp else 14.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .draggable(
@@ -1366,11 +1377,11 @@ fun LyricsScreen(
                 if (!fingerprintStatus.isNullOrBlank()) {
                     Text(
                         text = fingerprintStatus,
-                        color = VinylIvory.copy(alpha = 0.85f),
+                        color = stageInk.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.92f))
+                            .background(stageScrim.copy(alpha = 0.94f))
                             .padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                 }
@@ -1384,8 +1395,8 @@ fun LyricsScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFF141414),
-                            contentColor = VinylIvory
+                            color = if (isCleanWhite) Color(0xFFEEEEEE) else Color(0xFF141414),
+                            contentColor = stageInk
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1395,7 +1406,7 @@ fun LyricsScreen(
                                 Text(
                                     text = "Synced lyrics via ${betterSyncedCandidate.provider}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VinylIvory.copy(alpha = 0.88f)
+                                    color = stageInk.copy(alpha = 0.88f)
                                 )
                                 Text(
                                     text = "Switch",
@@ -1407,7 +1418,7 @@ fun LyricsScreen(
                                 Text(
                                     text = "Keep",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = VinylIvory.copy(alpha = 0.56f),
+                                    color = stageInk.copy(alpha = 0.56f),
                                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onDismissBetterSynced() }
                                 )
                             }
@@ -1426,9 +1437,9 @@ fun LyricsScreen(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.Transparent,
-                                0.24f to Color.Black.copy(alpha = 0.88f),
-                                0.55f to Color.Black.copy(alpha = 0.97f),
-                                1.0f to Color.Black
+                                0.24f to stageScrim.copy(alpha = 0.88f),
+                                0.55f to stageScrim.copy(alpha = 0.97f),
+                                1.0f to stageScrim
                             )
                         )
                     )
@@ -1459,8 +1470,8 @@ fun LyricsScreen(
                                 onClick = { romanizationEnabled = !romanizationEnabled },
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (romanizationEnabled) trAccent.copy(alpha = 0.22f)
-                                else Color.White.copy(alpha = 0.11f),
-                                contentColor = if (romanizationEnabled) trAccent else VinylIvory
+                                else stagePillBg,
+                                contentColor = if (romanizationEnabled) trAccent else stageInk
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1477,14 +1488,14 @@ fun LyricsScreen(
                                             text = "Aa",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.90f)
+                                            color = if (romanizationEnabled) trAccent else stageInk.copy(alpha = 0.90f)
                                         )
                                     }
                                     Text(
                                         text = if (isRomanizing) "Romanizing..." else "Romanize",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (romanizationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                        color = if (romanizationEnabled) trAccent else stageInk.copy(alpha = 0.92f)
                                     )
                                 }
                             }
@@ -1494,8 +1505,8 @@ fun LyricsScreen(
                                 onClick = { translationEnabled = !translationEnabled },
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (translationEnabled) trAccent.copy(alpha = 0.22f)
-                                else Color.White.copy(alpha = 0.11f),
-                                contentColor = if (translationEnabled) trAccent else VinylIvory
+                                else stagePillBg,
+                                contentColor = if (translationEnabled) trAccent else stageInk
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1511,7 +1522,7 @@ fun LyricsScreen(
                                         Icon(
                                             imageVector = Icons.Default.Translate,
                                             contentDescription = "Translate lyrics",
-                                            tint = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.90f),
+                                            tint = if (translationEnabled) trAccent else stageInk.copy(alpha = 0.90f),
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -1523,7 +1534,7 @@ fun LyricsScreen(
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (translationEnabled) trAccent else VinylIvory.copy(alpha = 0.92f)
+                                        color = if (translationEnabled) trAccent else stageInk.copy(alpha = 0.92f)
                                     )
                                 }
                             }
@@ -1536,14 +1547,14 @@ fun LyricsScreen(
                                         if (romanizationEnabled) runRomanization(true)
                                     },
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.11f),
+                                    color = stagePillBg,
                                     modifier = Modifier.size(30.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = "Regenerate lyrics layers",
-                                            tint = VinylIvory.copy(alpha = 0.85f),
+                                            tint = stageInk.copy(alpha = 0.85f),
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -1559,7 +1570,7 @@ fun LyricsScreen(
                             Text(
                                 text = activeNote,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = VinylIvory.copy(alpha = 0.56f),
+                                color = stageInk.copy(alpha = 0.56f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -1570,9 +1581,9 @@ fun LyricsScreen(
 
                 MinimalGlowProgressBar(
                     progress = displayFraction,
-                    activeColor = VinylIvory,
-                    trackColor = VinylIvory.copy(alpha = 0.22f),
-                    glowColor = Color.White,
+                    activeColor = stageInk,
+                    trackColor = stageInk.copy(alpha = 0.20f),
+                    glowColor = stageInk,
                     onValueChange = { next -> sliderDragFraction = next },
                     onValueChangeFinished = {
                         if (sliderDragFraction >= 0f) {
@@ -1588,8 +1599,8 @@ fun LyricsScreen(
                         .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(formatDurationMs(displayPosMs), color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
-                    Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = VinylIvory.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+                    Text(formatDurationMs(displayPosMs), color = stageInk.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+                    Text("-${formatDurationMs((safeDuration - displayPosMs).coerceAtLeast(0L))}", color = stageInk.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -1722,20 +1733,41 @@ internal fun CoordinatedLyricLineRow(
     }
     val duetStartPad = if (lyricsAlignment == LyricsAlignment.LEFT && isRightAligned) 22.dp else if (lyricsAlignment == LyricsAlignment.LEFT && isChorusCentered) 8.dp else 0.dp
     val duetEndPad = if (lyricsAlignment == LyricsAlignment.LEFT && isChorusCentered) 8.dp else 0.dp
-    val safeRichAccent = if (accentColor.luminance() < 0.22f) lerp(accentColor, Color.White, 0.24f) else accentColor
-    val paletteBaseTrio = remember(colorPalette, safeRichAccent) {
-        when (colorPalette) {
-            LyricsColorPalette.ALBUM_TONAL -> Triple(
-                lerp(safeRichAccent, Color.White, 0.56f),
-                lerp(safeRichAccent, Color.White, 0.18f),
-                safeRichAccent
-            )
-            LyricsColorPalette.SOLAR_GOLD -> Triple(Color(0xFFFFF4C2), Color(0xFFFFD54F), Color(0xFFFFA726))
-            LyricsColorPalette.OCEAN_MIST -> Triple(Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF38BDF8))
-            LyricsColorPalette.ROSE_VELVET -> Triple(Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFFFB7185))
-            LyricsColorPalette.EMERALD_GLOW -> Triple(Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF34D399))
-            LyricsColorPalette.VIOLET_DUSK -> Triple(Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFFA78BFA))
-            LyricsColorPalette.SPECTRUM -> Triple(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFF34D399))
+    val isLightCanvas = textColor.luminance() < 0.35f
+    val safeRichAccent = if (isLightCanvas) {
+        if (accentColor.luminance() > 0.42f) lerp(accentColor, Color(0xFF141416), 0.38f) else accentColor
+    } else {
+        if (accentColor.luminance() < 0.22f) lerp(accentColor, Color.White, 0.24f) else accentColor
+    }
+    val paletteBaseTrio = remember(colorPalette, safeRichAccent, isLightCanvas) {
+        if (isLightCanvas) {
+            when (colorPalette) {
+                LyricsColorPalette.ALBUM_TONAL -> Triple(
+                    lerp(safeRichAccent, Color(0xFF141416), 0.28f),
+                    safeRichAccent,
+                    lerp(safeRichAccent, Color(0xFF141416), 0.14f)
+                )
+                LyricsColorPalette.SOLAR_GOLD -> Triple(Color(0xFFB45309), Color(0xFFD97706), Color(0xFF92400E))
+                LyricsColorPalette.OCEAN_MIST -> Triple(Color(0xFF0369A1), Color(0xFF0284C7), Color(0xFF0E7490))
+                LyricsColorPalette.ROSE_VELVET -> Triple(Color(0xFFBE123C), Color(0xFFE11D48), Color(0xFF9F1239))
+                LyricsColorPalette.EMERALD_GLOW -> Triple(Color(0xFF047857), Color(0xFF059669), Color(0xFF065F46))
+                LyricsColorPalette.VIOLET_DUSK -> Triple(Color(0xFF6D28D9), Color(0xFF7C3AED), Color(0xFF5B21B6))
+                LyricsColorPalette.SPECTRUM -> Triple(Color(0xFFDB2777), Color(0xFF2563EB), Color(0xFF059669))
+            }
+        } else {
+            when (colorPalette) {
+                LyricsColorPalette.ALBUM_TONAL -> Triple(
+                    lerp(safeRichAccent, Color.White, 0.56f),
+                    lerp(safeRichAccent, Color.White, 0.18f),
+                    safeRichAccent
+                )
+                LyricsColorPalette.SOLAR_GOLD -> Triple(Color(0xFFFFF4C2), Color(0xFFFFD54F), Color(0xFFFFA726))
+                LyricsColorPalette.OCEAN_MIST -> Triple(Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF38BDF8))
+                LyricsColorPalette.ROSE_VELVET -> Triple(Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFFFB7185))
+                LyricsColorPalette.EMERALD_GLOW -> Triple(Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF34D399))
+                LyricsColorPalette.VIOLET_DUSK -> Triple(Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFFA78BFA))
+                LyricsColorPalette.SPECTRUM -> Triple(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFF34D399))
+            }
         }
     }
     val effectiveLitColor = when (colorMode) {

@@ -79,7 +79,7 @@ enum class LyricsAlignment(val label: String) {
 enum class LyricsBackgroundStyle(val label: String, val subtitle: String) {
     ORIGINAL("Original (Black)", "Default pure black studio lyrics backdrop"),
     BLURRED_ART("Blurred Artwork", "Ambient blurred cover art behind the lyrics"),
-    SIMPLE("Simple Clean", "Solid background with no blurred art or blurred lyrics")
+    SIMPLE("Clean White", "Pure white editorial canvas with crisp dark or colored ink lyrics")
 }
 
 

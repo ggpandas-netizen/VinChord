@@ -63,7 +63,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
 import com.vinchord.player.update.ApkVerificationResult
 import com.vinchord.player.update.UpdateChannel
 import com.vinchord.player.update.UpdateCheckResult
@@ -82,6 +86,8 @@ fun UpdatesSettingsPage(
     val context = LocalContext.current
     val state by updateManager.uiState.collectAsState()
     val accent = LocalVinylDynamicAccent.current
+    val onAccentFill = accent.contrastInkOnFill()
+    val readableAccent = accent.readableAccentOn(MaterialTheme.colorScheme.surfaceVariant)
     val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
 
     Column(
@@ -105,7 +111,7 @@ fun UpdatesSettingsPage(
                     Icon(
                         imageVector = Icons.Default.SystemUpdate,
                         contentDescription = null,
-                        tint = accent,
+                        tint = readableAccent,
                         modifier = Modifier.size(22.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -137,7 +143,10 @@ fun UpdatesSettingsPage(
                 Button(
                     onClick = { updateManager.triggerManualCheck() },
                     enabled = !isChecking && !state.isDebugBuild,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = onAccentFill
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -145,7 +154,7 @@ fun UpdatesSettingsPage(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White
+                            color = onAccentFill
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Checking GitHub Releases…")
@@ -179,32 +188,37 @@ fun UpdatesSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     UpdateChannel.entries.forEach { channel ->
                         val selected = state.selectedChannel == channel
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                color = if (selected) readableAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             ),
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { updateManager.selectChannel(channel) }
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = channel.label,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = channel.subtitle,
@@ -448,7 +462,10 @@ fun UpdatesSettingsPage(
                                 ) {
                                     Button(
                                         onClick = { updateManager.launchInstall(context) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = accent,
+                                            contentColor = onAccentFill
+                                        ),
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -577,9 +594,10 @@ private fun InstalledChangeRecordCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val pillAccent = accent.readableAccentOn(cardColor)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -597,14 +615,16 @@ private fun InstalledChangeRecordCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = accent.copy(alpha = 0.14f)
+                    color = accent.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, pillAccent.copy(alpha = 0.25f))
                 ) {
                     Text(
                         text = if (currentEntry.isLiveSynced) "Live Synced" else "Bundled",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        color = pillAccent,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -620,7 +640,7 @@ private fun InstalledChangeRecordCard(
 
             FormattedReleaseNotes(
                 rawNotes = currentEntry.notes,
-                accent = accent,
+                accent = pillAccent,
                 compact = false
             )
 

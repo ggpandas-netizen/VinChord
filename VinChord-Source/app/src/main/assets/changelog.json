@@ -1,5 +1,24 @@
 [
   {
+    "versionCode": 342,
+    "versionName": "1.0.0-beta.30",
+    "channel": "beta",
+    "publishedAt": "2026-12-30",
+    "summary": "Song-Accent Play/Skip Icons, WCAG Contrast Safety, Glassmorphism Play Accent & Smooth Tonearm Flight Entrance",
+    "notes": "### What's New in v1.0.0-beta.30 (Build 342)\n\n- **Song-Accent Play/Pause & Skip Icons Only**: Play/Pause and Skip icons across the Mini-Player, Full Player, Cover, Tabletop, Tablet, and Landscape decks now match the current track's contrast-safe accent color while keeping Glassmorphism button surfaces clean and translucent.\n- **WCAG Contrast-Aware Color Engine**: Added relative-luminance contrast helpers (`contrastInkOnFill`, `readableAccentOn`, `readableAccentOnGlass`) so bright accents like yellow or pastel hues automatically pair with dark ink on filled buttons (`Check for Updates`, `Install Update`, `Choose folder`, `Update Available` dialogs) and deepen cleanly on light cards, badges (`Live Synced`, `Beta`, `#1` provider tags), and Liquid Glass navigation orbs.\n- **Symmetrical Layout & Spacing Polish**: Fixed asymmetrical card heights in the `Update Channel` (`Stable` vs `Beta`) selector using equal-height intrinsic rows, generous padding, and clean spacing around the `Live Synced` badge.\n- **Accent Ink on Glassmorphism Action Buttons**: Home Hero `Play` and Library `Play` Liquid Glass buttons now render their icon and label in a contrast-safe accent match instead of washed-out monochrome white.\n- **Choreographed Turntable Tonearm Entrance**: Replaced the abrupt single-frame tonearm pop after the Mini-Player to Full Player disc flight with a smooth right-edge pivot glide (340ms) followed by a natural physics-driven swing from the rest cradle onto the spinning groove."
+  },
+  {
+    "versionCode": 341,
+    "versionName": "1.0.0-beta.29",
+    "date": "2026-12-30",
+    "title": "Clean White Editorial Lyrics Canvas",
+    "highlights": [
+      "Upgraded the Simple Clean lyrics backdrop to Clean White: a pure editorial white canvas (#FAFAFA) with crisp charcoal ink across both portrait and landscape dual-pane views.",
+      "Adapted all lyrics chrome on Clean White—top and bottom fade scrims, floating header border, scrubber bar, timestamps, and Romanize/Translate pills—for effortless daytime contrast.",
+      "Tuned all colored lyrics modes and palettes (Album Accent, Live Sweep, Solar Gold, Ocean Mist, Rose Velvet, Emerald Glow, Violet Dusk, and Spectrum) to automatically deepen for crisp legibility on white."
+    ]
+  },
+  {
     "versionCode": 340,
     "versionName": "1.0.0-beta.28",
     "date": "2026-12-29",

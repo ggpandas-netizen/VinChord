@@ -61,6 +61,8 @@ import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
 import java.io.File
 
 /**
@@ -133,17 +135,18 @@ fun LibraryDirectorySearchResults(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val safeDirAccent = accent.readableAccentOn(MaterialTheme.colorScheme.background)
                         Icon(
                             imageVector = Icons.Default.Folder,
                             contentDescription = null,
-                            tint = accent,
+                            tint = safeDirAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = directoryPath,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = accent,
+                            color = safeDirAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -378,7 +381,7 @@ fun LiveFolderFilterSheet(
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color.White
+                        contentColor = accent.contrastInkOnFill()
                     ),
                     modifier = Modifier.weight(1f)
                 ) {

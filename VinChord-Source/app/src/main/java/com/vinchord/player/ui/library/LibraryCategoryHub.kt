@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import androidx.compose.foundation.background
@@ -87,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +100,8 @@ import com.vinchord.player.cloud.CloudServerConfig
 import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 
 enum class LibraryRootCategory {
@@ -454,6 +459,13 @@ fun LocalFolderPlaylistActionBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val playAccentFg = if (isGlassmorphism) {
+        accent.readableAccentOnGlass(isDarkSurface = isDarkSurface)
+    } else {
+        accent.readableAccentOn(MaterialTheme.colorScheme.background)
+    }
 
     Row(
         modifier = modifier
@@ -462,42 +474,86 @@ fun LocalFolderPlaylistActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
-            onClick = onPlayAll,
-            enabled = hasTracks,
-            shape = RoundedCornerShape(14.dp),
-            color = accent.copy(alpha = 0.16f),
-            modifier = Modifier.height(44.dp).weight(1f)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+        if (isGlassmorphism) {
+            QuietGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 3.dp,
+                borderWidth = 0.85.dp,
+                contentColor = playAccentFg,
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = hasTracks, onClick = onPlayAll)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = playAccentFg, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = playAccentFg)
+                }
+            }
+            QuietGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 3.dp,
+                borderWidth = 0.85.dp,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = hasTracks, onClick = onShuffleAll)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+        } else {
+            Surface(
+                onClick = onPlayAll,
+                enabled = hasTracks,
+                shape = RoundedCornerShape(14.dp),
+                color = accent.copy(alpha = 0.16f),
+                modifier = Modifier.height(44.dp).weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = playAccentFg, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = playAccentFg)
+                }
+            }
+
+            Surface(
+                onClick = onShuffleAll,
+                enabled = hasTracks,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.height(44.dp).weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                }
             }
         }
-
-        Surface(
-            onClick = onShuffleAll,
-            enabled = hasTracks,
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.height(44.dp).weight(1f)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-            }
-        }
-
     }
 }
 

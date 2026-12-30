@@ -161,6 +161,7 @@ import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
 import com.vinchord.player.ui.theme.formatDurationMs
 import coil3.compose.AsyncImage
 import com.vinchord.player.ui.components.VinylArtBucket
@@ -527,8 +528,9 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val coverSkipTint = coverAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             IconButton(onClick = onPrevious) {
-                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp))
+                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                             MorphingPlayPauseButton(
                                 isPlaying = playbackState.playWhenReady,
@@ -539,7 +541,7 @@ fun PlayerScreen(
                                 reducedMotion = settings.reducedMotion
                             )
                             IconButton(onClick = onNext) {
-                                Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp))
+                                Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                         }
                     }
@@ -681,7 +683,8 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(if (playerAdaptive.isHorizontalFoldable) playerAdaptive.effectiveHingeGapDp else 24.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                            val flexSkipTint = flexAccent.readableAccentOn(MaterialTheme.colorScheme.background)
+                            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                             MorphingPlayPauseButton(
                                 isPlaying = playbackState.playWhenReady,
                                 accentColor = flexAccent,
@@ -690,7 +693,7 @@ fun PlayerScreen(
                                 iconSize = 28.dp,
                                 reducedMotion = settings.reducedMotion
                             )
-                            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -836,8 +839,9 @@ fun PlayerScreen(
                                     Text("-${formatDurationMs((tpDurMs - tpActivePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Spacer(modifier = Modifier.height(14.dp))
+                                val tpSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                     MorphingPlayPauseButton(
                                         isPlaying = playbackState.playWhenReady,
                                         accentColor = tpAccent,
@@ -846,7 +850,7 @@ fun PlayerScreen(
                                         iconSize = 28.dp,
                                         reducedMotion = settings.reducedMotion
                                     )
-                                    IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -927,10 +931,11 @@ fun PlayerScreen(
                                 modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(10.dp))
+                            val tpCompactSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                                 MorphingPlayPauseButton(isPlaying = playbackState.playWhenReady, accentColor = tpAccent, onClick = onTogglePlayPause, buttonSize = 62.dp, iconSize = 26.dp, reducedMotion = settings.reducedMotion)
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                             }
                         }
                     }
@@ -1216,8 +1221,9 @@ fun PlayerScreen(
                                 Text("-${formatDurationMs((utDurMs - utActivePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(modifier = Modifier.height(12.dp))
+                            val utSkipTint = utAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                                 MorphingPlayPauseButton(
                                     isPlaying = playbackState.playWhenReady,
                                     accentColor = utAccent,
@@ -1226,7 +1232,7 @@ fun PlayerScreen(
                                     iconSize = 28.dp,
                                     reducedMotion = settings.reducedMotion
                                 )
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1494,8 +1500,9 @@ fun PlayerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val dualSkipTint = dualAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                 IconButton(onClick = onPrevious) {
-                                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                                 MorphingPlayPauseButton(
                                     isPlaying = playbackState.playWhenReady,
@@ -1506,7 +1513,7 @@ fun PlayerScreen(
                                     reducedMotion = settings.reducedMotion
                                 )
                                 IconButton(onClick = onNext) {
-                                    Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1746,8 +1753,9 @@ fun PlayerScreen(
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         val landAccent = LocalVinylDynamicAccent.current
+                                        val landSkipTint = landAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp)) }
+                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
                                             MorphingPlayPauseButton(
                                                 isPlaying = playbackState.playWhenReady,
                                                 accentColor = landAccent,
@@ -1756,7 +1764,7 @@ fun PlayerScreen(
                                                 iconSize = 24.dp,
                                                 reducedMotion = settings.reducedMotion
                                             )
-                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp)) }
+                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Row(

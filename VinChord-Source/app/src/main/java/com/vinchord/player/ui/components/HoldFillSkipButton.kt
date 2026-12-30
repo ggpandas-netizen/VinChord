@@ -39,7 +39,11 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
+import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -59,6 +63,7 @@ fun HoldFillSkipButton(
     onHoldRepeat: () -> Unit,
     onHoldEnd: () -> Unit,
     liquidGlass: Boolean = false,
+    accentColor: Color = LocalVinylDynamicAccent.current,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -81,9 +86,13 @@ fun HoldFillSkipButton(
     val useLiquidGlass = liquidGlass || surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
     val pillShape = RoundedCornerShape(28.dp)
     val baseBg = if (useLiquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant
-    val fillBg = MaterialTheme.colorScheme.primary
-    val baseIconColor = MaterialTheme.colorScheme.onBackground
-    val filledIconColor = MaterialTheme.colorScheme.onPrimary
+    val fillBg = accentColor
+    val baseIconColor = if (useLiquidGlass) {
+        accentColor.readableAccentOnGlass(isDarkSurface = isDarkSurface)
+    } else {
+        accentColor.readableAccentOn(MaterialTheme.colorScheme.surfaceVariant)
+    }
+    val filledIconColor = fillBg.contrastInkOnFill()
 
     Surface(
         shape = pillShape,

@@ -132,6 +132,8 @@ import com.vinchord.player.ui.components.VinylUnifiedPageHeader
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.vinylViewWaveIn
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.components.rememberAppleFling
@@ -1164,26 +1166,29 @@ private fun WideEditorialHeroCarousel(
                                     Spacer(modifier = Modifier.height(10.dp))
                                     val heroGlassStyle = LocalGlassSurfaceStyle.current
                                     val pillShape = RoundedCornerShape(50)
-                                    if (heroGlassStyle == GlassSurfaceStyle.GLASSMORPHISM && heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
-                                        val glassPillFg = if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
+                                    if (heroGlassStyle == GlassSurfaceStyle.GLASSMORPHISM) {
+                                        val glassAccentFg = washColor.value.readableAccentOnGlass(
+                                            isDarkSurface = isDark || useLightHeroInk,
+                                            minContrast = 4.8f
+                                        )
                                         QuietGlassSurface(
                                             shape = pillShape,
-                                            hazeState = heroBackdropHazeState,
-                                            liquidBackdrop = heroLiquidBackdrop,
+                                            hazeState = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) heroBackdropHazeState else null,
+                                            liquidBackdrop = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) heroLiquidBackdrop else null,
                                             shadowElevation = 4.dp,
                                             borderWidth = 0.85.dp,
-                                            contentColor = glassPillFg,
+                                            contentColor = glassAccentFg,
                                             modifier = Modifier.clickable { onPlayIndex(realIdx) }
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.PlayArrow,
                                                     contentDescription = null,
-                                                    tint = glassPillFg,
+                                                    tint = glassAccentFg,
                                                     modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(
@@ -1192,7 +1197,7 @@ private fun WideEditorialHeroCarousel(
                                                     fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
-                                                    color = glassPillFg,
+                                                    color = glassAccentFg,
                                                     maxLines = 1,
                                                     softWrap = false
                                                 )
@@ -1201,6 +1206,7 @@ private fun WideEditorialHeroCarousel(
                                     } else {
                                         val pillBg = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
                                         val pillFg = if (isDark) Color(0xFF121212) else Color.White
+                                        val safeIconAccent = washColor.value.readableAccentOn(pillBg, minContrast = 3.8f)
                                         Surface(
                                             onClick = { onPlayIndex(realIdx) },
                                             shape = pillShape,
@@ -1209,13 +1215,13 @@ private fun WideEditorialHeroCarousel(
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.PlayArrow,
                                                     contentDescription = null,
-                                                    tint = washColor.value,
+                                                    tint = safeIconAccent,
                                                     modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(

@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.update.UpdateChannel
 import com.vinchord.player.update.UpdateCheckResult
 import com.vinchord.player.update.UpdateDownloadState
@@ -70,8 +72,9 @@ fun UpdateAvailableDialog(
     if (manifest.versionCode == dismissedVersionCode) return
 
     val accent = LocalVinylDynamicAccent.current
-    val onAccent = if (accent.luminance() > 0.58f) Color(0xFF141414) else Color.White
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val onAccent = accent.contrastInkOnFill()
+    val safeBannerAccent = accent.readableAccentOnGlass(isDarkSurface = isDark)
     val dl = updateState.downloadState
 
     val parsedLines = remember(manifest.releaseNotes) {
@@ -98,7 +101,7 @@ fun UpdateAvailableDialog(
                 Icon(
                     imageVector = Icons.Default.SystemUpdate,
                     contentDescription = null,
-                    tint = accent,
+                    tint = safeBannerAccent,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -120,7 +123,7 @@ fun UpdateAvailableDialog(
                         text = "v${manifest.versionName} (Build ${manifest.versionCode})",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent
+                        color = safeBannerAccent
                     )
                     if (manifest.apkSizeBytes > 0L) {
                         Text(
@@ -139,7 +142,7 @@ fun UpdateAvailableDialog(
                     text = if (manifest.channel == UpdateChannel.BETA) "Beta" else "Stable",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent,
+                    color = safeBannerAccent,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
             }
@@ -163,7 +166,7 @@ fun UpdateAvailableDialog(
                     text = "What's New",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = accent
+                    color = safeBannerAccent
                 )
                 if (parsedLines.isEmpty()) {
                     Text(

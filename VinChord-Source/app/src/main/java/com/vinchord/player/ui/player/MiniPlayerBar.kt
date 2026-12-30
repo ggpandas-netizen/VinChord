@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.PlayerStageTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
@@ -60,6 +61,7 @@ import coil3.compose.AsyncImage
 import com.vinchord.player.playback.PlaybackUiState
 import com.vinchord.player.ui.components.MorphingPlayPauseButton
 import com.vinchord.player.ui.components.QuietGlassMode
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
@@ -69,6 +71,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.formatDurationMs
@@ -369,8 +373,18 @@ fun MiniPlayerBar(
             )
 
             if (!compactBetweenOrbs) {
+                val skipTint = if (LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM) {
+                    miniAccent.readableAccentOnGlass(isDarkSurface = isDark)
+                } else {
+                    miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
+                }
                 IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(22.dp))
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = skipTint,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }

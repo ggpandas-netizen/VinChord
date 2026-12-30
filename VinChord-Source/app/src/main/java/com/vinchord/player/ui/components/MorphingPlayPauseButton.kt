@@ -44,6 +44,8 @@ import androidx.palette.graphics.Palette
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.VinylAccent
 import coil3.SingletonImageLoader
 import coil3.toBitmap
@@ -133,9 +135,12 @@ fun MorphingPlayPauseButton(
     val isDarkSurface = forceDarkSurface || MaterialTheme.colorScheme.background.luminance() < 0.5f
     val activeBg = if (isPlaying) accentColor else accentColor.copy(alpha = 0.86f)
     val autoFg = if (isGlassmorphism) {
-        if (isDarkSurface) Color(0xFFFDFBF7) else Color(0xFF141312)
+        // Glassmorphism: keep the glass button clean/translucent and tint ONLY the Play/Pause icon
+        // with a WCAG contrast-safe match to the current song's accent color.
+        accentColor.readableAccentOnGlass(isDarkSurface = isDarkSurface)
     } else {
-        if (accentColor.luminance() > 0.56f) Color(0xFF141312) else Color.White
+        // Classic / Frosted solid fill: guarantee WCAG readable ink even on bright yellow/lime accents.
+        accentColor.contrastInkOnFill()
     }
 
     val bgColorState = animateColorAsState(
