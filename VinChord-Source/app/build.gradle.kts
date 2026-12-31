@@ -16,8 +16,8 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 343
-        versionName = "1.0.0-beta.31"
+        versionCode = 344
+        versionName = "1.0.0-beta.32"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
 
@@ -173,6 +173,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("androidx.mediarouter:mediarouter:1.9.1")
     implementation("com.google.oboe:oboe:1.11.2")
     // MIT-licensed BeatWeave neural beat/downbeat & bar planning (NO GPL rubberband module)
     implementation("io.github.adrielggmotion.beatweave:analysis:0.10.0")

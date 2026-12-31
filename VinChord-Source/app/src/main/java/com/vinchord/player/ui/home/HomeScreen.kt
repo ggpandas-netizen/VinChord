@@ -241,7 +241,8 @@ fun HomeScreen(
     playlistDao: PlaylistDao? = null,
     onHeroCarouselModeChanged: (HeroCarouselMode) -> Unit = {},
     onHeroPinnedPlaylistChanged: (Long) -> Unit = {},
-    onShowListeningJourneyBannersChanged: (Boolean) -> Unit = {}
+    onShowListeningJourneyBannersChanged: (Boolean) -> Unit = {},
+    bpmProvider: (Long) -> Double = { 0.0 }
 ) {
     val pinnedPlaylistTracks by remember(playlistDao, heroPinnedPlaylistId) {
         if (playlistDao != null && heroPinnedPlaylistId > 0L) {
@@ -549,7 +550,9 @@ fun HomeScreen(
                     onHoldTracks = { title, list ->
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onHoldTracks(title, list)
-                    }
+                    },
+                    recentEvents = listeningStats.recentEvents,
+                    bpmProvider = bpmProvider
                 )
             }
             }

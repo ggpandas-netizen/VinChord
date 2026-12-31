@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.min
@@ -320,7 +321,8 @@ class ListeningAnalyticsEngine(
         if (playedTracks.isEmpty() && recentEvents.isEmpty()) return emptyList()
 
         val now = System.currentTimeMillis()
-        val currentHour = ((now / 3_600_000L) % 24L).toInt()
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val currentHour = cal.get(Calendar.HOUR_OF_DAY)
         val artistScore = HashMap<String, Double>()
         val genreScore = HashMap<String, Double>()
         val trackEventBonus = HashMap<Long, Double>()
@@ -328,10 +330,16 @@ class ListeningAnalyticsEngine(
         for (ev in recentEvents) {
             val ageDays = ((now - ev.startedAt).coerceAtLeast(0L) / 86_400_000.0)
             val recencyWeight = 1.0 / (1.0 + ageDays * 0.12)
-            val completionWeight = if (ev.countedAsPlay) 1.5 else 0.35
-            val evHour = ((ev.startedAt / 3_600_000L) % 24L).toInt()
+            val isEarlySkip = !ev.countedAsPlay && ev.elapsedMs in 1L until PLAY_THRESHOLD_MS
+            val completionWeight = when {
+                ev.countedAsPlay -> 1.5
+                isEarlySkip -> -0.35
+                else -> 0.35
+            }
+            cal.timeInMillis = ev.startedAt
+            val evHour = cal.get(Calendar.HOUR_OF_DAY)
             val hourDiff = minOf(kotlin.math.abs(currentHour - evHour), 24 - kotlin.math.abs(currentHour - evHour))
-            val timeBonus = if (hourDiff <= 3) 1.25 else 1.0
+            val timeBonus = if (hourDiff <= 3) 1.3 else 1.0
             val pts = recencyWeight * completionWeight * timeBonus
 
             if (ev.artist.isNotBlank() && ev.artist != "Unknown Artist") {

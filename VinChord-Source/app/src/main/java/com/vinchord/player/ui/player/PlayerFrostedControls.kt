@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothAudio
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
@@ -38,11 +40,16 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import com.vinchord.player.cast.CastUiState
 import com.vinchord.player.ui.components.FrostedGlassDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -175,6 +183,12 @@ fun PlayerFrostedActionRow(
     onCycleAbRepeat: () -> Unit = {},
     onOpenRating: () -> Unit = {},
     onOpenTrackStudio: () -> Unit,
+    castState: CastUiState = CastUiState(),
+    onStartCastDiscovery: () -> Unit = {},
+    onStopCastDiscovery: () -> Unit = {},
+    onSelectCastDevice: (String) -> Unit = {},
+    onDisconnectCast: () -> Unit = {},
+    onSetCastVolume: (Float) -> Unit = {},
     liquidGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -228,11 +242,23 @@ fun PlayerFrostedActionRow(
             }
         }
 
-        // 2. Playing Device pill (Speaker, Bluetooth, Wired, USB DAC)
+        val pillDeviceName = when {
+            castState.isConnected -> castState.connectedDeviceName.ifBlank { "Cast Device" }
+            castState.isConnecting -> "Connecting…"
+            else -> activeDevice.name
+        }
+        val pillDeviceIcon = when {
+            castState.isConnected -> Icons.Default.CastConnected
+            castState.isConnecting -> Icons.Default.Cast
+            else -> activeDevice.icon
+        }
+        val pillExternalActive = castState.isConnected || castState.isConnecting || activeDevice.isExternal
+
+        // 2. Playing Device pill (Speaker, Bluetooth, Wired, USB DAC, or Google Cast)
         Surface(
             onClick = { showDeviceSheet = true },
             shape = RoundedCornerShape(999.dp),
-            color = if (activeDevice.isExternal) activeGlassTint else pillBg,
+            color = if (pillExternalActive) activeGlassTint else pillBg,
             modifier = Modifier
                 .height(40.dp)
                 .widthIn(max = 210.dp)
@@ -255,13 +281,13 @@ fun PlayerFrostedActionRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Icon(
-                    imageVector = activeDevice.icon,
+                    imageVector = pillDeviceIcon,
                     contentDescription = "Active output device",
-                    tint = if (activeDevice.isExternal) accent else MaterialTheme.colorScheme.onBackground,
+                    tint = if (pillExternalActive) accent else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = activeDevice.name,
+                    text = pillDeviceName,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -372,9 +398,15 @@ fun PlayerFrostedActionRow(
         ListenOnDeviceSheet(
             activeDevice = activeDevice,
             availableDevices = remember(showDeviceSheet) { listAvailableAudioOutputs(context) },
+            castState = castState,
             trackTitle = trackTitle,
             trackArtist = trackArtist,
             qualityBadge = qualityBadge,
+            onStartCastDiscovery = onStartCastDiscovery,
+            onStopCastDiscovery = onStopCastDiscovery,
+            onSelectCastDevice = onSelectCastDevice,
+            onDisconnectCast = onDisconnectCast,
+            onSetCastVolume = onSetCastVolume,
             onOpenSystemOutputSwitcher = {
                 showDeviceSheet = false
                 runCatching {
@@ -443,13 +475,26 @@ private fun FrostedPlayerMenuItem(
 private fun ListenOnDeviceSheet(
     activeDevice: ActiveAudioOutputDevice,
     availableDevices: List<ActiveAudioOutputDevice>,
+    castState: CastUiState,
     trackTitle: String,
     trackArtist: String,
     qualityBadge: String,
+    onStartCastDiscovery: () -> Unit,
+    onStopCastDiscovery: () -> Unit,
+    onSelectCastDevice: (String) -> Unit,
+    onDisconnectCast: () -> Unit,
+    onSetCastVolume: (Float) -> Unit,
     onOpenSystemOutputSwitcher: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val accent = LocalVinylDynamicAccent.current
+    DisposableEffect(Unit) {
+        onStartCastDiscovery()
+        onDispose { onStopCastDiscovery() }
+    }
+    val heroDeviceName = if (castState.isConnected) castState.connectedDeviceName.ifBlank { "Cast Device" } else activeDevice.name
+    val heroDeviceIcon = if (castState.isConnected) Icons.Default.CastConnected else activeDevice.icon
+    val heroBadge = if (castState.isConnected) "GOOGLE CAST" else qualityBadge
     FrostedGlassDialog(
         onDismissRequest = onDismiss,
         alignment = Alignment.BottomCenter
@@ -482,7 +527,7 @@ private fun ListenOnDeviceSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = activeDevice.name,
+                                text = heroDeviceName,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -490,13 +535,13 @@ private fun ListenOnDeviceSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            if (qualityBadge.isNotBlank()) {
+                            if (heroBadge.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = accent.copy(alpha = 0.16f)
                                 ) {
                                     Text(
-                                        text = qualityBadge,
+                                        text = heroBadge,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = accent,
@@ -520,7 +565,7 @@ private fun ListenOnDeviceSheet(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Icon(
-                        imageVector = activeDevice.icon,
+                        imageVector = heroDeviceIcon,
                         contentDescription = null,
                         tint = accent,
                         modifier = Modifier.size(28.dp)
@@ -528,11 +573,50 @@ private fun ListenOnDeviceSheet(
                 }
             }
 
+            if (castState.isConnected) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VolumeUp,
+                        contentDescription = "Cast volume",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Slider(
+                        value = castState.remoteVolume,
+                        onValueChange = onSetCastVolume,
+                        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = onDisconnectCast,
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                    ) {
+                        Text(
+                            text = "Stop Cast",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             availableDevices.forEach { dev ->
-                val isCurrent = dev.name.equals(activeDevice.name, ignoreCase = true) ||
-                    (!activeDevice.isExternal && !dev.isExternal)
+                val isCurrent = !castState.isConnected && (
+                    dev.name.equals(activeDevice.name, ignoreCase = true) ||
+                        (!activeDevice.isExternal && !dev.isExternal)
+                    )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -560,6 +644,83 @@ private fun ListenOnDeviceSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Cast to TV or Speaker",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+
+            if (castState.availableDevices.isEmpty()) {
+                val emptyLabel = when {
+                    !castState.isAvailable -> "Google Cast requires Google Play services"
+                    castState.isScanning -> "Scanning Wi-Fi for Cast devices…"
+                    else -> "No Cast devices found on this Wi-Fi"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Cast,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = castState.statusMessage ?: emptyLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                castState.availableDevices.forEach { castDev ->
+                    val isSelected = castDev.isSelected && castState.isConnected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (isSelected) onDisconnectCast() else onSelectCastDevice(castDev.routeId)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Default.CastConnected else Icons.Default.Cast,
+                            contentDescription = null,
+                            tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = castDev.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    castDev.isConnecting -> "Connecting…"
+                                    isSelected -> "Connected · Tap to disconnect"
+                                    else -> castDev.description
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

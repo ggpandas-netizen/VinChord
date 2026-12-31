@@ -258,6 +258,7 @@ fun VinChordApp(
     val playbackState by container.playbackController.uiState.collectAsStateWithLifecycle()
     val eqState by container.equalizerEngine.state.collectAsStateWithLifecycle()
     val audioOutputStatus by container.audioOutputMonitor.status.collectAsStateWithLifecycle()
+    val castState by container.castManager.uiState.collectAsStateWithLifecycle()
     val updateUiState by container.updateManager.uiState.collectAsStateWithLifecycle()
     var dismissedUpdateBannerCode by rememberSaveable { mutableIntStateOf(-1) }
     val audioSettingsCallbacks = remember(container, scope) {
@@ -1333,6 +1334,7 @@ fun VinChordApp(
                                                 heroPinnedPlaylistId = settings.heroPinnedPlaylistId,
                                                 showListeningJourneyBanners = settings.showListeningJourneyBanners,
                                                 listeningStats = stats,
+                                                bpmProvider = { trackId -> container.autoMixEngine.getSummary(trackId)?.bpm ?: 0.0 },
                                                 playlistDao = container.database.playlistDao(),
                                                 onHeroCarouselModeChanged = { mode ->
                                                     scope.launch { container.preferencesRepository.setHeroCarouselMode(mode) }
@@ -2137,6 +2139,12 @@ fun VinChordApp(
                                         settings = settings,
                                         equalizerState = eqState,
                                         audioOutputStatus = audioOutputStatus,
+                                        castState = castState,
+                                        onStartCastDiscovery = { container.castManager.startDiscovery() },
+                                        onStopCastDiscovery = { container.castManager.stopDiscovery() },
+                                        onSelectCastDevice = { routeId -> container.castManager.selectDevice(routeId) },
+                                        onDisconnectCast = { container.castManager.disconnect() },
+                                        onSetCastVolume = { vol -> container.castManager.setVolume(vol) },
                                         currentLyricLine = currentLyricLine,
                                         hasLyrics = parsedLyrics.lines.isNotEmpty(),
                                         parsedLyrics = parsedLyrics,

@@ -118,6 +118,7 @@ import com.vinchord.player.data.local.VinChordSettings
 import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.library.OnlineMetadataCandidate
 import com.vinchord.player.audio.driver.AudioDriverProfile
+import com.vinchord.player.cast.CastUiState
 import com.vinchord.player.audio.driver.AudioOutputDriver
 import com.vinchord.player.playback.AudioOutputStatus
 import com.vinchord.player.playback.BitPerfectStatus
@@ -283,7 +284,13 @@ fun PlayerScreen(
     onSmartDjReorderQueue: () -> Unit = {},
     parsedLyrics: ParsedLyrics = ParsedLyrics(syncType = LyricsSyncType.NONE, lines = emptyList()),
     onAdjustSyncOffset: (Long) -> Unit = {},
-    onSaveDriverProfile: (AudioDriverProfile) -> Unit = {}
+    onSaveDriverProfile: (AudioDriverProfile) -> Unit = {},
+    castState: CastUiState = CastUiState(),
+    onStartCastDiscovery: () -> Unit = {},
+    onStopCastDiscovery: () -> Unit = {},
+    onSelectCastDevice: (String) -> Unit = {},
+    onDisconnectCast: () -> Unit = {},
+    onSetCastVolume: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -2440,6 +2447,12 @@ fun PlayerScreen(
                     onCycleAbRepeat = onCycleAbRepeat,
                     onOpenRating = { if (track != null) showRatingDialog = true },
                     onOpenTrackStudio = { if (track != null) showMetadataDialog = true },
+                    castState = castState,
+                    onStartCastDiscovery = onStartCastDiscovery,
+                    onStopCastDiscovery = onStopCastDiscovery,
+                    onSelectCastDevice = onSelectCastDevice,
+                    onDisconnectCast = onDisconnectCast,
+                    onSetCastVolume = onSetCastVolume,
                     liquidGlass = settings.playerStageTheme == com.vinchord.player.data.local.PlayerStageTheme.LIQUID_GLASS,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )

@@ -7,6 +7,7 @@ import com.vinchord.player.audio.blend.BeatWeaveModelManager
 import com.vinchord.player.audio.compatibility.DeviceCompatibilityManager
 import com.vinchord.player.audio.driver.AudioDriverWatchdog
 import com.vinchord.player.audio.usb.UsbDacManager
+import com.vinchord.player.cast.VinChordCastManager
 import com.vinchord.player.cloud.CloudMusicManager
 import com.vinchord.player.cloud.CloudOfflineCache
 import com.vinchord.player.data.local.PreferencesRepository
@@ -59,6 +60,7 @@ class AppContainer(context: Context) {
         )
     }
     val cloudOfflineCache: CloudOfflineCache by lazy { CloudOfflineCache(appContext) }
+    val castManager: VinChordCastManager by lazy { VinChordCastManager(appContext) }
     val playbackController: PlaybackController by lazy {
         PlaybackController(
             context = appContext,
@@ -66,7 +68,8 @@ class AppContainer(context: Context) {
             autoMixEngineProvider = { autoMixEngine },
             dspAudioProcessor = dspAudioProcessor,
             pingPongBridge = pingPongBridge,
-            cloudOfflineCache = cloudOfflineCache
+            cloudOfflineCache = cloudOfflineCache,
+            castManager = castManager
         )
     }
     val localMusicScanner: LocalMusicScanner by lazy {
