@@ -160,6 +160,8 @@ import com.vinchord.player.data.local.LyricsColorMode
 import com.vinchord.player.data.local.LyricsColorPalette
 import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.data.local.LyricsAnimationStyle
+import com.vinchord.player.data.local.LyricsDisplayMode
+import com.vinchord.player.ui.components.FluidTypewriterLyricsText
 import com.vinchord.player.data.local.LyricsAlignment
 import com.vinchord.player.playback.PlaybackUiState
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
@@ -211,6 +213,8 @@ fun LyricsScreen(
     onDismissBetterSynced: () -> Unit = {},
     isLoadingLyrics: Boolean = false,
     isSearchingCandidates: Boolean = false,
+    lyricsDisplayMode: LyricsDisplayMode = LyricsDisplayMode.CLASSIC,
+    onLyricsDisplayModeChanged: (LyricsDisplayMode) -> Unit = {},
     lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
     lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
     lyricsColorPalette: LyricsColorPalette = LyricsColorPalette.ALBUM_TONAL,
@@ -694,6 +698,26 @@ fun LyricsScreen(
                     }
                 } else {
                     val hasRightCircularTools = translationManager != null && timeline.lines.isNotEmpty()
+                    if (lyricsDisplayMode != LyricsDisplayMode.CLASSIC) {
+                        KineticLyricsStage(
+                            displayMode = lyricsDisplayMode,
+                            timeline = timeline,
+                            playbackClock = playbackClock,
+                            activeIndex = activeIndex,
+                            isPlaying = playbackState.isPlaying,
+                            primaryInk = dualInk,
+                            accentColor = LocalVinylDynamicAccent.current,
+                            secondaryAccent = LocalVinylDynamicAccent.current,
+                            fontFamily = LocalVinylFontFamily.current,
+                            translatedMap = translatedMap,
+                            romanizedMap = romanizedMap,
+                            showTranslation = translationEnabled,
+                            showRomanization = romanizationEnabled,
+                            reducedMotion = reducedMotion,
+                            onSeekTo = onSeekTo,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
                     LazyColumn(
                         flingBehavior = rememberLyricsFling(),
                         state = listState,
@@ -775,8 +799,30 @@ fun LyricsScreen(
                         }
                     }
 
+                    }
+                    // Quick Display Mode cycle pill (landscape)
+                    Surface(
+                        onClick = {
+                            val entries = LyricsDisplayMode.entries
+                            val next = entries[(entries.indexOf(lyricsDisplayMode) + 1) % entries.size]
+                            onLyricsDisplayModeChanged(next)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.40f),
+                        contentColor = dualInk,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 6.dp, top = 2.dp)
+                    ) {
+                        Text(
+                            text = lyricsDisplayMode.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = manualScrollHold && activeIndex in timeline.lines.indices,
+                        visible = lyricsDisplayMode == LyricsDisplayMode.CLASSIC && manualScrollHold && activeIndex in timeline.lines.indices,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(180)),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
@@ -1075,6 +1121,28 @@ fun LyricsScreen(
                                 .weight(if (lyricsAdaptive.useDualPaneLyrics) 0.62f else 1f)
                                 .fillMaxHeight()
                         ) {
+                            if (lyricsDisplayMode != LyricsDisplayMode.CLASSIC) {
+                                KineticLyricsStage(
+                                    displayMode = lyricsDisplayMode,
+                                    timeline = timeline,
+                                    playbackClock = playbackClock,
+                                    activeIndex = activeIndex,
+                                    isPlaying = playbackState.isPlaying,
+                                    primaryInk = if (isCleanWhite) cleanWhiteInk else Color.White,
+                                    accentColor = LocalVinylDynamicAccent.current,
+                                    secondaryAccent = LocalVinylDynamicAccent.current,
+                                    fontFamily = LocalVinylFontFamily.current,
+                                    translatedMap = translatedMap,
+                                    romanizedMap = romanizedMap,
+                                    showTranslation = translationEnabled,
+                                    showRomanization = romanizationEnabled,
+                                    reducedMotion = reducedMotion,
+                                    onSeekTo = onSeekTo,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = topPaddingDp, bottom = bottomPaddingDp)
+                                )
+                            } else {
                             LazyColumn(
                                 flingBehavior = rememberLyricsFling(),
                                 state = listState,
@@ -1171,9 +1239,33 @@ fun LyricsScreen(
                                 }
                             }
 
+                            }
+
+                            // Quick Display Mode switcher pill
+                            Surface(
+                                onClick = {
+                                    val entries = LyricsDisplayMode.entries
+                                    val next = entries[(entries.indexOf(lyricsDisplayMode) + 1) % entries.size]
+                                    onLyricsDisplayModeChanged(next)
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = stagePillBgStrong,
+                                contentColor = stageInk,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = topPaddingDp + 8.dp, end = 16.dp)
+                            ) {
+                                Text(
+                                    text = lyricsDisplayMode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
+                            }
+
                             // Subtle return-to-current-line pill when user manually scrolls away
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = manualScrollHold && activeIndex in timeline.lines.indices,
+                                visible = lyricsDisplayMode == LyricsDisplayMode.CLASSIC && manualScrollHold && activeIndex in timeline.lines.indices,
                                 enter = fadeIn(tween(180)),
                                 exit = fadeOut(tween(180)),
                                 modifier = Modifier
@@ -2072,33 +2164,21 @@ internal fun CoordinatedLyricLineRow(
                         }
                 )
             } else if (isActive && !reducedMotion && animationStyle == LyricsAnimationStyle.TYPEWRITER) {
-                // Progressive vocal-timed Typewriter ink reveal with soft trailing dim preview
-                val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
-                val dur = (timedLine.endMs - timedLine.startMs).coerceAtLeast(320L).toFloat()
-                val prog = ((nowMs - timedLine.startMs).toFloat() / dur).coerceIn(0f, 1f)
-                val revealedCount = (displayText.length * prog).toInt().coerceIn(1, displayText.length.coerceAtLeast(1))
-                val twAnnotated = remember(displayText, revealedCount, effectiveLitColor, mutedWordColor) {
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        pushStyle(androidx.compose.ui.text.SpanStyle(color = effectiveLitColor))
-                        append(displayText.substring(0, revealedCount.coerceAtMost(displayText.length)))
-                        pop()
-                        if (revealedCount < displayText.length) {
-                            pushStyle(androidx.compose.ui.text.SpanStyle(color = accentColor))
-                            append("▏")
-                            pop()
-                            pushStyle(androidx.compose.ui.text.SpanStyle(color = mutedWordColor.copy(alpha = 0.22f)))
-                            append(displayText.substring(revealedCount))
-                            pop()
-                        }
-                    }
-                }
-                Text(
-                    text = twAnnotated,
+                // Silky fluid-caret Typewriter ink reveal with Hold + Soft Fade rest breathing
+                FluidTypewriterLyricsText(
+                    text = displayText,
+                    lineStartMs = timedLine.startMs,
+                    lineEndMs = timedLine.endMs,
+                    words = timedLine.words,
+                    playbackClock = playbackClock,
+                    syncOffsetMs = timeline.syncOffsetMs,
                     fontFamily = fontFamily,
-                    fontSize = effectiveFontSizeSp.sp,
+                    fontSizeSp = effectiveFontSizeSp,
+                    lineHeightSp = effectiveLineHeightSp,
+                    litColor = effectiveLitColor,
+                    caretColor = accentColor,
+                    mutedColor = mutedWordColor,
                     fontWeight = effectiveWeight,
-                    letterSpacing = (-0.5).sp,
-                    lineHeight = effectiveLineHeightSp.sp,
                     textAlign = effectiveTextAlign,
                     modifier = Modifier.fillMaxWidth()
                 )

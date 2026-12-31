@@ -53,7 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1015,7 +1015,7 @@ fun EqStudioDialog(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = autoEqQuery,
                                 onValueChange = { autoEqQuery = it },
                                 placeholder = { Text("Search IEM or headphone (e.g. Hexa, HD 600, XM5)") },
@@ -1195,7 +1195,7 @@ fun EqStudioDialog(
             onDismissRequest = { showSavePresetDialog = false },
             title = { Text("Save EQ Preset") },
             text = {
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = savePresetName,
                     onValueChange = { savePresetName = it },
                     label = { Text("Preset Name") },
@@ -1231,7 +1231,7 @@ fun EqStudioDialog(
                             imp.warnings.forEach { w ->
                                 Text("• $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = importEditName,
                                 onValueChange = { importEditName = it },
                                 label = { Text("Preset Name") },
@@ -1268,9 +1268,9 @@ fun EqStudioDialog(
             title = { Text("New Headphone Profile") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = hpBrand, onValueChange = { hpBrand = it }, label = { Text("Manufacturer (e.g. Sennheiser)") }, singleLine = true)
-                    OutlinedTextField(value = hpModel, onValueChange = { hpModel = it }, label = { Text("Model (e.g. HD 560S)") }, singleLine = true)
-                    OutlinedTextField(value = hpNotes, onValueChange = { hpNotes = it }, label = { Text("Notes (optional)") }, singleLine = true)
+                    FluidCursorOutlinedTextField(value = hpBrand, onValueChange = { hpBrand = it }, label = { Text("Manufacturer (e.g. Sennheiser)") }, singleLine = true)
+                    FluidCursorOutlinedTextField(value = hpModel, onValueChange = { hpModel = it }, label = { Text("Model (e.g. HD 560S)") }, singleLine = true)
+                    FluidCursorOutlinedTextField(value = hpNotes, onValueChange = { hpNotes = it }, label = { Text("Notes (optional)") }, singleLine = true)
                     Text(
                         text = "Binds preset “${eqState.activePreset.name}” to current route: ${audioOutputStatus.route.routeKind.label} (${audioOutputStatus.route.deviceLabel}).",
                         style = MaterialTheme.typography.bodySmall,

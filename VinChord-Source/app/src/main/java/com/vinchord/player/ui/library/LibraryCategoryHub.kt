@@ -14,7 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.text.BasicTextField
+import com.vinchord.player.ui.components.FluidCursorBasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -74,7 +74,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -396,7 +396,7 @@ fun VinylSubPageTopBar(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                BasicTextField(
+                                FluidCursorBasicTextField(
                                     value = searchQuery,
                                     onValueChange = onQueryChange,
                                     singleLine = true,
@@ -583,7 +583,7 @@ fun CustomizeStorageLookDialog(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        OutlinedTextField(
+        FluidCursorOutlinedTextField(
             value = nameInput,
             onValueChange = { if (it.length <= 28) nameInput = it },
             label = { Text("Storage name") },

@@ -25,7 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -254,8 +254,8 @@ fun ProfileScreen(
             title = { Text("Edit Listener Profile") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name") }, singleLine = true)
-                    OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Short Bio") })
+                    FluidCursorOutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name") }, singleLine = true)
+                    FluidCursorOutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Short Bio") })
                 }
             },
             confirmButton = {

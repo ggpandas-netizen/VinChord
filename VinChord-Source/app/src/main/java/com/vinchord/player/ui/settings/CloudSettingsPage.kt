@@ -34,7 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -283,28 +283,28 @@ fun CloudSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = { Text("Display Name (e.g. Home ${selectedType.shortBadge})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     label = { Text("Server URL (${selectedType.urlHint})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = userInput,
                     onValueChange = { userInput = it },
                     label = { Text("Username") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = passInput,
                     onValueChange = { passInput = it },
                     label = { Text(if (selectedType == CloudProviderType.WEBDAV) "App Password / Password" else "Password") },
@@ -450,7 +450,7 @@ fun CloudSettingsPage(
     if (targetRename != null) {
         FrostedGlassDialog(onDismissRequest = { renamingServer = null }) {
             Text("Rename Cloud Server", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
+            FluidCursorOutlinedTextField(
                 value = renameInput,
                 onValueChange = { renameInput = it },
                 label = { Text("Server Display Name") },

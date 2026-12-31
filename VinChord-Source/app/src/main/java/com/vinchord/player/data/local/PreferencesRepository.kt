@@ -44,6 +44,14 @@ private val Context.vinchordDataStore: DataStore<Preferences> by preferencesData
 
 enum class ThemeMode { LIGHT, DARK, AMOLED, SYSTEM }
 
+enum class LyricsDisplayMode(val label: String, val subtitle: String) {
+    CLASSIC("Line by Line", "Classic vertical synced lyrics with word animations"),
+    NEON_WIREFRAME("Neon Wireframe", "Hollow neon strokes flooding with solid glowing fill"),
+    ECHO_STACK("Echo Poster Stack", "Escalating 3–4 line poster blocks with smooth stanza cuts"),
+    MATRIX_SWARM("Matrix Glyph Swarm", "Tiny floating letters assembling into lyric silhouettes"),
+    STARDUST_PARTICLES("Stardust Particles", "Luminous dot-matrix particles morphing between lines")
+}
+
 enum class LyricsAnimationStyle(val label: String, val subtitle: String) {
     APPLE_SING("Apple Sing", "Word-by-word lift, soft bloom & smooth syllable sweep"),
     WATERFALL("Waterfall", "Luminous downward fill cascading across active lines"),
@@ -249,6 +257,7 @@ data class VinChordSettings(
     val preferredTranslationLanguage: String = "en",
     val autoTranslateLyrics: Boolean = false,
     val autoRomanizeLyrics: Boolean = false,
+    val lyricsDisplayMode: LyricsDisplayMode = LyricsDisplayMode.CLASSIC,
     val lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.APPLE_SING,
     val lyricsColorMode: LyricsColorMode = LyricsColorMode.MONOCHROME,
     val lyricsColorPalette: LyricsColorPalette = LyricsColorPalette.ALBUM_TONAL,
@@ -349,6 +358,7 @@ class PreferencesRepository(private val context: Context) {
         val PREFERRED_TRANSLATION_LANGUAGE = stringPreferencesKey("preferred_translation_language")
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
         val AUTO_ROMANIZE_LYRICS = booleanPreferencesKey("auto_romanize_lyrics")
+        val LYRICS_DISPLAY_MODE = stringPreferencesKey("lyrics_display_mode")
         val LYRICS_ANIMATION_STYLE = stringPreferencesKey("lyrics_animation_style")
         val LYRICS_COLOR_MODE = stringPreferencesKey("lyrics_color_mode")
         val LYRICS_COLOR_PALETTE = stringPreferencesKey("lyrics_color_palette")
@@ -490,6 +500,7 @@ class PreferencesRepository(private val context: Context) {
             preferredTranslationLanguage = prefs[Keys.PREFERRED_TRANSLATION_LANGUAGE] ?: "en",
             autoTranslateLyrics = prefs[Keys.AUTO_TRANSLATE_LYRICS] ?: false,
             autoRomanizeLyrics = prefs[Keys.AUTO_ROMANIZE_LYRICS] ?: false,
+            lyricsDisplayMode = prefs[Keys.LYRICS_DISPLAY_MODE]?.let { runCatching { LyricsDisplayMode.valueOf(it) }.getOrNull() } ?: LyricsDisplayMode.CLASSIC,
             lyricsAnimationStyle = prefs[Keys.LYRICS_ANIMATION_STYLE]?.let { runCatching { LyricsAnimationStyle.valueOf(it) }.getOrNull() } ?: LyricsAnimationStyle.APPLE_SING,
             lyricsColorMode = prefs[Keys.LYRICS_COLOR_MODE]?.let { runCatching { LyricsColorMode.valueOf(it) }.getOrNull() } ?: LyricsColorMode.MONOCHROME,
             lyricsColorPalette = prefs[Keys.LYRICS_COLOR_PALETTE]?.let { runCatching { LyricsColorPalette.valueOf(it) }.getOrNull() } ?: LyricsColorPalette.ALBUM_TONAL,
@@ -671,6 +682,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAutoRomanizeLyrics(enabled: Boolean) {
         context.vinchordDataStore.edit { it[Keys.AUTO_ROMANIZE_LYRICS] = enabled }
+    }
+
+    suspend fun setLyricsDisplayMode(mode: LyricsDisplayMode) {
+        context.vinchordDataStore.edit { it[Keys.LYRICS_DISPLAY_MODE] = mode.name }
     }
 
     suspend fun setLyricsAnimationStyle(style: LyricsAnimationStyle) {

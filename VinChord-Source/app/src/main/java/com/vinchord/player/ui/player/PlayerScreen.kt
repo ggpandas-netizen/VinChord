@@ -82,7 +82,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import com.vinchord.player.data.local.HoldSkipAction
 import com.vinchord.player.ui.components.HoldFillSkipButton
 import com.vinchord.player.ui.components.VinChordSlider
@@ -3287,15 +3287,15 @@ fun MetadataEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Primary Artist") }, singleLine = true)
-                OutlinedTextField(value = featured, onValueChange = { featured = it }, label = { Text("Featured Artists") }, singleLine = true)
-                OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true)
-                OutlinedTextField(value = singer, onValueChange = { singer = it }, label = { Text("Singer / Vocalist") }, singleLine = true)
-                OutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true)
-                OutlinedTextField(value = musicDirector, onValueChange = { musicDirector = it }, label = { Text("Music Director") }, singleLine = true)
-                OutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true)
-                OutlinedTextField(value = producer, onValueChange = { producer = it }, label = { Text("Producer") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Primary Artist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = featured, onValueChange = { featured = it }, label = { Text("Featured Artists") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = singer, onValueChange = { singer = it }, label = { Text("Singer / Vocalist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = musicDirector, onValueChange = { musicDirector = it }, label = { Text("Music Director") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = producer, onValueChange = { producer = it }, label = { Text("Producer") }, singleLine = true)
 
                 OutlinedButton(
                     onClick = {

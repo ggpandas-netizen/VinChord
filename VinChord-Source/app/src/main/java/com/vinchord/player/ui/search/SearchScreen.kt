@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import com.vinchord.player.ui.theme.VinylSleeveShape
-import androidx.compose.foundation.text.BasicTextField
+import com.vinchord.player.ui.components.FluidCursorBasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Album
@@ -319,7 +319,7 @@ fun SearchScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            BasicTextField(
+                            FluidCursorBasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,

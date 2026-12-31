@@ -101,7 +101,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -149,6 +149,7 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.ThemeMode
 import com.vinchord.player.data.local.LyricsAlignment
 import com.vinchord.player.data.local.LyricsAnimationStyle
+import com.vinchord.player.data.local.LyricsDisplayMode
 import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.data.local.LyricsColorMode
 import com.vinchord.player.data.local.LyricsColorPalette
@@ -344,6 +345,7 @@ fun SettingsScreen(
     onPreferredTranslationLanguageChanged: (String) -> Unit = {},
     onAutoTranslateLyricsChanged: (Boolean) -> Unit = {},
     onAutoRomanizeLyricsChanged: (Boolean) -> Unit = {},
+    onLyricsDisplayModeChanged: (LyricsDisplayMode) -> Unit = {},
     onLyricsAnimationStyleChanged: (LyricsAnimationStyle) -> Unit = {},
     onLyricsColorModeChanged: (LyricsColorMode) -> Unit = {},
     onLyricsColorPaletteChanged: (LyricsColorPalette) -> Unit = {},
@@ -1365,7 +1367,7 @@ fun SettingsScreen(
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        OutlinedTextField(
+                                        FluidCursorOutlinedTextField(
                                             value = newQueueName,
                                             onValueChange = { newQueueName = it },
                                             placeholder = { Text("Queue name (e.g. Late Night Vinyl)") },
@@ -2193,7 +2195,7 @@ fun SettingsScreen(
                                     checked = settings.fingerprintConsentGiven,
                                     onCheckedChange = onFingerprintConsentChanged
                                 )
-                                OutlinedTextField(
+                                FluidCursorOutlinedTextField(
                                     value = acoustKeyDraft,
                                     onValueChange = { acoustKeyDraft = it },
                                     label = { Text("Optional AcoustID API Key") },
@@ -2238,6 +2240,48 @@ fun SettingsScreen(
                                 } else {
                                     rawCustomAccent
                                 }
+                                SettingsSectionHeading("Lyrics Display Mode")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text(
+                                            text = "Switch between classic scrolling lines, neon wireframes, poster stacks, or particle/matrix swarms.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        LyricsDisplayMode.entries.forEach { mode ->
+                                            val selected = settings.lyricsDisplayMode == mode
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onLyricsDisplayModeChanged(mode) }
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                    Text(
+                                                        text = mode.label,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                        color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = mode.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 SettingsSectionHeading("Animation Style")
                                 SettingsGroupedSection {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -2560,7 +2604,7 @@ fun SettingsScreen(
                                             onCheckedChange = { lbEnabled = it }
                                         )
                                         if (lbEnabled) {
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lbToken,
                                                 onValueChange = { lbToken = it },
                                                 label = { Text("ListenBrainz User Token") },
@@ -2588,14 +2632,14 @@ fun SettingsScreen(
                                             onCheckedChange = { lfmEnabled = it }
                                         )
                                         if (lfmEnabled) {
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmKey,
                                                 onValueChange = { lfmKey = it },
                                                 label = { Text("Last.fm API Key") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmSecret,
                                                 onValueChange = { lfmSecret = it },
                                                 label = { Text("Last.fm API Secret") },
@@ -2603,7 +2647,7 @@ fun SettingsScreen(
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmSession,
                                                 onValueChange = { lfmSession = it },
                                                 label = { Text("Last.fm Session Key (sk)") },

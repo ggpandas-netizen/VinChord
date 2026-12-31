@@ -76,7 +76,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1080,7 +1080,7 @@ fun PlaylistsScreen(
             onDismissRequest = { showCreateDialog = false },
             title = { Text("New Playlist Sleeve") },
             text = {
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Playlist title") },
@@ -1111,7 +1111,7 @@ fun PlaylistsScreen(
             title = { Text("Edit Playlist") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text("Playlist title") },
@@ -1163,7 +1163,7 @@ fun PlaylistsScreen(
             title = { Text("Add Songs to ${target.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         label = { Text("Search songs") },

@@ -40,7 +40,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -313,19 +312,19 @@ fun TrackMetadataEditorDialog(
                             }
                         }
 
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = yearText,
                                 onValueChange = { yearText = it.filter { ch -> ch.isDigit() }.take(4) },
                                 label = { Text("Year") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = trackNumText,
                                 onValueChange = { trackNumText = it.filter { ch -> ch.isDigit() }.take(3) },
                                 label = { Text("Track #") },
@@ -333,9 +332,9 @@ fun TrackMetadataEditorDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
 
                     TrackStudioTab.ARTWORK -> {
@@ -616,7 +615,7 @@ fun TrackMetadataEditorDialog(
                             }
                         }
 
-                        OutlinedTextField(
+                        FluidCursorOutlinedTextField(
                             value = lyrics,
                             onValueChange = { lyrics = it },
                             label = { Text("Lyrics (.lrc synced or plain)") },

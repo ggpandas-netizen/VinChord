@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 346,
+    "versionName": "1.0.0-beta.34",
+    "channel": "beta",
+    "publishedAt": "2026-12-31",
+    "summary": "4 new kinetic lyrics display modes (Neon Wireframe, Echo Poster Stack, Matrix Glyph Swarm, Stardust Particles) plus an app-wide silky 120 Hz fluid cursor and upgraded Typewriter lyrics.",
+    "notes": "### What's New\n- **4 New Lyrics Display Modes:** Switch between Classic Line-by-Line, **Neon Wireframe Fill** (hollow strokes flooding with glowing fill), **Echo Poster Stack** (escalating 3–4 line poster blocks), **Matrix Glyph Swarm** (floating micro-letters assembling into lyric silhouettes via GPU glyph atlas), and **Stardust Particles** (luminous dot-matrix morphing).\n- **Fluid Duration-Locked Choreography:** Critically damped springs adapt automatically to each line's timing with continuous particle morphing, background pre-sampling, and LTPO 120 Hz frame-rate voting—no abrupt cuts or jagged motion.\n- **Quick Display Mode Switcher:** Cycle lyrics display modes directly from the Lyrics screen pill or configure them in Settings → Lyrics.\n- **App-Wide Silky Fluid Cursor (120 Hz):** Every search bar and text field across VinChord now uses a silky 135 ms continuous glide caret with smooth backspace inertia, Hold + Soft Fade idle breathing, and high refresh rate voting.\n- **Upgraded Typewriter Lyrics:** Replaced character-stepping jitter with continuous pixel-smooth ink reveal and the same silky gliding caret + soft rest breathing."
+  },
+  {
     "versionCode": 345,
     "versionName": "1.0.0-beta.33",
     "channel": "beta",

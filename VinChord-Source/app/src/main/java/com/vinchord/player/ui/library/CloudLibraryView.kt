@@ -81,7 +81,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -528,7 +528,7 @@ fun CloudLibraryView(
                     }
                 }
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = editName,
                     onValueChange = { editName = it },
                     label = { Text("Server Name") },
@@ -1694,7 +1694,7 @@ fun CloudLibraryView(
         var editServerName by remember(activeServer.id) { mutableStateOf(activeServer.name) }
         FrostedGlassDialog(onDismissRequest = { showRenameActiveServerDialog = false }) {
             Text("Rename Cloud Server", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
+            FluidCursorOutlinedTextField(
                 value = editServerName,
                 onValueChange = { editServerName = it },
                 label = { Text("Server display name") },

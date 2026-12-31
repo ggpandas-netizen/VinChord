@@ -30,7 +30,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -164,7 +164,7 @@ fun LanguageSettingsPage(
 
                 if (selectedProvider != AiTranslationProvider.NONE) {
                     if (selectedProvider == AiTranslationProvider.CUSTOM_OPENAI) {
-                        OutlinedTextField(
+                        FluidCursorOutlinedTextField(
                             value = customUrlInput,
                             onValueChange = { customUrlInput = it },
                             label = { Text("OpenAI-Compatible Base URL (e.g. http://192.168.1.10:11434/v1)") },
@@ -172,7 +172,7 @@ fun LanguageSettingsPage(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = apiKeyInput,
                         onValueChange = { apiKeyInput = it },
                         label = {
@@ -190,7 +190,7 @@ fun LanguageSettingsPage(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = modelInput,
                         onValueChange = { modelInput = it },
                         label = { Text("Model ID") },
@@ -494,7 +494,7 @@ fun OfflineLanguagePacksPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     placeholder = { Text("Search languages (Hindi, Japanese, Spanish...)") },

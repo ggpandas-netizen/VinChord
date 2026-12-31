@@ -77,7 +77,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1681,7 +1681,7 @@ private fun HelloNameStep(
             }
             Spacer(modifier = Modifier.height(4.dp))
             StaggeredBlock(delayMs = 175, reducedMotion = reducedMotion) {
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 28) onNameChange(it) },
                     placeholder = { Text("Enter your name", color = VinylIvory.copy(alpha = 0.42f)) },
@@ -2081,7 +2081,7 @@ private fun CloudSetupStep(
             }
 
             StaggeredBlock(delayMs = 205, reducedMotion = reducedMotion) {
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = serverUrl,
                     onValueChange = onUrlChange,
                     placeholder = { Text(providerType.urlHint, color = VinylIvory.copy(alpha = 0.40f), fontSize = 12.sp) },
@@ -2099,7 +2099,7 @@ private fun CloudSetupStep(
             }
             StaggeredBlock(delayMs = 260, reducedMotion = reducedMotion) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = username,
                         onValueChange = onUserChange,
                         label = { Text("Username", color = VinylIvory.copy(alpha = 0.65f)) },
@@ -2113,7 +2113,7 @@ private fun CloudSetupStep(
                         ),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = password,
                         onValueChange = onPassChange,
                         label = { Text("Password", color = VinylIvory.copy(alpha = 0.65f)) },
