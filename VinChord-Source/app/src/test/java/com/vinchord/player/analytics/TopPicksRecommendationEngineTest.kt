@@ -149,4 +149,41 @@ class TopPicksRecommendationEngineTest {
         val firstThreeArtists = curated!!.tracks.take(3).map { it.artist }
         assertFalse(firstThreeArtists.all { it == "Arijit Singh" })
     }
+
+    @Test
+    fun buildCuratedPlaylists_withLargeLibrary_neverViolatesTimSortContract() {
+        val now = 1_798_730_000_000L
+        val tracks = (1L..120L).map { id ->
+            track(
+                id = id,
+                title = "Track $id",
+                artist = "Artist ${(id % 12) + 1}",
+                album = "Album ${(id % 20) + 1}",
+                genre = if (id % 2L == 0L) "Indian Pop; Indian" else "Indie Rock",
+                playCount = (id % 9).toInt(),
+                lastPlayedAt = now - (id * 3_600_000L),
+                isFavourite = id % 7L == 0L
+            ).copy(artworkUri = "content://media/art/$id", dateAdded = now - (id * 86_400_000L))
+        }
+        val events = (1..80).map { idx ->
+            PlayEventEntity(
+                id = idx.toLong(),
+                trackId = ((idx % 40) + 1).toLong(),
+                startedAt = now - (80 - idx) * 240_000L,
+                listenedMs = 180_000L,
+                countedAsPlay = true
+            )
+        }
+        for (seed in 0..9) {
+            val picks = TopPicksRecommendationEngine.buildCuratedPlaylists(
+                allTracks = tracks,
+                recentEvents = events,
+                seed = seed,
+                nowMs = now,
+                localHourOfDay = 20,
+                bpmProvider = { id -> 90.0 + (id % 35) }
+            )
+            assertTrue(picks.isNotEmpty())
+        }
+    }
 }

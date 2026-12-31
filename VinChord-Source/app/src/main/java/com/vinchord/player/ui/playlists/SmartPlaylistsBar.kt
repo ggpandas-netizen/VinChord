@@ -191,7 +191,7 @@ fun SmartPlaylistsBar(
                         .heightIn(max = 280.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(matched, key = { _, t -> t.id }) { idx, track ->
+                    itemsIndexed(matched, key = { idx, t -> "sp1_${idx}_${t.id}" }) { idx, track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -518,7 +518,7 @@ fun SmartPlaylistsSheetDialog(
                         .heightIn(max = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(matched, key = { _, t -> t.id }) { idx, track ->
+                    itemsIndexed(matched, key = { idx, t -> "sp2_${idx}_${t.id}" }) { idx, track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

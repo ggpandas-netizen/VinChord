@@ -189,12 +189,14 @@ fun HoldFillSkipButton(
             contentAlignment = Alignment.Center
         ) {
             if (useLiquidGlass) {
-                QuietGlassSurface(
-                    shape = pillShape,
-                    shadowElevation = 2.dp,
-                    borderWidth = 0.8.dp,
-                    modifier = Modifier.fillMaxSize()
-                ) {}
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .vinChordGlassButtonSurface(
+                            shape = pillShape,
+                            isDarkSurface = isDarkSurface
+                        )
+                )
             }
             // Read fillAnim.value exclusively in Draw phase (zero per-frame recomposition while holding)
             Canvas(modifier = Modifier.fillMaxSize()) {

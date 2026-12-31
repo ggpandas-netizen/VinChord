@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,8 +55,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
+import com.vinchord.player.ui.theme.tactileIconBounce
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Shared top-level page header geometry across Home, Library, and Settings.
@@ -164,21 +168,18 @@ fun VinylUnifiedPageHeader(
 
         // Right: Anchored to CenterEnd so growing the search pill stretches ONLY leftward
         // while '+' and Profile Avatar remain 100% stationary.
+        val isDarkHeader = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val useUnifiedGlassHeader = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
             if (showSearch) {
-                QuietGlassSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .width(animatedSearchWidth)
-                        .height(pillSize)
-                ) {
+                val searchInteraction = remember { MutableInteractionSource() }
+                val searchPressed by searchInteraction.collectIsPressedAsState()
+                val searchPillShape = RoundedCornerShape(999.dp)
+                val searchPillContent: @Composable () -> Unit = {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -189,7 +190,7 @@ fun VinylUnifiedPageHeader(
                                 .size(pillSize)
                                 .clip(CircleShape)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = searchInteraction,
                                     indication = LocalIndication.current,
                                     onClick = {
                                         if (!searchExpanded) {
@@ -203,7 +204,9 @@ fun VinylUnifiedPageHeader(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .tactileIconBounce(selected = searchExpanded, pressed = searchPressed)
                             )
                         }
 
@@ -266,25 +269,73 @@ fun VinylUnifiedPageHeader(
                         }
                     }
                 }
+                if (useUnifiedGlassHeader) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(animatedSearchWidth)
+                            .height(pillSize)
+                            .vinChordGlassButtonSurface(
+                                shape = searchPillShape,
+                                isDarkSurface = isDarkHeader
+                            )
+                    ) { searchPillContent() }
+                } else {
+                    QuietGlassSurface(
+                        shape = searchPillShape,
+                        shadowElevation = 4.dp,
+                        blurEnabled = false,
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(animatedSearchWidth)
+                            .height(pillSize)
+                    ) { searchPillContent() }
+                }
             }
 
             if (showAddButton) {
-                QuietGlassSurface(
-                    shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(pillSize)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAddAction)
-                ) {
+                val addInteraction = remember { MutableInteractionSource() }
+                val addPressed by addInteraction.collectIsPressedAsState()
+                val addIcon: @Composable () -> Unit = {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Create playlist or add",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .tactileIconBounce(pressed = addPressed)
                     )
+                }
+                if (useUnifiedGlassHeader) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(pillSize)
+                            .vinChordGlassButtonSurface(
+                                shape = CircleShape,
+                                isDarkSurface = isDarkHeader
+                            )
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAddAction
+                            )
+                    ) { addIcon() }
+                } else {
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        blurEnabled = false,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(pillSize)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAddAction
+                            )
+                    ) { addIcon() }
                 }
             }
 

@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
+import com.vinchord.player.ui.theme.tactileIconBounce
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -289,12 +290,14 @@ fun BouncyFloatingNavBar(
                                 animationSpec = tween(durationMillis = 180),
                                 label = "navTint_${item.id}"
                             )
+                            val tabInteraction = remember { MutableInteractionSource() }
+                            val tabPressed by tabInteraction.collectIsPressedAsState()
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = tabInteraction,
                                         indication = null,
                                         onClick = { onSelect(origIdx) }
                                     ),
@@ -308,7 +311,12 @@ fun BouncyFloatingNavBar(
                                         imageVector = item.icon,
                                         contentDescription = item.label,
                                         tint = iconTint,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .tactileIconBounce(
+                                                selected = selected,
+                                                pressed = tabPressed
+                                            )
                                     )
                                     Text(
                                         text = item.label,
@@ -337,6 +345,8 @@ fun BouncyFloatingNavBar(
                 animationSpec = Motion.smooth(),
                 label = "settingsOrbTint"
             )
+            val settingsOrbInteraction = remember { MutableInteractionSource() }
+            val settingsOrbPressed by settingsOrbInteraction.collectIsPressedAsState()
             QuietGlassSurface(
                 shape = CircleShape,
                 shadowElevation = 6.dp,
@@ -345,7 +355,7 @@ fun BouncyFloatingNavBar(
                 modifier = Modifier
                     .size(58.dp)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = settingsOrbInteraction,
                         indication = null,
                         onClick = { onSelect(settingsOriginalIndex) }
                     )
@@ -364,7 +374,13 @@ fun BouncyFloatingNavBar(
                         imageVector = settingsItem.icon,
                         contentDescription = settingsItem.label,
                         tint = orbTint,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(22.dp)
+                            .tactileIconBounce(
+                                selected = isSettingsSelected,
+                                pressed = settingsOrbPressed,
+                                tiltDegrees = 18f
+                            )
                     )
                 }
             }

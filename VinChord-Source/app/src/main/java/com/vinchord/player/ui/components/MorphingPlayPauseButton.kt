@@ -126,7 +126,8 @@ fun MorphingPlayPauseButton(
     buttonSize: Dp = 76.dp,
     iconSize: Dp = 30.dp,
     forceDarkSurface: Boolean = false,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    useUnifiedGlassShade: Boolean = true
 ) {
     val motionPrefs = LocalMotionPrefs.current
     val effectiveReduced = reducedMotion || motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
@@ -189,14 +190,24 @@ fun MorphingPlayPauseButton(
             val rightPath = remember { Path() }
 
             if (isGlassmorphism) {
-                // True environment-reactive Liquid Glass button sampling live Haze backdrop behind it
-                QuietGlassSurface(
-                    shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    borderWidth = 0.85.dp,
-                    modifier = Modifier.size(buttonSize),
-                    contentAlignment = Alignment.Center
-                ) {}
+                if (useUnifiedGlassShade) {
+                    Box(
+                        modifier = Modifier
+                            .size(buttonSize)
+                            .vinChordGlassButtonSurface(
+                                shape = CircleShape,
+                                isDarkSurface = isDarkSurface
+                            )
+                    )
+                } else {
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        borderWidth = 0.85.dp,
+                        modifier = Modifier.size(buttonSize),
+                        contentAlignment = Alignment.Center
+                    ) {}
+                }
             } else {
                 // Original solid Play/Pause button for Frosted and Material modes
                 Canvas(modifier = Modifier.size(buttonSize)) {

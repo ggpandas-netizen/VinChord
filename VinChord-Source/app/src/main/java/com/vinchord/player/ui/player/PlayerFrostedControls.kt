@@ -75,6 +75,9 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassDropdownPanel
 import com.vinchord.player.ui.components.liquidGlassRimOverlay
+import com.vinchord.player.ui.components.vinChordGlassButtonFill
+import com.vinchord.player.ui.components.vinChordGlassButtonSurface
+import com.vinchord.player.ui.theme.tactileIconBounce
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 
 data class ActiveAudioOutputDevice(
@@ -207,7 +210,7 @@ fun PlayerFrostedActionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val pillBg = if (useLiquidGlass) {
-            if (isDarkSurface) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.34f)
+            vinChordGlassButtonFill(isDarkSurface)
         } else {
             MaterialTheme.colorScheme.surfaceVariant
         }
@@ -237,7 +240,9 @@ fun PlayerFrostedActionRow(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "Favourite",
                     tint = if (isFavourite) accent else MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier
+                        .size(19.dp)
+                        .tactileIconBounce(selected = isFavourite)
                 )
             }
         }
@@ -284,7 +289,9 @@ fun PlayerFrostedActionRow(
                     imageVector = pillDeviceIcon,
                     contentDescription = "Active output device",
                     tint = if (pillExternalActive) accent else MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .tactileIconBounce(selected = pillExternalActive)
                 )
                 Text(
                     text = pillDeviceName,
@@ -742,7 +749,11 @@ fun UpNextDjControlBar(
     onSmartDjReorder: () -> Unit
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val useGlass = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
     val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+    val baseChipBg = if (useGlass) vinChordGlassButtonFill(isDarkSurface) else MaterialTheme.colorScheme.surfaceVariant
+    val activeChipBg = if (useGlass) accent.copy(alpha = 0.20f) else accent.copy(alpha = 0.16f)
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -752,15 +763,21 @@ fun UpNextDjControlBar(
         Surface(
             onClick = onToggleShuffle,
             shape = CircleShape,
-            color = if (shuffleEnabled) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(34.dp)
+            color = if (shuffleEnabled) activeChipBg else baseChipBg,
+            modifier = Modifier
+                .size(34.dp)
+                .then(
+                    if (useGlass) Modifier.liquidGlassRimOverlay(CircleShape, isDarkSurface, 1.05.dp, 0.28f) else Modifier
+                )
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Default.Shuffle,
                     contentDescription = "Shuffle",
                     tint = if (shuffleEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .tactileIconBounce(selected = shuffleEnabled)
                 )
             }
         }
@@ -769,15 +786,21 @@ fun UpNextDjControlBar(
         Surface(
             onClick = onCycleRepeat,
             shape = CircleShape,
-            color = if (repeatActive) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.size(34.dp)
+            color = if (repeatActive) activeChipBg else baseChipBg,
+            modifier = Modifier
+                .size(34.dp)
+                .then(
+                    if (useGlass) Modifier.liquidGlassRimOverlay(CircleShape, isDarkSurface, 1.05.dp, 0.28f) else Modifier
+                )
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                     contentDescription = "Repeat mode",
                     tint = if (repeatActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .tactileIconBounce(selected = repeatActive)
                 )
             }
         }

@@ -118,7 +118,14 @@ object Motion {
     fun <T> popSpring(): SpringSpec<T> = snappy()
     fun <T> cardPressSpring(): SpringSpec<T> = interactive()
     fun <T> miniSettle(): SpringSpec<T> = bouncy()
-    fun <T> lyricsScroll(): SpringSpec<T> = smooth()
+    /** Silky critically-damped glide tuned for synced lyrics auto-scroll & manual resume. */
+    fun <T> lyricsScroll(): SpringSpec<T> = spring(duration = 0.62f, bounce = 0.00f)
+
+    /** Subtle, tactile micro-bounce for navigation, header, and player action icons. */
+    fun <T> iconBounce(): SpringSpec<T> = spring(duration = 0.34f, bounce = 0.28f)
+
+    /** Fast critically-damped press dip for tactile icon buttons. */
+    fun <T> iconPress(): SpringSpec<T> = spring(duration = 0.16f, bounce = 0.00f)
     fun <T> lyricsBreath(): SpringSpec<T> = spring(duration = 0.35f, bounce = 0.10f)
     fun <T> viewModeSpring(): SpringSpec<T> = spring(duration = 0.42f, bounce = 0.08f)
     fun <T> selectionPopSpring(): SpringSpec<T> = bouncy()
@@ -432,6 +439,79 @@ fun Modifier.vinylSelectionRipple(
         val dy = rippleShiftDp.value
         if (dy != 0f) {
             translationY = dy.dp.toPx()
+        }
+    }
+}
+
+
+/**
+ * GPU-only subtle spring/bounce animation for navigation (Home, Library, Settings),
+ * header, and player icons:
+ * - Dips gently while pressed and springs back cleanly on release.
+ * - Fires a subtle single-impulse scale + micro-lift pop whenever [selected] flips true.
+ * - Runs 100% in graphicsLayer (zero per-frame recompositions) and respects reduced/low-power mode.
+ */
+fun Modifier.tactileIconBounce(
+    selected: Boolean = false,
+    pressed: Boolean = false,
+    pressScale: Float = 0.88f,
+    selectBumpScale: Float = 1.12f,
+    tiltDegrees: Float = 0f
+): Modifier = composed {
+    val prefs = LocalMotionPrefs.current
+    val lowPower = prefs.reduced || prefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+    if (lowPower) return@composed this
+
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val scale = remember { Animatable(1f) }
+    val liftPx = remember { Animatable(0f) }
+    val rot = remember { Animatable(0f) }
+    val prevSelected = remember { booleanArrayOf(selected) }
+
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            val dipped = (1f - (1f - pressScale) * intensity).coerceIn(0.82f, 0.98f)
+            scale.animateTo(dipped, Motion.iconPress())
+        } else {
+            scale.animateTo(1f, Motion.iconBounce())
+        }
+    }
+
+    LaunchedEffect(selected) {
+        val wasSelected = prevSelected[0]
+        prevSelected[0] = selected
+        if (selected && !wasSelected) {
+            val peak = (1f + (selectBumpScale - 1f) * intensity).coerceIn(1.04f, 1.20f)
+            launch {
+                scale.animateTo(peak, Motion.iconPress())
+                scale.animateTo(1f, Motion.iconBounce())
+            }
+            launch {
+                liftPx.animateTo(-4.5f * intensity, Motion.iconPress())
+                liftPx.animateTo(0f, Motion.iconBounce())
+            }
+            if (tiltDegrees != 0f) {
+                launch {
+                    rot.animateTo(tiltDegrees * intensity, Motion.iconPress())
+                    rot.animateTo(0f, Motion.iconBounce())
+                }
+            }
+        }
+    }
+
+    this.graphicsLayer {
+        val s = scale.value
+        if (s != 1f) {
+            scaleX = s
+            scaleY = s
+        }
+        val y = liftPx.value
+        if (y != 0f) {
+            translationY = y
+        }
+        val r = rot.value
+        if (r != 0f) {
+            rotationZ = r
         }
     }
 }

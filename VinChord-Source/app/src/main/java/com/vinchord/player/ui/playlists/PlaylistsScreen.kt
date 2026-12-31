@@ -689,7 +689,7 @@ fun PlaylistsScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(livePlaylistTracks, key = { _, t -> "pl_${settledPage}_${t.id}" }) { idx, track ->
+                    itemsIndexed(livePlaylistTracks, key = { idx, t -> "pl_${settledPage}_${idx}_${t.id}" }) { idx, track ->
                         val itemKey = "pl_${settledPage}_${track.id}"
                         val isBeingDragged = plReorderState.isDragging(itemKey)
                         val plSongBridge = LocalSongBridgeController.current
@@ -944,7 +944,7 @@ fun PlaylistsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        gridItemsIndexed(activeTracks, key = { _, t -> "tp_${settledPage}_${t.id}" }) { idx, track ->
+                        gridItemsIndexed(activeTracks, key = { idx, t -> "tp_${settledPage}_${idx}_${t.id}" }) { idx, track ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1013,7 +1013,7 @@ fun PlaylistsScreen(
                                 .weight(0.64f)
                                 .fillMaxHeight()
                         ) {
-                            gridItemsIndexed(activeTracks, key = { _, t -> "ut_pl_${settledPage}_${t.id}" }) { idx, track ->
+                            gridItemsIndexed(activeTracks, key = { idx, t -> "ut_pl_${settledPage}_${idx}_${t.id}" }) { idx, track ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()

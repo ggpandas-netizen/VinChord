@@ -370,7 +370,8 @@ fun MiniPlayerBar(
                 onClick = onTogglePlayPause,
                 buttonSize = 38.dp,
                 iconSize = 18.dp,
-                reducedMotion = reducedMotion
+                reducedMotion = reducedMotion,
+                useUnifiedGlassShade = false
             )
 
             if (!compactBetweenOrbs) {

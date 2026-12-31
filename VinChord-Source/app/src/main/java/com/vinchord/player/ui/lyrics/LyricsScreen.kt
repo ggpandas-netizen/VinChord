@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.lyrics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.vinchord.player.ui.components.rememberAppleFling
+import com.vinchord.player.ui.components.rememberLyricsFling
+import com.vinchord.player.ui.theme.RefreshRateManager
 
 import kotlinx.coroutines.flow.StateFlow
 import com.vinchord.player.playback.PlaybackClockTick
@@ -350,15 +352,26 @@ fun LyricsScreen(
     }
 
     // E. Intelligent Continuous Lyrics Scroll Controller:
-    // - Suspends auto-scroll while user manually scrolls; offers subtle return-to-current-line pill.
-    // - Retargets smoothly without competing animations or sudden jumps across variable-height lines.
+    // - Suspends auto-scroll through both finger drag AND inertial fling coasting so manual
+    //   scrolling never fights auto-scroll; starts resume timer only after fling settles.
+    // - Serializes auto-scroll animations via autoScrollJob so rapid vocal lines retarget cleanly.
+    val hostView = androidx.compose.ui.platform.LocalView.current
     val isUserScrolling by listState.interactionSource.collectIsDraggedAsState()
     var manualScrollHold by remember { mutableStateOf(false) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
     var lastAutoScrolledIndex by remember(timeline) { mutableStateOf(-1) }
     val scrollScope = rememberCoroutineScope()
+    var autoScrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val isManualFlingOrDrag = isUserScrolling || (listState.isScrollInProgress && !isProgrammaticScroll)
 
-    LaunchedEffect(isUserScrolling) {
-        if (isUserScrolling) {
+    LaunchedEffect(isUserScrolling, listState.isScrollInProgress) {
+        RefreshRateManager.voteInteractiveFrameRate(hostView, isUserScrolling || listState.isScrollInProgress)
+    }
+
+    LaunchedEffect(isManualFlingOrDrag) {
+        if (isManualFlingOrDrag) {
+            autoScrollJob?.cancel()
+            isProgrammaticScroll = false
             manualScrollHold = true
         } else if (manualScrollHold) {
             delay(4_500L)
@@ -372,29 +385,37 @@ fun LyricsScreen(
         val viewportH = layoutInfo.viewportSize.height
         val readingAnchorPx = (viewportH * 0.26f).toInt().coerceAtLeast(84)
 
-        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-        if (visibleItem != null && !reducedMotion) {
-            val deltaPx = (visibleItem.offset - readingAnchorPx).toFloat()
-            if (abs(deltaPx) > 4f) {
-                listState.animateScrollBy(
-                    value = deltaPx,
-                    animationSpec = Motion.lyricsScroll()
-                )
-            }
-        } else {
-            val jumpDist = if (lastAutoScrolledIndex >= 0) abs(targetIndex - lastAutoScrolledIndex) else Int.MAX_VALUE
-            if (reducedMotion || (instantIfFar && jumpDist > 6)) {
-                listState.scrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+        isProgrammaticScroll = true
+        try {
+            val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            if (visibleItem != null && !reducedMotion) {
+                val deltaPx = (visibleItem.offset - readingAnchorPx).toFloat()
+                if (abs(deltaPx) > 2f) {
+                    listState.animateScrollBy(
+                        value = deltaPx,
+                        animationSpec = Motion.lyricsScroll()
+                    )
+                }
             } else {
-                listState.animateScrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+                val jumpDist = if (lastAutoScrolledIndex >= 0) abs(targetIndex - lastAutoScrolledIndex) else Int.MAX_VALUE
+                if (reducedMotion || (instantIfFar && jumpDist > 16)) {
+                    listState.scrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+                } else {
+                    listState.animateScrollToItem(index = targetIndex, scrollOffset = -readingAnchorPx)
+                }
             }
+            lastAutoScrolledIndex = targetIndex
+        } finally {
+            isProgrammaticScroll = false
         }
-        lastAutoScrolledIndex = targetIndex
     }
 
     LaunchedEffect(scrollActiveIndex, manualScrollHold, timeline) {
         if (!manualScrollHold && scrollActiveIndex in timeline.lines.indices) {
-            scrollToReadingZone(scrollActiveIndex, instantIfFar = true)
+            autoScrollJob?.cancel()
+            autoScrollJob = scrollScope.launch {
+                scrollToReadingZone(scrollActiveIndex, instantIfFar = true)
+            }
         }
     }
 
@@ -674,7 +695,7 @@ fun LyricsScreen(
                 } else {
                     val hasRightCircularTools = translationManager != null && timeline.lines.isNotEmpty()
                     LazyColumn(
-                        flingBehavior = rememberAppleFling(),
+                        flingBehavior = rememberLyricsFling(),
                         state = listState,
                         contentPadding = PaddingValues(
                             start = if (isWideDualPane) 16.dp else 10.dp,
@@ -1055,7 +1076,7 @@ fun LyricsScreen(
                                 .fillMaxHeight()
                         ) {
                             LazyColumn(
-                                flingBehavior = rememberAppleFling(),
+                                flingBehavior = rememberLyricsFling(),
                                 state = listState,
                                 contentPadding = PaddingValues(
                                     start = 24.dp,

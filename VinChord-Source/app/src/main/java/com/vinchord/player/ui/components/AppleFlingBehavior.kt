@@ -19,11 +19,11 @@ class AppleFlingBehavior(
 ) : FlingBehavior {
     private val decay = exponentialDecay<Float>(
         frictionMultiplier = frictionMultiplier,
-        absVelocityThreshold = 8f
+        absVelocityThreshold = 4f
     )
 
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-        if (abs(initialVelocity) < 8f) return initialVelocity
+        if (abs(initialVelocity) < 4f) return initialVelocity
         var lastValue = 0f
         var velocityLeft = initialVelocity
         AnimationState(initialValue = 0f, initialVelocity = initialVelocity)
@@ -43,4 +43,9 @@ class AppleFlingBehavior(
 
 @Composable
 fun rememberAppleFling(frictionMultiplier: Float = 0.52f): FlingBehavior =
+    remember(frictionMultiplier) { AppleFlingBehavior(frictionMultiplier) }
+
+/** Extra-silky low-friction fling tuned for smooth manual lyric browsing. */
+@Composable
+fun rememberLyricsFling(frictionMultiplier: Float = 0.42f): FlingBehavior =
     remember(frictionMultiplier) { AppleFlingBehavior(frictionMultiplier) }

@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 345,
+    "versionName": "1.0.0-beta.33",
+    "channel": "beta",
+    "publishedAt": "2026-12-31",
+    "summary": "Smoother lyrics scrolling, tactile icon springs, unified player glass buttons, and refined motion engine.",
+    "notes": "### What's New\n- **Smoother Lyrics Auto-Scroll & Manual Scroll:** Refined the lyrics scroll controller so manual drags and flings never fight auto-scroll, tuned a silkier low-friction lyrics fling (`0.42f`), enabled peak-refresh LTPO frame-rate voting during lyrics scroll, and smoothed auto-scroll glides (`0.62s` critically-damped spring).\n- **Tactile Icon Springs:** Added subtle GPU-only press-dip and selection spring micro-bounces (`tactileIconBounce`) to Home, Library, Settings, header, and player action icons.\n- **Unified Glass Button Shade:** Matched Player screen transport controls (Play/Pause, Previous, Next), Up Next pills, and header glass buttons to the exact Heart / Audio Output / 3-dot Menu glass shade while keeping the Navbar and Mini-Player glass shades untouched.\n- **Refined Motion Engine:** Expanded `Motion.kt` with dedicated `iconBounce()`, `iconPress()`, and `lyricsScroll()` springs plus smoother low-velocity fling decay."
+  },
+  {
     "versionCode": 344,
     "versionName": "1.0.0-beta.32",
     "channel": "beta",

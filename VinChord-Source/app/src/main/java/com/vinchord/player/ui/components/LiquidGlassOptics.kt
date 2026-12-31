@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -271,3 +273,27 @@ fun Modifier.liquidGlassRimOverlay(
         }
     }
 }
+
+
+/**
+ * Canonical glass button fill matching the Player screen's Heart, Audio Output Indicator,
+ * and 3-dot Menu glass shade (used consistently across glass buttons except navbar & miniplayer).
+ */
+fun vinChordGlassButtonFill(isDarkSurface: Boolean): Color =
+    if (isDarkSurface) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.34f)
+
+fun Modifier.vinChordGlassButtonSurface(
+    shape: Shape,
+    isDarkSurface: Boolean,
+    activeTint: Color? = null,
+    rimWidth: Dp = 1.05.dp,
+    rainbowIntensity: Float = 0.28f
+): Modifier = this
+    .clip(shape)
+    .background(activeTint ?: vinChordGlassButtonFill(isDarkSurface), shape)
+    .liquidGlassRimOverlay(
+        shape = shape,
+        isDarkSurface = isDarkSurface,
+        rimWidth = rimWidth,
+        rainbowIntensity = rainbowIntensity
+    )

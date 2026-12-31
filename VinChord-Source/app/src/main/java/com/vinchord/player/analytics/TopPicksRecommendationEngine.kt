@@ -308,8 +308,8 @@ object TopPicksRecommendationEngine {
         val topSpotlight = profiles
             .sortedByDescending { it.shortMomentum + it.baseScore * 0.35 }
             .take(10)
-            .sortedByDescending { it.shortMomentum + rng.nextDouble(0.0, 0.40) }
-            .firstOrNull { it.track.displaySleeveUri.isNotBlank() }
+            .filter { it.track.displaySleeveUri.isNotBlank() }
+            .maxByOrNull { it.shortMomentum + rng.nextDouble(0.0, 0.40) }
             ?: profiles.maxByOrNull { it.baseScore }
 
         if (topSpotlight != null) {
@@ -451,8 +451,8 @@ object TopPicksRecommendationEngine {
         // SLOT 5 (Artwork): Favourite / Fresh Spotlight + Sequential Up-Next Queue
         // ---------------------------------------------------------------------
         val secondSpotlight = profiles
-            .filter { it.track.id !in usedSpotlightIds }
-            .sortedByDescending { p ->
+            .filter { it.track.id !in usedSpotlightIds && it.track.displaySleeveUri.isNotBlank() }
+            .maxByOrNull { p ->
                 val favBoost = if (p.track.isFavourite) 2.5 else 0.0
                 val freshBoost = if (p.track.dateAdded > 0L) {
                     val addedDays = max(0.0, (nowMs - p.track.dateAdded) / DAY_MS)
@@ -460,7 +460,6 @@ object TopPicksRecommendationEngine {
                 } else 0.0
                 p.longAffinity + favBoost + freshBoost + rng.nextDouble(0.0, 0.60)
             }
-            .firstOrNull { it.track.displaySleeveUri.isNotBlank() }
 
         if (secondSpotlight != null) {
             usedSpotlightIds += secondSpotlight.track.id
