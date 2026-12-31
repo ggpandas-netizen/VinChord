@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 343,
+    "versionName": "1.0.0-beta.31",
+    "channel": "beta",
+    "publishedAt": "2026-12-31",
+    "summary": "OTA Update Reliability Overhaul & Point-Wise Update Dialog Changelog",
+    "notes": "### What's New in v1.0.0-beta.31 (Build 343)\n\n- **Synchronized OTA Startup Hydration**: Fixed an initialization race condition in `UpdateManager` using `CompletableDeferred` so disk cache hydration completes before app-launch, foreground-resume, or channel-switch update checks run—preventing stale disk state from overwriting newly detected updates.\n- **Accurate Missing-Manifest Handling (HTTP 404)**: Fixed `GitHubUpdateRepository` so a missing required manifest returns a retryable error instead of falsely reporting `UpToDate` and triggering the 30-minute cooldown, while preserving Beta-to-Stable fallback when `beta.json` is unavailable.\n- **Coalesced Concurrent Update Checks**: Overlapping update checks on the same channel now share a single in-flight request, avoiding duplicate GitHub fetches and conflicting UI states.\n- **Point-Wise Update Dialog Changelog**: Unified the floating Update Available download dialog with the App Updates page's `FormattedReleaseNotes` renderer so release notes always display cleanly point-by-point with accent bullets, bold lead-ins, and inline code styling instead of a single collided text block.\n- **Persistent Update Dismissal Across Rotations**: Saved dismissed update dialog state with `rememberSaveable` so dismissed prompts stay dismissed across screen rotation while still surfacing any newer build.\n- **OTA Regression Test Suite**: Added 10 unit tests in `UpdateLogicTest` covering HTTP 404 handling, Beta-to-Stable fallback, hydration race protection, hydration error recovery, concurrent check coalescing, invalid manifests, channel isolation, and retryable network errors."
+  },
+  {
     "versionCode": 342,
     "versionName": "1.0.0-beta.30",
     "channel": "beta",
