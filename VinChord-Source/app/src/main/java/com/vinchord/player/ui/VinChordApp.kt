@@ -59,6 +59,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -257,7 +259,7 @@ fun VinChordApp(
     val eqState by container.equalizerEngine.state.collectAsStateWithLifecycle()
     val audioOutputStatus by container.audioOutputMonitor.status.collectAsStateWithLifecycle()
     val updateUiState by container.updateManager.uiState.collectAsStateWithLifecycle()
-    var dismissedUpdateBannerCode by remember { mutableStateOf(-1) }
+    var dismissedUpdateBannerCode by rememberSaveable { mutableIntStateOf(-1) }
     val audioSettingsCallbacks = remember(container, scope) {
         AudioSettingsCallbacks(
             onPerRouteProfilesChanged = { scope.launch { container.preferencesRepository.setPerRouteProfilesEnabled(it) } },

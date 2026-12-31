@@ -1,5 +1,6 @@
 package com.vinchord.player.update
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -80,7 +81,8 @@ class GitHubUpdateRepository(
     private val betaManifestUrl: String = BETA_MANIFEST_URL,
     private val userAgent: String = "VinChord-Android",
     private val supportedAbisProvider: () -> List<String> = { UpdateManifest.defaultSupportedAbis() },
-    private val httpFetcher: ((String) -> HttpResult)? = null
+    private val httpFetcher: ((String) -> HttpResult)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     companion object {
         const val DISTRIBUTION_OWNER = "ggpandas-netizen"
@@ -106,7 +108,7 @@ class GitHubUpdateRepository(
         installedPackageName: String,
         isDebugBuild: Boolean,
         nowMs: Long = System.currentTimeMillis()
-    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+    ): UpdateCheckResult = withContext(ioDispatcher) {
         if (isDebugBuild || installedPackageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
             return@withContext UpdateCheckResult.DebugBuildBlocked
         }
@@ -123,7 +125,7 @@ class GitHubUpdateRepository(
 
         val manifests = mutableListOf<UpdateManifest>()
         var firstError: UpdateCheckResult.Error? = null
-        var anyNotFound = false
+        val notFoundChannels = mutableListOf<UpdateChannel>()
 
         for ((url, expectedChannel) in targets) {
             when (val response = fetchUrl(url)) {
@@ -163,7 +165,7 @@ class GitHubUpdateRepository(
                     }
                 }
                 is HttpResult.NotFound -> {
-                    anyNotFound = true
+                    notFoundChannels += expectedChannel
                 }
                 is HttpResult.RateLimited -> {
                     if (firstError == null) {
@@ -188,8 +190,19 @@ class GitHubUpdateRepository(
 
         if (manifests.isEmpty()) {
             if (firstError != null) return@withContext firstError
-            if (anyNotFound) return@withContext UpdateCheckResult.UpToDate(nowMs)
-            return@withContext UpdateCheckResult.UpToDate(nowMs)
+            if (notFoundChannels.isNotEmpty()) {
+                val missingLabel = notFoundChannels.joinToString(" and ") { it.label }
+                return@withContext UpdateCheckResult.Error(
+                    title = "Update manifest unavailable",
+                    message = "The $missingLabel update manifest could not be found on GitHub Releases (HTTP 404). Try again shortly.",
+                    retryable = true
+                )
+            }
+            return@withContext UpdateCheckResult.Error(
+                title = "Update check failed",
+                message = "No valid update manifest could be retrieved. Try again shortly.",
+                retryable = true
+            )
         }
 
         UpdateVersionLogic.evaluateCandidates(

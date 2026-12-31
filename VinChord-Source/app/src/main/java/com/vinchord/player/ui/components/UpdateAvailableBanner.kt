@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,7 +31,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +39,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.settings.FormattedReleaseNotes
 import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.update.UpdateChannel
 import com.vinchord.player.update.UpdateCheckResult
@@ -76,10 +74,6 @@ fun UpdateAvailableDialog(
     val onAccent = accent.contrastInkOnFill()
     val safeBannerAccent = accent.readableAccentOnGlass(isDarkSurface = isDark)
     val dl = updateState.downloadState
-
-    val parsedLines = remember(manifest.releaseNotes) {
-        parseUpdateChangelogLines(manifest.releaseNotes)
-    }
 
     FrostedGlassDialog(
         onDismissRequest = { onDismiss(manifest.versionCode) },
@@ -148,7 +142,7 @@ fun UpdateAvailableDialog(
             }
         }
 
-        // Scrollable What's New / Changelog box
+        // Scrollable What's New / Changelog box (shared point-wise renderer with App Updates page)
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.50f else 0.62f),
@@ -157,10 +151,10 @@ fun UpdateAvailableDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 210.dp)
+                    .heightIn(max = 240.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "What's New",
@@ -168,45 +162,19 @@ fun UpdateAvailableDialog(
                     fontWeight = FontWeight.SemiBold,
                     color = safeBannerAccent
                 )
-                if (parsedLines.isEmpty()) {
+                if (manifest.releaseNotes.isBlank()) {
                     Text(
                         text = "Includes performance improvements, animation refinements, and bug fixes.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    parsedLines.forEach { item ->
-                        if (item.isHeader) {
-                            Text(
-                                text = item.text,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 6.dp)
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.copy(alpha = 0.85f))
-                                )
-                                Text(
-                                    text = item.text,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    lineHeight = 17.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                    FormattedReleaseNotes(
+                        rawNotes = manifest.releaseNotes,
+                        accent = safeBannerAccent,
+                        compact = true,
+                        skipWhatsNewBanner = true
+                    )
                 }
             }
         }
@@ -394,34 +362,6 @@ fun UpdateAvailableDialog(
             }
         }
     }
-}
-
-private data class ChangelogRow(val text: String, val isHeader: Boolean)
-
-private fun parseUpdateChangelogLines(raw: String): List<ChangelogRow> {
-    if (raw.isBlank()) return emptyList()
-    val out = mutableListOf<ChangelogRow>()
-    raw.lineSequence().forEach { line ->
-        val trimmed = line.trim()
-        if (trimmed.isEmpty() || trimmed == "---" || trimmed == "***") return@forEach
-        val cleaned = trimmed
-            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
-            .replace(Regex("`([^`]+)`"), "$1")
-        when {
-            cleaned.startsWith("###") || cleaned.startsWith("##") || cleaned.startsWith("#") -> {
-                val h = cleaned.trimStart('#').trim()
-                if (h.isNotEmpty() && !h.startsWith("VinChord v", ignoreCase = true)) {
-                    out.add(ChangelogRow(h, isHeader = true))
-                }
-            }
-            cleaned.startsWith("- ") || cleaned.startsWith("* ") || cleaned.startsWith("• ") -> {
-                val b = cleaned.drop(2).trim()
-                if (b.isNotEmpty()) out.add(ChangelogRow(b, isHeader = false))
-            }
-            else -> out.add(ChangelogRow(cleaned, isHeader = false))
-        }
-    }
-    return out
 }
 
 private fun formatUpdateBytes(bytes: Long): String {

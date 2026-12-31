@@ -784,9 +784,10 @@ private sealed class ReleaseNoteBlock {
 }
 
 private val HEADING_INLINE_SPLIT = Regex("""\s+(?=#{2,4}\s+)""")
-private val BULLET_INLINE_SPLIT = Regex("""\s+[-•]\s+(?=(?:[A-Z0-9`*]|\*\*))""")
+private val BULLET_INLINE_SPLIT = Regex("""\s+[-•*]\s+(?=(?:[A-Z0-9`*]|\*\*))""")
+private val NUMBERED_ITEM_PREFIX = Regex("""^\d+\.\s+""")
 
-private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
+private fun parseReleaseNoteBlocks(rawNotes: String, skipWhatsNewBanner: Boolean = false): List<ReleaseNoteBlock> {
     if (rawNotes.isBlank()) return emptyList()
 
     // 1. Normalize line breaks & restore structure if GitHub Actions collapsed newlines into spaces
@@ -798,7 +799,7 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
     val expandedLines = buildList {
         normalized.lines().forEach { rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) return@forEach
+            if (trimmed.isEmpty() || trimmed == "---" || trimmed == "***") return@forEach
 
             // Handle flattened "## Heading ### Subheading" or "### Section - Bullet 1 - Bullet 2"
             if (trimmed.startsWith("#")) {
@@ -842,7 +843,9 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
         when {
             line.startsWith("### ") || line.startsWith("#### ") -> {
                 val text = line.dropWhile { it == '#' }.trim()
-                if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Section(text)
+                val isRedundantWhatsNew = skipWhatsNewBanner &&
+                    text.startsWith("What's New", ignoreCase = true)
+                if (text.isNotEmpty() && !isRedundantWhatsNew) blocks += ReleaseNoteBlock.Section(text)
             }
             line.startsWith("## ") || line.startsWith("# ") -> {
                 val text = line.dropWhile { it == '#' }.trim()
@@ -855,6 +858,10 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
             }
             line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") -> {
                 val text = line.drop(2).trim()
+                if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Bullet(text)
+            }
+            NUMBERED_ITEM_PREFIX.containsMatchIn(line) -> {
+                val text = line.replaceFirst(NUMBERED_ITEM_PREFIX, "").trim()
                 if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Bullet(text)
             }
             else -> {
@@ -941,12 +948,15 @@ private fun buildReleaseNoteAnnotatedString(
 }
 
 @Composable
-private fun FormattedReleaseNotes(
+internal fun FormattedReleaseNotes(
     rawNotes: String,
     accent: Color,
-    compact: Boolean = false
+    compact: Boolean = false,
+    skipWhatsNewBanner: Boolean = false
 ) {
-    val blocks = remember(rawNotes) { parseReleaseNoteBlocks(rawNotes) }
+    val blocks = remember(rawNotes, skipWhatsNewBanner) {
+        parseReleaseNoteBlocks(rawNotes, skipWhatsNewBanner = skipWhatsNewBanner)
+    }
     val strongColor = MaterialTheme.colorScheme.onSurface
     val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
     val codeBgColor = accent.copy(alpha = 0.12f)

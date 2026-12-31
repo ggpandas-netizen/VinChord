@@ -22,7 +22,16 @@ data class StoredUpdatePrefs(
     val downloadedApkSha256: String = ""
 )
 
-class UpdatePreferencesStore(context: Context) {
+internal interface UpdatePreferencesGateway {
+    suspend fun read(): StoredUpdatePrefs
+    suspend fun setChannel(channel: UpdateChannel)
+    suspend fun recordSuccessfulCheck(timestampMs: Long, manifest: UpdateManifest?)
+    suspend fun recordNotifiedVersion(versionCode: Int)
+    suspend fun recordDownloadedApk(path: String, versionCode: Int, sha256: String)
+    suspend fun clearDownloadedApk()
+}
+
+class UpdatePreferencesStore(context: Context) : UpdatePreferencesGateway {
     private val appContext = context.applicationContext
 
     private object Keys {
@@ -47,9 +56,9 @@ class UpdatePreferencesStore(context: Context) {
         )
     }
 
-    suspend fun read(): StoredUpdatePrefs = prefsFlow.first()
+    override suspend fun read(): StoredUpdatePrefs = prefsFlow.first()
 
-    suspend fun setChannel(channel: UpdateChannel) {
+    override suspend fun setChannel(channel: UpdateChannel) {
         appContext.otaUpdateDataStore.edit { p ->
             p[Keys.CHANNEL] = channel.id
             p[Keys.CACHED_MANIFEST] = ""
@@ -57,20 +66,20 @@ class UpdatePreferencesStore(context: Context) {
         }
     }
 
-    suspend fun recordSuccessfulCheck(timestampMs: Long, manifest: UpdateManifest?) {
+    override suspend fun recordSuccessfulCheck(timestampMs: Long, manifest: UpdateManifest?) {
         appContext.otaUpdateDataStore.edit { p ->
             p[Keys.LAST_CHECK_MS] = timestampMs
             p[Keys.CACHED_MANIFEST] = manifest?.toJson().orEmpty()
         }
     }
 
-    suspend fun recordNotifiedVersion(versionCode: Int) {
+    override suspend fun recordNotifiedVersion(versionCode: Int) {
         appContext.otaUpdateDataStore.edit { p ->
             p[Keys.LAST_NOTIFIED_CODE] = versionCode
         }
     }
 
-    suspend fun recordDownloadedApk(path: String, versionCode: Int, sha256: String) {
+    override suspend fun recordDownloadedApk(path: String, versionCode: Int, sha256: String) {
         appContext.otaUpdateDataStore.edit { p ->
             p[Keys.DOWNLOADED_PATH] = path
             p[Keys.DOWNLOADED_CODE] = versionCode
@@ -78,7 +87,7 @@ class UpdatePreferencesStore(context: Context) {
         }
     }
 
-    suspend fun clearDownloadedApk() {
+    override suspend fun clearDownloadedApk() {
         appContext.otaUpdateDataStore.edit { p ->
             p[Keys.DOWNLOADED_PATH] = ""
             p[Keys.DOWNLOADED_CODE] = 0
