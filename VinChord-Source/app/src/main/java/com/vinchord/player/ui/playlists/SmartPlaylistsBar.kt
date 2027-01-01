@@ -1,5 +1,7 @@
 package com.vinchord.player.ui.playlists
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +66,7 @@ fun SmartPlaylistsBar(
     var customRule by remember { mutableStateOf(SmartPlaylistRule()) }
 
     LazyRow(
+        flingBehavior = rememberAppleFling(),
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -163,7 +166,7 @@ fun SmartPlaylistsBar(
                             onPlayTracks(matched, 0)
                             activeSmartDef = null
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -174,7 +177,7 @@ fun SmartPlaylistsBar(
                             onShuffleTracks(matched)
                             activeSmartDef = null
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -183,12 +186,13 @@ fun SmartPlaylistsBar(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 280.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(matched, key = { _, t -> t.id }) { idx, track ->
+                    itemsIndexed(matched, key = { idx, t -> "sp1_${idx}_${t.id}" }) { idx, track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -234,7 +238,7 @@ fun SmartPlaylistsBar(
             }
             TextButton(
                 onClick = { activeSmartDef = null },
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Close")
             }
@@ -304,7 +308,7 @@ fun SmartPlaylistsBar(
             ) {
                 OutlinedButton(
                     onClick = { customRule = SmartPlaylistRule() },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Reset")
                 }
@@ -316,7 +320,7 @@ fun SmartPlaylistsBar(
                         }
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Play (${filtered.size})")
                 }
@@ -366,6 +370,7 @@ fun SmartPlaylistsSheetDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             LazyColumn(
+                flingBehavior = rememberAppleFling(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp),
@@ -446,7 +451,7 @@ fun SmartPlaylistsSheetDialog(
             }
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Close")
             }
@@ -487,7 +492,7 @@ fun SmartPlaylistsSheetDialog(
                             activeSmartDef = null
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -499,7 +504,7 @@ fun SmartPlaylistsSheetDialog(
                             activeSmartDef = null
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -508,12 +513,13 @@ fun SmartPlaylistsSheetDialog(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(matched, key = { _, t -> t.id }) { idx, track ->
+                    itemsIndexed(matched, key = { idx, t -> "sp2_${idx}_${t.id}" }) { idx, track ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -554,7 +560,7 @@ fun SmartPlaylistsSheetDialog(
             }
             TextButton(
                 onClick = { activeSmartDef = null },
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Back")
             }
@@ -620,7 +626,7 @@ fun SmartPlaylistsSheetDialog(
             ) {
                 OutlinedButton(
                     onClick = { customRule = SmartPlaylistRule() },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Reset")
                 }
@@ -633,7 +639,7 @@ fun SmartPlaylistsSheetDialog(
                         }
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Play (${filtered.size})")
                 }

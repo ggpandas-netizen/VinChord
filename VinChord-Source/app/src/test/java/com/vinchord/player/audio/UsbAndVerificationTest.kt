@@ -27,8 +27,8 @@ class UsbAndVerificationTest {
             9, 0x04, 0, 0, 0, 0x01, 0x01, 0x00, 0,
             // CS_INTERFACE AC_HEADER bcdADC=0x0100
             9, 0x24, 0x01, 0x00, 0x01, 0x1E, 0x00, 0x01, 0x01,
-            // CS_INTERFACE Feature Unit (id=2, mute+vol)
-            7, 0x24, 0x06, 0x02, 0x01, 0x03, 0x00,
+            // CS_INTERFACE Feature Unit (id=2, 2-channel, one-byte mute+volume controls)
+            10, 0x24, 0x06, 0x02, 0x01, 0x01, 0x03, 0x03, 0x03, 0x00,
             // Interface 1 Alt 1: AudioStreaming
             9, 0x04, 1, 1, 2, 0x01, 0x02, 0x00, 0,
             // CS_INTERFACE FORMAT_TYPE_I: 2ch, subslot=3, bits=24, 3 discrete rates (44100, 48000, 96000)

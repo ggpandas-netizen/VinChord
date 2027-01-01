@@ -1,6 +1,10 @@
 package com.vinchord.player.ui.search
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import androidx.compose.foundation.background
+import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -26,7 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import com.vinchord.player.ui.theme.VinylSleeveShape
-import androidx.compose.foundation.text.BasicTextField
+import com.vinchord.player.ui.components.FluidCursorBasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Album
@@ -277,15 +281,13 @@ fun SearchScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (drillTitle != null) {
-                    IconButton(
+                    VinylBackButton(
                         onClick = {
                             drillTitle = null
                             drillTracks = emptyList()
                         },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
+                        size = 36.dp
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
@@ -319,7 +321,7 @@ fun SearchScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            BasicTextField(
+                            FluidCursorBasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
@@ -442,7 +444,7 @@ fun SearchScreen(
                             val list = matchedTracks.shuffled()
                             if (list.isNotEmpty()) onPlayTracks(list, 0)
                         },
-                        enabled = matchedTracks.isNotEmpty()
+                        enabled = matchedTracks.isNotEmpty(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shuffle,
@@ -455,7 +457,7 @@ fun SearchScreen(
                         onClick = {
                             if (matchedTracks.isNotEmpty()) onPlayTracks(matchedTracks, 0)
                         },
-                        enabled = matchedTracks.isNotEmpty()
+                        enabled = matchedTracks.isNotEmpty(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
@@ -470,7 +472,7 @@ fun SearchScreen(
                         onClick = {
                             selectMode = !selectMode
                             if (!selectMode) selectedIds = emptySet()
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text(
                             text = if (selectMode) "Done (${selectedIds.size})" else "Select",
@@ -487,7 +489,7 @@ fun SearchScreen(
                         if (coords.isAttached) sortAnchorBounds = coords.boundsInRoot()
                     }
                 ) {
-                    IconButton(onClick = { showSortMenu = true }) {
+                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Sort,
                             contentDescription = "Sort results",
@@ -689,6 +691,7 @@ fun SearchScreen(
                     val trackListState = rememberLazyListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         state = trackListState,
                         contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 4.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -791,7 +794,7 @@ fun SearchScreen(
                                         if (coords.isAttached) trackMenuBounds = coords.boundsInRoot()
                                     }
                                 ) {
-                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.MoreVert, contentDescription = "Track options", modifier = Modifier.size(18.dp))
                                     }
                                     QuietGlassDropdownPanel(
@@ -910,7 +913,7 @@ fun SearchScreen(
                                                     if (coords.isAttached) albBounds = coords.boundsInRoot()
                                                 }
                                             ) {
-                                                IconButton(onClick = { albMenu = true }, modifier = Modifier.size(34.dp)) {
+                                                IconButton(onClick = { albMenu = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.MoreVert, contentDescription = "Cloud album options", modifier = Modifier.size(19.dp))
                                                 }
                                                 QuietGlassDropdownPanel(
@@ -984,7 +987,7 @@ fun SearchScreen(
                                                     if (coords.isAttached) cBounds = coords.boundsInRoot()
                                                 }
                                             ) {
-                                                IconButton(onClick = { cMenu = true }, modifier = Modifier.size(34.dp)) {
+                                                IconButton(onClick = { cMenu = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.MoreVert, contentDescription = "Cloud song options", modifier = Modifier.size(19.dp))
                                                 }
                                                 QuietGlassDropdownPanel(
@@ -1032,7 +1035,7 @@ fun SearchScreen(
     }
 
     playlistPickerTrackIds?.let { ids ->
-        androidx.compose.material3.AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { playlistPickerTrackIds = null },
             title = { Text("Add to Playlist") },
             text = {
@@ -1059,7 +1062,7 @@ fun SearchScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { playlistPickerTrackIds = null }) { Text("Close") }
+                TextButton(onClick = { playlistPickerTrackIds = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
             }
         )
     }
@@ -1079,7 +1082,7 @@ fun SearchScreen(
                     Text("Also download for offline", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Text("Keep off to stream from cloud", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = cloudDownloadWithPlaylist, onCheckedChange = { cloudDownloadWithPlaylist = it })
+                ToggleSquashSwitch(checked = cloudDownloadWithPlaylist, onCheckedChange = { cloudDownloadWithPlaylist = it })
             }
             if (playlists.isEmpty()) {
                 Text("No playlists yet. Create one in Playlists first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1102,7 +1105,7 @@ fun SearchScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { cloudPlaylistPickerTracks = null }) { Text("Cancel") }
+                TextButton(onClick = { cloudPlaylistPickerTracks = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         }
     }

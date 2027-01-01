@@ -319,7 +319,7 @@ Java_com_vinchord_player_audio_decoder_NativeDsdDecoder_nativeCreate(
         kStage2Taps,
         safeGainDb
     );
-    return reinterpret_cast<jlong>(state);
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(state));
 }
 
 JNIEXPORT jint JNICALL
@@ -334,7 +334,7 @@ Java_com_vinchord_player_audio_decoder_NativeDsdDecoder_nativeProcess(
     jint outCapacity
 ) {
     if (handle == 0 || inDirectBuffer == nullptr || outDirectBuffer == nullptr) return -1;
-    auto* state = reinterpret_cast<DsdDecoderState*>(handle);
+    auto* state = reinterpret_cast<DsdDecoderState*>(static_cast<uintptr_t>(handle));
     auto* inPtr = static_cast<uint8_t*>(env->GetDirectBufferAddress(inDirectBuffer));
     auto* outPtr = static_cast<uint8_t*>(env->GetDirectBufferAddress(outDirectBuffer));
     if (inPtr == nullptr || outPtr == nullptr || inOffset < 0 || inLength < 0 || outCapacity <= 0) {
@@ -356,7 +356,7 @@ Java_com_vinchord_player_audio_decoder_NativeDsdDecoder_nativeReset(
     jlong handle
 ) {
     if (handle == 0) return;
-    auto* state = reinterpret_cast<DsdDecoderState*>(handle);
+    auto* state = reinterpret_cast<DsdDecoderState*>(static_cast<uintptr_t>(handle));
     state->resetState();
 }
 
@@ -367,7 +367,7 @@ Java_com_vinchord_player_audio_decoder_NativeDsdDecoder_nativeDestroy(
     jlong handle
 ) {
     if (handle == 0) return;
-    auto* state = reinterpret_cast<DsdDecoderState*>(handle);
+    auto* state = reinterpret_cast<DsdDecoderState*>(static_cast<uintptr_t>(handle));
     delete state;
 }
 

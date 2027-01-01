@@ -16,17 +16,17 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingEnd="10dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="12dp"
         android:paddingTop="14dp"
-        android:paddingBottom="18dp">
+        android:paddingBottom="20dp">
 
-        <!-- Left embossed paper editorial column (strictly bounded left of peeking vinyl) -->
+        <!-- Left embossed paper editorial column (strictly clear of peeking vinyl disc) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="0.96"
-            android:layout_marginEnd="6dp"
+            android:layout_weight="0.86"
+            android:layout_marginEnd="8dp"
             android:orientation="vertical">
 
             <TextView
@@ -37,6 +37,7 @@
                 android:autoSizeMinTextSize="7sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
+                android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:gravity="center_vertical|start"
                 android:includeFontPadding="false"
@@ -52,11 +53,12 @@
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:layout_marginTop="4dp"
-                android:autoSizeMaxTextSize="20sp"
-                android:autoSizeMinTextSize="10.5sp"
+                android:autoSizeMaxTextSize="19sp"
+                android:autoSizeMinTextSize="10sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:breakStrategy="balanced"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center_vertical|start"
                 android:hyphenationFrequency="none"
@@ -70,14 +72,15 @@
             <TextView
                 android:id="@+id/widget_artist"
                 android:layout_width="match_parent"
-                android:layout_height="24dp"
+                android:layout_height="22dp"
                 android:layout_marginTop="2dp"
                 android:layout_marginBottom="6dp"
-                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMaxTextSize="10.5sp"
                 android:autoSizeMinTextSize="7.5sp"
                 android:autoSizeStepGranularity="1sp"
                 android:autoSizeTextType="uniform"
                 android:breakStrategy="balanced"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center_vertical|start"
                 android:hyphenationFrequency="none"
@@ -144,6 +147,6 @@
         <FrameLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1.12" />
+            android:layout_weight="1.14" />
     </LinearLayout>
 </FrameLayout>

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.home
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
@@ -49,27 +50,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import android.os.Build
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazePerformanceMode
-import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.vinchord.player.analytics.TopPicksRecommendationEngine
+import com.vinchord.player.data.local.ListeningEventEntity
 import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.ui.components.VinylArtBucket
@@ -78,7 +75,6 @@ import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -97,12 +93,12 @@ private data class TopPickItem(
 )
 
 private val ABSTRACT_PALETTES = listOf(
-    Triple(Color(0xFF1D8AA3), Color(0xFF2D3A8C), Color(0xFF10B981)),
-    Triple(Color(0xFFE04B5A), Color(0xFF7C2D6A), Color(0xFFF59E0B)),
-    Triple(Color(0xFF7C3AED), Color(0xFFDB2777), Color(0xFF2563EB)),
-    Triple(Color(0xFFD97706), Color(0xFF991B1B), Color(0xFFEC4899)),
-    Triple(Color(0xFF059669), Color(0xFF0F766E), Color(0xFF84CC16)),
-    Triple(Color(0xFF0284C7), Color(0xFF4338CA), Color(0xFF14B8A6))
+    Triple(Color(0xFF38BDF8), Color(0xFF1E3A8A), Color(0xFF2DD4BF)), // Arctic Borealis
+    Triple(Color(0xFFA78BFA), Color(0xFF3B0764), Color(0xFFF472B6)), // Twilight Silk
+    Triple(Color(0xFF34D399), Color(0xFF064E3B), Color(0xFF38BDF8)), // Coastal Emerald
+    Triple(Color(0xFFFBBF24), Color(0xFF7C2D12), Color(0xFFFB7185)), // Solar Dusk
+    Triple(Color(0xFF60A5FA), Color(0xFF1E1B4B), Color(0xFF818CF8)), // Nordic Indigo
+    Triple(Color(0xFFE879F9), Color(0xFF312E81), Color(0xFF22D3EE))  // Orchid Tide
 )
 
 /**
@@ -119,14 +115,34 @@ fun TopPicksForYouSection(
     playlists: List<PlaylistEntity>,
     reducedMotion: Boolean,
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
-    onHoldTracks: (String, List<TrackEntity>) -> Unit
+    onHoldTracks: (String, List<TrackEntity>) -> Unit,
+    recentEvents: List<ListeningEventEntity> = emptyList(),
+    bpmProvider: (Long) -> Double = { 0.0 }
 ) {
     if (allTracks.isEmpty()) return
 
     var refreshNonce by remember { mutableIntStateOf((System.currentTimeMillis() / 300_000L).toInt()) }
 
-    val picks = remember(allTracks, habitRankedTracks, playlists, refreshNonce) {
-        buildHabitTopPicks(allTracks, habitRankedTracks, playlists, refreshNonce)
+    val picks = remember(allTracks, habitRankedTracks, recentEvents, playlists, refreshNonce) {
+        TopPicksRecommendationEngine.buildTopPicks(
+            allTracks = allTracks,
+            habitRankedTracks = habitRankedTracks,
+            recentEvents = recentEvents,
+            bpmProvider = bpmProvider,
+            seed = refreshNonce
+        ).map { rec ->
+            TopPickItem(
+                id = rec.id,
+                badge = rec.badge,
+                kindLabel = rec.kindLabel,
+                title = rec.title,
+                subtitle = rec.subtitle,
+                artworkUri = rec.artworkUri,
+                useAnimatedAbstract = rec.useAnimatedAbstract,
+                palette = ABSTRACT_PALETTES[rec.paletteIndex % ABSTRACT_PALETTES.size],
+                tracks = rec.tracks
+            )
+        }
     }
     if (picks.isEmpty()) return
 
@@ -143,7 +159,7 @@ fun TopPicksForYouSection(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5_800, easing = LinearEasing),
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "abstractPhaseA"
@@ -152,7 +168,7 @@ fun TopPicksForYouSection(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8_400, easing = LinearEasing),
+            animation = tween(durationMillis = 18_500, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "abstractPhaseB"
@@ -202,15 +218,18 @@ fun TopPicksForYouSection(
         Spacer(modifier = Modifier.height(12.dp))
 
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val cardShape = RoundedCornerShape(14.dp)
             items(picks, key = { it.id }) { pick ->
+                val isAbstract = pick.useAnimatedAbstract || pick.artworkUri.isBlank()
                 Box(
                     modifier = Modifier
                         .width(208.dp)
                         .height(258.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(cardShape)
                         .combinedClickable(
                             onClick = {
                                 if (pick.tracks.isNotEmpty()) onPlayTracks(pick.tracks, 0)
@@ -220,116 +239,18 @@ fun TopPicksForYouSection(
                             }
                         )
                 ) {
-                    val isAbstract = pick.useAnimatedAbstract || pick.artworkUri.isBlank()
-                    val cardHazeState = remember(pick.id) { HazeState() }
-
                     if (isAbstract) {
-                        val seedOffset = remember(pick.id) { (kotlin.math.abs(pick.id.hashCode()) % 360) * (PI / 180.0).toFloat() }
-                        val (c1, c2, c3) = pick.palette
-                        val wavePath = remember(pick.id) { Path() }
-                        val baseColors = remember(c2) { listOf(Color(0xFF0D0F16), c2.copy(alpha = 0.42f), Color(0xFF0B0D12)) }
-                        val orb1Colors = remember(c1) { listOf(c1.copy(alpha = 0.92f), Color.Transparent) }
-                        val orb2Colors = remember(c2) { listOf(c2.copy(alpha = 0.86f), Color.Transparent) }
-                        val orb3Colors = remember(c3) { listOf(c3.copy(alpha = 0.78f), Color.Transparent) }
-
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val w = size.width
-                            val h = size.height
-                            val tA = if (reducedMotion) seedOffset else (phaseAState?.value ?: 0f) + seedOffset
-                            val tB = if (reducedMotion) seedOffset * 0.7f else (phaseBState?.value ?: 0f) + seedOffset * 0.7f
-
-                            // Deep atmospheric base
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colors = baseColors,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(w, h)
-                                )
-                            )
-
-                            // 3 luminous aurora orbs sweeping across wide Lissajous paths
-                            val o1 = Offset(w * (0.48f + 0.34f * cos(tA)), h * (0.34f + 0.28f * sin(tB)))
-                            val o2 = Offset(w * (0.52f - 0.32f * sin(tB)), h * (0.68f + 0.24f * cos(tA)))
-                            val o3 = Offset(w * (0.50f + 0.28f * cos(tA - tB * 0.5f)), h * (0.48f - 0.30f * sin(tA)))
-
-                            drawCircle(
-                                brush = Brush.radialGradient(orb1Colors, center = o1, radius = w * 0.62f),
-                                radius = w * 0.62f,
-                                center = o1
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(orb2Colors, center = o2, radius = w * 0.58f),
-                                radius = w * 0.58f,
-                                center = o2
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(orb3Colors, center = o3, radius = w * 0.50f),
-                                radius = w * 0.50f,
-                                center = o3
-                            )
-
-                            // Flowing kinetic silk ribbons (reuses single pre-allocated Path per card)
-                            for (layer in 0..2) {
-                                val baseY = h * (0.36f + layer * 0.19f)
-                                val amp = h * (0.09f + layer * 0.025f)
-                                val shift = tA + layer * 1.35f
-                                val ribbonColor = when (layer) {
-                                    0 -> c3
-                                    1 -> c1
-                                    else -> c2
-                                }
-                                wavePath.reset()
-                                wavePath.moveTo(0f, baseY + sin(shift) * amp)
-                                wavePath.cubicTo(
-                                    w * 0.33f, baseY + cos(shift + 0.8f) * amp * 1.45f,
-                                    w * 0.66f, baseY - sin(tB + layer * 1.1f) * amp * 1.45f,
-                                    w, baseY + cos(shift + 1.6f) * amp
-                                )
-                                wavePath.lineTo(w, h)
-                                wavePath.lineTo(0f, h)
-                                wavePath.close()
-                                drawPath(
-                                    path = wavePath,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            ribbonColor.copy(alpha = 0.26f),
-                                            ribbonColor.copy(alpha = 0.04f)
-                                        ),
-                                        startY = baseY - amp,
-                                        endY = h
-                                    )
-                                )
-                                val crestPath = Path().apply {
-                                    moveTo(0f, baseY + sin(shift) * amp)
-                                    cubicTo(
-                                        w * 0.33f, baseY + cos(shift + 0.8f) * amp * 1.45f,
-                                        w * 0.66f, baseY - sin(tB + layer * 1.1f) * amp * 1.45f,
-                                        w, baseY + cos(shift + 1.6f) * amp
-                                    )
-                                }
-                                drawPath(
-                                    path = crestPath,
-                                    color = Color.White.copy(alpha = 0.16f - layer * 0.03f),
-                                    style = Stroke(width = 1.2.dp.toPx())
-                                )
-                            }
+                        val seedOffset = remember(pick.id) {
+                            (kotlin.math.abs(pick.id.hashCode()) % 360) * (PI / 180.0).toFloat()
                         }
-
-                        // Smooth eased atmospheric legibility gradient on abstract cards
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.Black.copy(alpha = 0.05f),
-                                            0.35f to Color.Black.copy(alpha = 0.10f),
-                                            0.62f to Color.Black.copy(alpha = 0.24f),
-                                            0.84f to Color.Black.copy(alpha = 0.48f),
-                                            1.0f to Color.Black.copy(alpha = 0.68f)
-                                        )
-                                    )
-                                )
+                        AuroraGlassWaveBackdrop(
+                            cardId = pick.id,
+                            palette = pick.palette,
+                            seedOffset = seedOffset,
+                            phaseA = if (reducedMotion) seedOffset else (phaseAState?.value ?: 0f) + seedOffset,
+                            phaseB = if (reducedMotion) seedOffset * 0.7f else (phaseBState?.value ?: 0f) + seedOffset * 0.7f,
+                            cardShape = cardShape,
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         Column(
@@ -345,20 +266,25 @@ fun TopPicksForYouSection(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = Color.Black.copy(alpha = 0.30f)
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    modifier = Modifier.border(
+                                        width = 0.75.dp,
+                                        color = Color.White.copy(alpha = 0.28f),
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
                                 ) {
                                     Text(
                                         text = pick.badge,
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.86f),
+                                    tint = Color.White.copy(alpha = 0.88f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -397,9 +323,7 @@ fun TopPicksForYouSection(
                             model = rememberVinylArtRequest(pick.artworkUri, VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160),
                             contentDescription = pick.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .hazeSource(state = cardHazeState)
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         // Top badge row over artwork
@@ -431,25 +355,12 @@ fun TopPicksForYouSection(
                             )
                         }
 
-                        // Seamless progressive hazy bottom blur + eased atmospheric scrim (zero hard seam)
-                        val useRealBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            !LocalPowerRenderPolicy.current.isLowBatteryMode
+                        // Smooth atmospheric bottom scrim (avoids nested hazeSource double-pass while scrolling Home)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .fillMaxHeight(0.58f)
-                                .then(
-                                    if (useRealBlur) {
-                                        Modifier.hazeBlur(
-                                            input = HazeInput.Sources(cardHazeState),
-                                            style = TopPickCardBlurStyle,
-                                            performanceMode = HazePerformanceMode.Performance
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .fillMaxHeight(0.60f)
                                 .background(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
@@ -508,6 +419,224 @@ fun TopPicksForYouSection(
     }
 }
 
+@Composable
+private fun AuroraGlassWaveBackdrop(
+    cardId: String,
+    palette: Triple<Color, Color, Color>,
+    seedOffset: Float,
+    phaseA: Float,
+    phaseB: Float,
+    cardShape: RoundedCornerShape,
+    modifier: Modifier = Modifier
+) {
+    val (c1, c2, c3) = palette
+    val supportsGpuBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val backWavePaths = remember(cardId) { Array(4) { Path() } }
+    val midWavePaths = remember(cardId) { Array(2) { Path() } }
+    val baseColors = remember(c2) {
+        listOf(
+            Color(0xFF070A13),
+            c2.copy(alpha = 0.72f),
+            Color(0xFF090D18)
+        )
+    }
+
+    Box(modifier = modifier) {
+        // 1. Deep velvet atmospheric base
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = baseColors,
+                        start = Offset(0f, 0f),
+                        end = Offset(600f, 900f)
+                    )
+                )
+        )
+
+        // 2. Deep diffused aurora wave curtains (heavily blurred on API 31+ for genuine aurora glow)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (supportsGpuBlur) {
+                        Modifier.blur(radius = 26.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            val w = size.width
+            val h = size.height
+            val steps = 6
+            val stepX = w / steps.toFloat()
+
+            for (layer in 0..3) {
+                val path = backWavePaths[layer]
+                path.reset()
+                val baseY = h * (0.20f + layer * 0.19f)
+                val bandThickness = h * (0.34f + (layer % 2) * 0.08f)
+                val amp1 = h * (0.095f + layer * 0.015f)
+                val amp2 = h * 0.045f
+                val driftA = phaseA * (if (layer % 2 == 0) 1f else -1f) + layer * 1.45f + seedOffset * 0.3f
+                val driftB = phaseB + layer * 0.95f
+
+                // Top undulating aurora crest
+                var prevX = -w * 0.08f
+                var prevY = baseY + sin(driftA) * amp1 + cos(driftB) * amp2
+                path.moveTo(prevX, prevY)
+                for (i in 1..steps) {
+                    val x = if (i == steps) w * 1.08f else i * stepX
+                    val norm = i.toFloat() / steps.toFloat()
+                    val y = baseY +
+                        sin(norm * 3.6f + driftA) * amp1 +
+                        cos(norm * 5.8f - driftB) * amp2
+                    val midX = (prevX + x) * 0.5f
+                    val midY = (prevY + y) * 0.5f
+                    path.quadraticTo(prevX, prevY, midX, midY)
+                    prevX = x
+                    prevY = y
+                }
+                path.lineTo(prevX, prevY)
+
+                // Soft lower ribbon edge
+                val bottomY = (baseY + bandThickness).coerceAtMost(h * 1.15f)
+                path.lineTo(w * 1.08f, bottomY)
+                path.lineTo(-w * 0.08f, bottomY)
+                path.close()
+
+                val waveColor = when (layer) {
+                    0 -> c2
+                    1 -> c1
+                    2 -> c3
+                    else -> c1
+                }
+                val peakAlpha = when (layer) {
+                    0 -> if (supportsGpuBlur) 0.85f else 0.52f
+                    1 -> if (supportsGpuBlur) 0.78f else 0.44f
+                    2 -> if (supportsGpuBlur) 0.72f else 0.38f
+                    else -> if (supportsGpuBlur) 0.56f else 0.30f
+                }
+
+                drawPath(
+                    path = path,
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.22f to waveColor.copy(alpha = peakAlpha),
+                            0.58f to waveColor.copy(alpha = peakAlpha * 0.48f),
+                            1.00f to Color.Transparent
+                        ),
+                        startY = (baseY - amp1 - amp2).coerceAtLeast(0f),
+                        endY = bottomY
+                    ),
+                    blendMode = BlendMode.Screen
+                )
+            }
+        }
+
+        // 3. Midground translucent silk flow ribbons (lighter blur for layered glass depth)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (supportsGpuBlur) {
+                        Modifier.blur(radius = 9.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            val w = size.width
+            val h = size.height
+            val steps = 6
+            val stepX = w / steps.toFloat()
+
+            for (layer in 0..1) {
+                val path = midWavePaths[layer]
+                path.reset()
+                val baseY = h * (0.42f + layer * 0.24f)
+                val bandHeight = h * 0.20f
+                val amp = h * (0.065f + layer * 0.015f)
+                val shift = phaseB * (if (layer == 0) 1f else -1f) + layer * 2.1f + phaseA * 0.5f
+
+                var prevX = -w * 0.06f
+                var prevY = baseY + sin(shift) * amp
+                path.moveTo(prevX, prevY)
+                for (i in 1..steps) {
+                    val x = if (i == steps) w * 1.06f else i * stepX
+                    val norm = i.toFloat() / steps.toFloat()
+                    val y = baseY +
+                        sin(norm * 4.2f + shift) * amp +
+                        cos(norm * 2.6f + phaseA) * (amp * 0.45f)
+                    path.quadraticTo(prevX, prevY, (prevX + x) * 0.5f, (prevY + y) * 0.5f)
+                    prevX = x
+                    prevY = y
+                }
+                path.lineTo(prevX, prevY)
+                path.lineTo(w * 1.06f, baseY + bandHeight)
+                path.lineTo(-w * 0.06f, baseY + bandHeight)
+                path.close()
+
+                val silkColor = if (layer == 0) c3 else c1
+                drawPath(
+                    path = path,
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to silkColor.copy(alpha = if (supportsGpuBlur) 0.34f else 0.22f),
+                            0.35f to silkColor.copy(alpha = if (supportsGpuBlur) 0.16f else 0.10f),
+                            1.00f to Color.Transparent
+                        ),
+                        startY = (baseY - amp * 1.5f).coerceAtLeast(0f),
+                        endY = baseY + bandHeight
+                    ),
+                    blendMode = BlendMode.Screen
+                )
+            }
+        }
+
+        // 4. Frosted glass container sheen + bottom typography legibility scrim
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.White.copy(alpha = 0.16f),
+                            0.32f to Color.White.copy(alpha = 0.05f),
+                            0.65f to Color.Transparent,
+                            1.00f to Color.White.copy(alpha = 0.04f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(600f, 800f)
+                    )
+                )
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Black.copy(alpha = 0.08f),
+                            0.42f to Color.Black.copy(alpha = 0.10f),
+                            0.72f to Color.Black.copy(alpha = 0.30f),
+                            1.00f to Color.Black.copy(alpha = 0.62f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.32f),
+                            Color.White.copy(alpha = 0.09f),
+                            Color.White.copy(alpha = 0.18f)
+                        )
+                    ),
+                    shape = cardShape
+                )
+        )
+    }
+}
+
 /**
  * Phase D — "Recently Added" horizontal section sorted strictly newest-first by `dateAdded`.
  */
@@ -560,6 +689,7 @@ fun RecentlyAddedHomeSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -624,134 +754,4 @@ fun RecentlyAddedHomeSection(
             }
         }
     }
-}
-
-private fun buildHabitTopPicks(
-    allTracks: List<TrackEntity>,
-    habitRankedTracks: List<TrackEntity>,
-    playlists: List<PlaylistEntity>,
-    seed: Int
-): List<TopPickItem> {
-    val rng = Random(seed)
-    val result = mutableListOf<TopPickItem>()
-
-    // 1. Habit-learned genre mix (weighted by playCount + favourites)
-    val topGenres = allTracks
-        .filter { it.genre.isNotBlank() }
-        .groupBy { it.genre.trim() }
-        .entries
-        .sortedByDescending { (_, list) -> list.sumOf { (it.playCount * 2) + (if (it.isFavourite) 4 else 1) } }
-
-    topGenres.firstOrNull()?.let { (genreName, gTracks) ->
-        val shuffled = gTracks.shuffled(rng)
-        val artistsLine = shuffled.map { it.artist }.distinct().take(3).joinToString(", ")
-        result.add(
-            TopPickItem(
-                id = "habit_genre_${genreName}_$seed",
-                badge = "Habit Mix",
-                kindLabel = "Playlist",
-                title = "$genreName Flow",
-                subtitle = "$artistsLine & more",
-                artworkUri = "",
-                useAnimatedAbstract = true,
-                palette = ABSTRACT_PALETTES[kotlin.math.abs(seed) % ABSTRACT_PALETTES.size],
-                tracks = shuffled
-            )
-        )
-    }
-
-    // 2. Spotlight Song from listening habits / library (alternates on launch)
-    val songPool = (habitRankedTracks.take(12) + allTracks.shuffled(rng).take(12)).distinctBy { it.id }
-    songPool.firstOrNull()?.let { leadSong ->
-        result.add(
-            TopPickItem(
-                id = "pick_song_1_${leadSong.id}",
-                badge = if (leadSong.isFavourite) "Favourite" else "For You",
-                kindLabel = "From Your Library",
-                title = leadSong.title,
-                subtitle = "${leadSong.artist} · ${leadSong.album}",
-                artworkUri = leadSong.displaySleeveUri,
-                useAnimatedAbstract = leadSong.displaySleeveUri.isBlank(),
-                palette = ABSTRACT_PALETTES[(kotlin.math.abs(seed) + 1) % ABSTRACT_PALETTES.size],
-                tracks = listOf(leadSong) + songPool.filterNot { it.id == leadSong.id }.take(15)
-            )
-        )
-    }
-
-    // 3. Discovery / Rediscover Abstract Mix (tracks with fewer plays + favourite artists)
-    val favArtists = allTracks.filter { it.isFavourite || it.playCount >= 2 }.map { it.artist }.toSet()
-    val discoveryTracks = allTracks
-        .sortedBy { it.playCount }
-        .sortedByDescending { if (it.artist in favArtists) 1 else 0 }
-        .take(20)
-        .shuffled(rng)
-    if (discoveryTracks.isNotEmpty()) {
-        val artistsLine = discoveryTracks.map { it.artist }.distinct().take(3).joinToString(", ")
-        result.add(
-            TopPickItem(
-                id = "habit_discover_$seed",
-                badge = "Daily Mix",
-                kindLabel = "Playlist",
-                title = "Vinyl Discovery",
-                subtitle = "$artistsLine & more",
-                artworkUri = "",
-                useAnimatedAbstract = true,
-                palette = ABSTRACT_PALETTES[(kotlin.math.abs(seed) + 2) % ABSTRACT_PALETTES.size],
-                tracks = discoveryTracks
-            )
-        )
-    }
-
-    // 4. Second Song/Album Pick (alternating)
-    songPool.drop(1).firstOrNull()?.let { secondSong ->
-        result.add(
-            TopPickItem(
-                id = "pick_song_2_${secondSong.id}",
-                badge = "In Rotation",
-                kindLabel = "Song Pick",
-                title = secondSong.title,
-                subtitle = "${secondSong.artist} · ${secondSong.album}",
-                artworkUri = secondSong.displaySleeveUri,
-                useAnimatedAbstract = secondSong.displaySleeveUri.isBlank(),
-                palette = ABSTRACT_PALETTES[(kotlin.math.abs(seed) + 3) % ABSTRACT_PALETTES.size],
-                tracks = listOf(secondSong) + allTracks.shuffled(rng).take(15)
-            )
-        )
-    }
-
-    // 5. Second Genre / Favourites Abstract Mix
-    val favs = allTracks.filter { it.isFavourite }.shuffled(rng)
-    if (favs.isNotEmpty()) {
-        val artistsLine = favs.map { it.artist }.distinct().take(3).joinToString(", ")
-        result.add(
-            TopPickItem(
-                id = "habit_favs_$seed",
-                badge = "Your Taste",
-                kindLabel = "Playlist",
-                title = "Liked Essentials",
-                subtitle = "$artistsLine & more",
-                artworkUri = "",
-                useAnimatedAbstract = true,
-                palette = ABSTRACT_PALETTES[(kotlin.math.abs(seed) + 4) % ABSTRACT_PALETTES.size],
-                tracks = favs
-            )
-        )
-    }
-
-    return result
-}
-
-private val TopPickCardBlurStyle = HazeBlurStyle {
-    blurEnabled(true)
-    blurRadius(26.dp)
-    backgroundColor(Color(0xFF0E1014))
-    colorEffects(emptyList())
-    fallbackColorEffect(HazeColorEffect.tint(Color(0xFF0E1014).copy(alpha = 0.62f)))
-    noiseFactor(0.03f)
-    progressive(
-        HazeProgressive.verticalGradient(
-            startIntensity = 0f,
-            endIntensity = 1f
-        )
-    )
 }

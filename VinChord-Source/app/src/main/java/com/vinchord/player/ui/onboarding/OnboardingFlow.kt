@@ -2,6 +2,11 @@ package com.vinchord.player.ui.onboarding
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.lerp as lerpColor
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,26 +95,30 @@ fun VinChordRegularSplash(
     reducedMotion: Boolean,
     hasCachedTrack: Boolean = false,
     miniDiscBounds: Rect? = null,
+    hasCachedTrackProvider: () -> Boolean = { hasCachedTrack },
+    miniDiscBoundsProvider: () -> Rect? = { miniDiscBounds },
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     // Exact same pre-warmed 148-groove 180g crimson-label disc used by the launcher icon & system splash
     val sharedDiscBitmap = remember(context) { VinylDiscBitmapCache.getOrLoadLauncherDisc(context) }
 
-    // Single continuous master timeline in ms (0 recompositions per frame; zero mid-flight pause or velocity jump!)
+    // Single continuous master timeline locked at startup (never restarts mid-spin when DataStore/layout resolves!)
     val elapsedMs = remember { mutableFloatStateOf(0f) }
-    val totalDurationMs = remember(reducedMotion, hasCachedTrack) {
-        when {
-            reducedMotion -> 380f
-            hasCachedTrack -> 860f
-            else -> 780f
-        }
+    val totalDurationMs = remember(reducedMotion) {
+        if (reducedMotion) 380f else 860f
     }
 
-    LaunchedEffect(totalDurationMs) {
+    val powerPolicy = LocalPowerRenderPolicy.current
+    val minFrameStepNanos = if (powerPolicy.discSpinMaxFps <= 30) 1_000_000_000L / 30L else 0L
+
+    LaunchedEffect(Unit) {
         val startNanos = withFrameNanos { it }
+        var lastEmitNanos = 0L
         while (true) {
             val now = withFrameNanos { it }
+            if (lastEmitNanos != 0L && minFrameStepNanos > 0L && (now - lastEmitNanos) < minFrameStepNanos) continue
+            lastEmitNanos = now
             val ms = ((now - startNanos) / 1_000_000f).coerceAtLeast(0f)
             elapsedMs.floatValue = ms
             if (ms >= totalDurationMs) break
@@ -117,7 +126,9 @@ fun VinChordRegularSplash(
         onFinished()
     }
 
-    val bg = if (isDarkTheme) VinylDarkBg else VinylIvory
+    val isSystemDark = isSystemInDarkTheme()
+    val systemSplashBg = if (isSystemDark) Color(0xFF1E1F22) else VinylIvory
+    val bg = MaterialTheme.colorScheme.background
     val fg = if (isDarkTheme) VinylIvory else VinylCharcoal
     val density = LocalDensity.current
 
@@ -134,15 +145,14 @@ fun VinChordRegularSplash(
         val centerY = screenH * 0.5f
         val baseDiscPx = with(density) { systemMatchedDiscDp.toPx() }
 
-        val targetMiniCx = miniDiscBounds?.center?.x ?: with(density) { 49.dp.toPx() }
-        val targetMiniCy = miniDiscBounds?.center?.y ?: (screenH - with(density) { 114.dp.toPx() })
-        val targetMiniDiam = miniDiscBounds?.minDimension ?: with(density) { 42.dp.toPx() }
-        val targetMiniScale = (targetMiniDiam / baseDiscPx).coerceIn(0.18f, 0.45f)
+        val fallbackMiniCx = with(density) { 49.dp.toPx() }
+        val fallbackMiniCy = screenH - with(density) { 114.dp.toPx() }
+        val fallbackMiniDiam = with(density) { 38.dp.toPx() }
 
         val exitStartMs = if (reducedMotion) 180f else 480f
         val exitDurMs = (totalDurationMs - exitStartMs).coerceAtLeast(1f)
 
-        // Backdrop & Wordmark layer
+        // Backdrop & Wordmark layer (smoothly morphs from OS splash color to in-app/AMOLED theme bg with zero flash)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -151,7 +161,10 @@ fun VinChordRegularSplash(
                     val ex = exitGlideEasing.transform(exRaw)
                     alpha = (1f - ex * 1.15f).coerceIn(0f, 1f)
                 }
-                .background(bg),
+                .drawBehind {
+                    val blendT = (elapsedMs.floatValue / 180f).coerceIn(0f, 1f)
+                    drawRect(lerpColor(systemSplashBg, bg, blendT))
+                },
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -187,11 +200,18 @@ fun VinChordRegularSplash(
                     val exRaw = ((t - exitStartMs) / exitDurMs).coerceIn(0f, 1f)
                     val ex = exitGlideEasing.transform(exRaw)
 
+                    val liveHasTrack = hasCachedTrackProvider()
+                    val liveMiniRect = miniDiscBoundsProvider()?.takeIf { it.width >= 8f && it.height >= 8f }
+                    val targetMiniCx = liveMiniRect?.center?.x ?: fallbackMiniCx
+                    val targetMiniCy = liveMiniRect?.center?.y ?: fallbackMiniCy
+                    val targetMiniDiam = liveMiniRect?.minDimension ?: fallbackMiniDiam
+                    val targetMiniScale = (targetMiniDiam / baseDiscPx).coerceIn(0.18f, 0.45f)
+
                     // Single unbroken rotation across the entire splash (zero stop-and-restart stutter!)
-                    rotationZ = if (reducedMotion) 0f else smoothOutEasing.transform(norm) * (if (hasCachedTrack) 420f else 320f)
+                    rotationZ = if (reducedMotion) 0f else smoothOutEasing.transform(norm) * (if (liveHasTrack) 420f else 320f)
 
                     val holdScale = lerp(1.0f, 0.84f, settle)
-                    if (hasCachedTrack && !reducedMotion) {
+                    if (liveHasTrack && !reducedMotion) {
                         val curScale = lerp(holdScale, targetMiniScale, ex)
                         scaleX = curScale
                         scaleY = curScale

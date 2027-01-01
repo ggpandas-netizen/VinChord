@@ -1,5 +1,12 @@
 package com.vinchord.player.update
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,13 +14,83 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class UpdateLogicTest {
+
+    @Test
+    fun resumedContentRangeMustMatchRequestedOffsetAndManifestSize() {
+        assertTrue(isValidResumedContentRange("bytes 500-999/1000", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 499-999/1000", 500L, 1000L, 501L))
+        assertFalse(isValidResumedContentRange("bytes 500-998/1000", 500L, 1000L, 499L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/1001", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange(null, 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/*", 500L, 1000L, 500L))
+        assertFalse(isValidResumedContentRange("bytes 500-999/1000", 500L, 1000L, 499L))
+    }
 
     private val validSha = "a".repeat(64)
     private val otherSha = "b".repeat(64)
     private val trustedCertSha = "c".repeat(64)
     private val rogueCertSha = "d".repeat(64)
+
+    private class FakeUpdatePreferencesGateway(
+        initial: StoredUpdatePrefs = StoredUpdatePrefs(),
+        private val firstReadGate: CompletableDeferred<Unit>? = null,
+        private val failFirstRead: Boolean = false
+    ) : UpdatePreferencesGateway {
+        @Volatile
+        var current: StoredUpdatePrefs = initial
+        private val readCount = AtomicInteger(0)
+
+        override suspend fun read(): StoredUpdatePrefs {
+            val callIndex = readCount.incrementAndGet()
+            if (callIndex == 1) {
+                firstReadGate?.await()
+                if (failFirstRead) {
+                    throw IllegalStateException("Simulated DataStore read failure")
+                }
+            }
+            return current
+        }
+
+        override suspend fun setChannel(channel: UpdateChannel) {
+            current = current.copy(
+                channel = channel,
+                cachedManifestJson = "",
+                lastSuccessfulCheckMs = 0L
+            )
+        }
+
+        override suspend fun recordSuccessfulCheck(timestampMs: Long, manifest: UpdateManifest?) {
+            current = current.copy(
+                lastSuccessfulCheckMs = timestampMs,
+                cachedManifestJson = manifest?.toJson().orEmpty()
+            )
+        }
+
+        override suspend fun recordNotifiedVersion(versionCode: Int) {
+            current = current.copy(lastNotifiedVersionCode = versionCode)
+        }
+
+        override suspend fun recordDownloadedApk(path: String, versionCode: Int, sha256: String) {
+            current = current.copy(
+                downloadedApkPath = path,
+                downloadedApkVersionCode = versionCode,
+                downloadedApkSha256 = sha256
+            )
+        }
+
+        override suspend fun clearDownloadedApk() {
+            current = current.copy(
+                downloadedApkPath = "",
+                downloadedApkVersionCode = 0,
+                downloadedApkSha256 = ""
+            )
+        }
+    }
 
     private fun workflowManifestJson(
         appId: String = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
@@ -360,9 +437,9 @@ class UpdateLogicTest {
 
     @Test
     fun launchCooldownWindowWorks() {
-        val sixHours = UpdateVersionLogic.LAUNCH_COOLDOWN_MS
-        assertTrue(UpdateVersionLogic.isWithinCooldown(1000L, 1000L + sixHours - 1L))
-        assertFalse(UpdateVersionLogic.isWithinCooldown(1000L, 1000L + sixHours))
+        val cooldown = UpdateVersionLogic.LAUNCH_COOLDOWN_MS
+        assertTrue(UpdateVersionLogic.isWithinCooldown(1000L, 1000L + cooldown - 1L))
+        assertFalse(UpdateVersionLogic.isWithinCooldown(1000L, 1000L + cooldown))
         assertFalse(UpdateVersionLogic.isWithinCooldown(0L, 1000L))
     }
 
@@ -384,5 +461,484 @@ class UpdateLogicTest {
         assertTrue(merged[0].isLiveSynced)
         assertEquals(298, merged[1].versionCode)
         assertFalse(merged[1].isLiveSynced)
+    }
+
+    private fun dualArchManifestJson(
+        channel: String = "beta",
+        versionCode: Int = 314,
+        versionName: String = "1.0.0-beta.2"
+    ): String = """
+        {
+          "schemaVersion": 2,
+          "appId": "com.vinchord.player",
+          "channel": "$channel",
+          "versionName": "$versionName",
+          "versionCode": $versionCode,
+          "minSupportedVersionCode": 0,
+          "mandatory": false,
+          "releaseTag": "vinchord-build-$versionCode",
+          "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-$versionCode",
+          "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-arm64-v8a.apk",
+          "sha256": "$validSha",
+          "size": 25000000,
+          "source": {
+            "url": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-Source.zip",
+            "sha256": "$trustedCertSha"
+          },
+          "variants": {
+            "arm64-v8a": {
+              "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-arm64-v8a.apk",
+              "sha256": "$validSha",
+              "size": 25000000
+            },
+            "armeabi-v7a": {
+              "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-$versionCode/VinChord-armeabi-v7a.apk",
+              "sha256": "$otherSha",
+              "size": 22000000
+            }
+          },
+          "releaseNotes": "Dual-architecture release"
+        }
+    """.trimIndent()
+
+    @Test
+    fun selectsArm64AndArmv7VariantsBySupportedAbis() {
+        val raw = dualArchManifestJson()
+
+        val arm64 = UpdateManifest.fromJson(raw, supportedAbis = listOf("arm64-v8a", "armeabi-v7a"))
+        assertNotNull(arm64)
+        assertEquals("arm64-v8a", arm64!!.selectedAbi)
+        assertEquals("VinChord-arm64-v8a.apk", arm64.apkFileName)
+        assertEquals(validSha, arm64.apkSha256)
+        assertEquals(25_000_000L, arm64.apkSizeBytes)
+        assertNotNull(arm64.sourceArchive)
+        assertEquals(trustedCertSha, arm64.sourceArchive!!.sha256)
+
+        val armv7 = UpdateManifest.fromJson(raw, supportedAbis = listOf("armeabi-v7a"))
+        assertNotNull(armv7)
+        assertEquals("armeabi-v7a", armv7!!.selectedAbi)
+        assertEquals("VinChord-armeabi-v7a.apk", armv7.apkFileName)
+        assertEquals(otherSha, armv7.apkSha256)
+        assertEquals(22_000_000L, armv7.apkSizeBytes)
+
+        val (unsupported, reason) = UpdateManifest.parseWithReason(raw, supportedAbis = listOf("x86_64", "x86"))
+        assertNull(unsupported)
+        assertNotNull(reason)
+        assertTrue(reason!!.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX))
+    }
+
+    @Test
+    fun repositoryRejectsUnsupportedAbiWithoutRetry() = runTest {
+        val repo = GitHubUpdateRepository(
+            supportedAbisProvider = { listOf("x86_64") },
+            httpFetcher = {
+                GitHubUpdateRepository.HttpResult.Success(dualArchManifestJson(channel = "beta", versionCode = 314))
+            }
+        )
+        val res = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 313,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 5000L
+        )
+        assertTrue(res is UpdateCheckResult.Error)
+        assertFalse((res as UpdateCheckResult.Error).retryable)
+    }
+
+    @Test
+    fun rejectsEmptyOrMissingMatchingVariantInDualArchManifest() {
+        val emptyVariantsJson = """
+            {
+              "schemaVersion": 2,
+              "appId": "com.vinchord.player",
+              "channel": "beta",
+              "versionName": "1.0.0-beta.2",
+              "versionCode": 314,
+              "minSupportedVersionCode": 0,
+              "mandatory": false,
+              "releaseTag": "vinchord-build-314",
+              "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-314",
+              "variants": {},
+              "releaseNotes": "Empty variants"
+            }
+        """.trimIndent()
+        val (emptyParsed, emptyReason) = UpdateManifest.parseWithReason(emptyVariantsJson, supportedAbis = listOf("arm64-v8a"))
+        assertNull(emptyParsed)
+        assertEquals("empty variants map", emptyReason)
+
+        val arm64OnlyJson = """
+            {
+              "schemaVersion": 2,
+              "appId": "com.vinchord.player",
+              "channel": "beta",
+              "versionName": "1.0.0-beta.2",
+              "versionCode": 314,
+              "minSupportedVersionCode": 0,
+              "mandatory": false,
+              "releaseTag": "vinchord-build-314",
+              "releaseUrl": "https://github.com/ggpandas-netizen/VinChord/releases/tag/vinchord-build-314",
+              "variants": {
+                "arm64-v8a": {
+                  "apkUrl": "https://github.com/ggpandas-netizen/VinChord/releases/download/vinchord-build-314/VinChord-arm64-v8a.apk",
+                  "sha256": "$validSha",
+                  "size": 25000000
+                }
+              },
+              "releaseNotes": "ARM64 only"
+            }
+        """.trimIndent()
+        val (armv7Parsed, armv7Reason) = UpdateManifest.parseWithReason(arm64OnlyJson, supportedAbis = listOf("armeabi-v7a"))
+        assertNull(armv7Parsed)
+        assertNotNull(armv7Reason)
+        assertTrue(armv7Reason!!.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX))
+    }
+
+    // -------------------------------------------------------------------------
+    // OTA Reliability Regression Tests
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun missingStableManifestReturnsRetryableErrorInsteadOfUpToDate() = runTest {
+        val repo = GitHubUpdateRepository(
+            httpFetcher = { GitHubUpdateRepository.HttpResult.NotFound }
+        )
+
+        val result = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.STABLE,
+            installedVersionCode = 340,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 10_000L
+        )
+
+        assertTrue(result is UpdateCheckResult.Error)
+        val err = result as UpdateCheckResult.Error
+        assertTrue(err.retryable)
+        assertTrue(err.message.contains("404"))
+    }
+
+    @Test
+    fun missingBetaManifestStillFallsBackToValidStableManifest() = runTest {
+        val repo = GitHubUpdateRepository(
+            httpFetcher = { url ->
+                when (url) {
+                    GitHubUpdateRepository.BETA_MANIFEST_URL -> GitHubUpdateRepository.HttpResult.NotFound
+                    GitHubUpdateRepository.STABLE_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "stable", versionCode = 345, versionName = "1.1.0")
+                        )
+                    else -> GitHubUpdateRepository.HttpResult.NotFound
+                }
+            }
+        )
+
+        val result = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 340,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 10_000L
+        )
+
+        assertTrue(result is UpdateCheckResult.UpdateAvailable)
+        val available = result as UpdateCheckResult.UpdateAvailable
+        assertEquals(UpdateChannel.STABLE, available.manifest.channel)
+        assertEquals(345, available.manifest.versionCode)
+    }
+
+    @Test
+    fun missingBothBetaAndStableManifestsReturnsRetryableError() = runTest {
+        val repo = GitHubUpdateRepository(
+            httpFetcher = { GitHubUpdateRepository.HttpResult.NotFound }
+        )
+
+        val result = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 340,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 10_000L
+        )
+
+        assertTrue(result is UpdateCheckResult.Error)
+        assertTrue((result as UpdateCheckResult.Error).retryable)
+    }
+
+    @Test
+    fun invalidManifestReturnsRetryableErrorInsteadOfUpToDate() = runTest {
+        val repo = GitHubUpdateRepository(
+            httpFetcher = { GitHubUpdateRepository.HttpResult.Success("{invalid-json") }
+        )
+
+        val result = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.STABLE,
+            installedVersionCode = 340,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 10_000L
+        )
+
+        assertTrue(result is UpdateCheckResult.Error)
+        assertTrue((result as UpdateCheckResult.Error).retryable)
+    }
+
+    @Test
+    fun genuineNoUpdateResponseStillReturnsUpToDate() = runTest {
+        val repo = GitHubUpdateRepository(
+            httpFetcher = {
+                GitHubUpdateRepository.HttpResult.Success(
+                    workflowManifestJson(channel = "stable", versionCode = 342, versionName = "1.0.0")
+                )
+            }
+        )
+
+        val result = repo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.STABLE,
+            installedVersionCode = 342,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 15_000L
+        )
+
+        assertTrue(result is UpdateCheckResult.UpToDate)
+        val upToDate = result as UpdateCheckResult.UpToDate
+        assertEquals(15_000L, upToDate.checkedAtMs)
+        assertEquals(342, upToDate.currentManifest?.versionCode)
+    }
+
+    @Test
+    fun betaChannelSelectsNewerBetaOverOlderStableAndNewerStableOverOlderBeta() = runTest {
+        val betaNewerRepo = GitHubUpdateRepository(
+            httpFetcher = { url ->
+                when (url) {
+                    GitHubUpdateRepository.BETA_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "beta", versionCode = 346, versionName = "1.0.0-beta.34")
+                        )
+                    GitHubUpdateRepository.STABLE_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "stable", versionCode = 344, versionName = "1.0.0")
+                        )
+                    else -> GitHubUpdateRepository.HttpResult.NotFound
+                }
+            }
+        )
+        val betaWins = betaNewerRepo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 342,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 20_000L
+        )
+        assertTrue(betaWins is UpdateCheckResult.UpdateAvailable)
+        val betaAvailable = betaWins as UpdateCheckResult.UpdateAvailable
+        assertEquals(UpdateChannel.BETA, betaAvailable.manifest.channel)
+        assertEquals(346, betaAvailable.manifest.versionCode)
+
+        val stableNewerRepo = GitHubUpdateRepository(
+            httpFetcher = { url ->
+                when (url) {
+                    GitHubUpdateRepository.BETA_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "beta", versionCode = 344, versionName = "1.0.0-beta.32")
+                        )
+                    GitHubUpdateRepository.STABLE_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "stable", versionCode = 348, versionName = "1.1.0")
+                        )
+                    else -> GitHubUpdateRepository.HttpResult.NotFound
+                }
+            }
+        )
+        val stableWins = stableNewerRepo.fetchLatestForChannel(
+            selectedChannel = UpdateChannel.BETA,
+            installedVersionCode = 342,
+            installedPackageName = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+            isDebugBuild = false,
+            nowMs = 20_000L
+        )
+        assertTrue(stableWins is UpdateCheckResult.UpdateAvailable)
+        val stableAvailable = stableWins as UpdateCheckResult.UpdateAvailable
+        assertEquals(UpdateChannel.STABLE, stableAvailable.manifest.channel)
+        assertEquals(348, stableAvailable.manifest.versionCode)
+    }
+
+    @Test
+    fun slowDiskHydrationCannotOverwriteNewerNetworkUpdateResult() = runBlocking {
+        val hydrationGate = CompletableDeferred<Unit>()
+        val prefsGateway = FakeUpdatePreferencesGateway(
+            initial = StoredUpdatePrefs(
+                channel = UpdateChannel.BETA,
+                lastSuccessfulCheckMs = 5_000L,
+                cachedManifestJson = "" // Stale disk state would hydrate as UpToDate
+            ),
+            firstReadGate = hydrationGate
+        )
+        val repo = GitHubUpdateRepository(
+            httpFetcher = { url ->
+                when (url) {
+                    GitHubUpdateRepository.BETA_MANIFEST_URL ->
+                        GitHubUpdateRepository.HttpResult.Success(
+                            workflowManifestJson(channel = "beta", versionCode = 350, versionName = "1.0.0-beta.38")
+                        )
+                    else -> GitHubUpdateRepository.HttpResult.NotFound
+                }
+            }
+        )
+        val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val manager = UpdateManager(
+                prefsStore = prefsGateway,
+                repository = repo,
+                installedVersionCode = 342,
+                scope = managerScope,
+                clockMs = { 50_000L }
+            )
+
+            // Launch network check while disk hydration is still suspended on hydrationGate
+            val checkDeferred = async { manager.checkForUpdates(force = true, fromBackground = false) }
+            // Release slow disk hydration after network check has already been requested
+            hydrationGate.complete(Unit)
+
+            val result = checkDeferred.await()
+            assertTrue(result is UpdateCheckResult.UpdateAvailable)
+            assertEquals(350, (result as UpdateCheckResult.UpdateAvailable).manifest.versionCode)
+
+            // Final UI state must hold the newer network result, never overwritten by stale UpToDate
+            val finalCheck = manager.uiState.value.checkResult
+            assertTrue(finalCheck is UpdateCheckResult.UpdateAvailable)
+            val available = finalCheck as UpdateCheckResult.UpdateAvailable
+            assertEquals(350, available.manifest.versionCode)
+            assertFalse(available.fromCache)
+        } finally {
+            managerScope.cancel()
+        }
+    }
+
+    @Test
+    fun failedDiskHydrationStillUnblocksNetworkUpdateChecks() = runBlocking {
+        val prefsGateway = FakeUpdatePreferencesGateway(
+            initial = StoredUpdatePrefs(channel = UpdateChannel.STABLE),
+            failFirstRead = true
+        )
+        val repo = GitHubUpdateRepository(
+            httpFetcher = {
+                GitHubUpdateRepository.HttpResult.Success(
+                    workflowManifestJson(channel = "stable", versionCode = 351, versionName = "1.2.0")
+                )
+            }
+        )
+        val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val manager = UpdateManager(
+                prefsStore = prefsGateway,
+                repository = repo,
+                installedVersionCode = 342,
+                scope = managerScope,
+                clockMs = { 60_000L }
+            )
+
+            val result = manager.checkForUpdates(force = true, fromBackground = false)
+            assertTrue(result is UpdateCheckResult.UpdateAvailable)
+            assertEquals(351, (result as UpdateCheckResult.UpdateAvailable).manifest.versionCode)
+        } finally {
+            managerScope.cancel()
+        }
+    }
+
+    @Test
+    fun duplicateConcurrentUpdateChecksCoalesceWithoutConflictingState() = runBlocking {
+        val fetchCount = AtomicInteger(0)
+        val fetchStarted = CountDownLatch(1)
+        val allowFetchFinish = CountDownLatch(1)
+
+        val prefsGateway = FakeUpdatePreferencesGateway(
+            initial = StoredUpdatePrefs(channel = UpdateChannel.STABLE)
+        )
+        val repo = GitHubUpdateRepository(
+            httpFetcher = {
+                fetchCount.incrementAndGet()
+                fetchStarted.countDown()
+                allowFetchFinish.await(5, TimeUnit.SECONDS)
+                GitHubUpdateRepository.HttpResult.Success(
+                    workflowManifestJson(channel = "stable", versionCode = 352, versionName = "1.3.0")
+                )
+            }
+        )
+        val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val manager = UpdateManager(
+                prefsStore = prefsGateway,
+                repository = repo,
+                installedVersionCode = 342,
+                scope = managerScope,
+                clockMs = { 70_000L }
+            )
+
+            val first = async(Dispatchers.IO) { manager.checkForUpdates(force = true, fromBackground = false) }
+            assertTrue(fetchStarted.await(5, TimeUnit.SECONDS))
+            val second = async(Dispatchers.IO) { manager.checkForUpdates(force = true, fromBackground = false) }
+            // Give second caller a moment to join the in-flight check before releasing HTTP response
+            Thread.sleep(50L)
+            allowFetchFinish.countDown()
+
+            val firstResult = first.await()
+            val secondResult = second.await()
+
+            assertEquals(1, fetchCount.get())
+            assertTrue(firstResult is UpdateCheckResult.UpdateAvailable)
+            assertTrue(secondResult is UpdateCheckResult.UpdateAvailable)
+            assertEquals(352, (firstResult as UpdateCheckResult.UpdateAvailable).manifest.versionCode)
+            assertEquals(352, (secondResult as UpdateCheckResult.UpdateAvailable).manifest.versionCode)
+            assertTrue(manager.uiState.value.checkResult is UpdateCheckResult.UpdateAvailable)
+        } finally {
+            managerScope.cancel()
+        }
+    }
+
+    @Test
+    fun networkFailureInManagerDoesNotStampCooldownAndRemainsRetryable() = runBlocking {
+        val attempts = AtomicInteger(0)
+        val prefsGateway = FakeUpdatePreferencesGateway(
+            initial = StoredUpdatePrefs(channel = UpdateChannel.STABLE)
+        )
+        val repo = GitHubUpdateRepository(
+            httpFetcher = {
+                if (attempts.incrementAndGet() == 1) {
+                    GitHubUpdateRepository.HttpResult.NetworkError(
+                        title = "No internet connection",
+                        message = "Offline"
+                    )
+                } else {
+                    GitHubUpdateRepository.HttpResult.Success(
+                        workflowManifestJson(channel = "stable", versionCode = 353, versionName = "1.4.0")
+                    )
+                }
+            }
+        )
+        val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val manager = UpdateManager(
+                prefsStore = prefsGateway,
+                repository = repo,
+                installedVersionCode = 342,
+                scope = managerScope,
+                clockMs = { 80_000L }
+            )
+
+            val first = manager.checkForUpdates(force = false, fromBackground = false)
+            assertTrue(first is UpdateCheckResult.Error)
+            assertTrue((first as UpdateCheckResult.Error).retryable)
+            assertEquals(0L, prefsGateway.current.lastSuccessfulCheckMs)
+
+            // Even with force = false, a subsequent check retries because no successful check was recorded
+            val second = manager.checkForUpdates(force = false, fromBackground = false)
+            assertTrue(second is UpdateCheckResult.UpdateAvailable)
+            assertEquals(353, (second as UpdateCheckResult.UpdateAvailable).manifest.versionCode)
+            assertEquals(80_000L, prefsGateway.current.lastSuccessfulCheckMs)
+        } finally {
+            managerScope.cancel()
+        }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -54,8 +54,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
+import com.vinchord.player.ui.theme.tactileIconBounce
+import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Shared top-level page header geometry across Home, Library, and Settings.
@@ -164,21 +168,18 @@ fun VinylUnifiedPageHeader(
 
         // Right: Anchored to CenterEnd so growing the search pill stretches ONLY leftward
         // while '+' and Profile Avatar remain 100% stationary.
+        val isDarkHeader = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val useUnifiedGlassHeader = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
             if (showSearch) {
-                QuietGlassSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .width(animatedSearchWidth)
-                        .height(pillSize)
-                ) {
+                val searchInteraction = remember { MutableInteractionSource() }
+                val searchPressed by searchInteraction.collectIsPressedAsState()
+                val searchPillShape = RoundedCornerShape(999.dp)
+                val searchPillContent: @Composable () -> Unit = {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -189,7 +190,7 @@ fun VinylUnifiedPageHeader(
                                 .size(pillSize)
                                 .clip(CircleShape)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = searchInteraction,
                                     indication = LocalIndication.current,
                                     onClick = {
                                         if (!searchExpanded) {
@@ -203,7 +204,9 @@ fun VinylUnifiedPageHeader(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .tactileIconBounce(selected = searchExpanded, pressed = searchPressed)
                             )
                         }
 
@@ -225,7 +228,7 @@ fun VinylUnifiedPageHeader(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                BasicTextField(
+                                FluidCursorBasicTextField(
                                     value = searchQuery,
                                     onValueChange = onQueryChange,
                                     singleLine = true,
@@ -266,25 +269,72 @@ fun VinylUnifiedPageHeader(
                         }
                     }
                 }
+                if (useUnifiedGlassHeader) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(animatedSearchWidth)
+                            .height(pillSize)
+                            .vinChordGlassButtonSurface(
+                                shape = searchPillShape,
+                                isDarkSurface = isDarkHeader
+                            )
+                    ) { searchPillContent() }
+                } else {
+                    Surface(
+                        shape = searchPillShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .width(animatedSearchWidth)
+                            .height(pillSize)
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize()) {
+                            searchPillContent()
+                        }
+                    }
+                }
             }
 
             if (showAddButton) {
-                QuietGlassSurface(
-                    shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(pillSize)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAddAction)
-                ) {
+                val addInteraction = remember { MutableInteractionSource() }
+                val addPressed by addInteraction.collectIsPressedAsState()
+                val addIcon: @Composable () -> Unit = {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Create playlist or add",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .tactileIconBounce(pressed = addPressed)
                     )
+                }
+                if (useUnifiedGlassHeader) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(pillSize)
+                            .vinChordGlassButtonSurface(
+                                shape = CircleShape,
+                                isDarkSurface = isDarkHeader
+                            )
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAddAction
+                            )
+                    ) { addIcon() }
+                } else {
+                    Surface(
+                        onClick = onAddAction,
+                        interactionSource = addInteraction,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(pillSize)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            addIcon()
+                        }
+                    }
                 }
             }
 
@@ -334,14 +384,55 @@ fun VinylTopBarCircleButton(
     tint: Color? = null
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val smoothAccent = rememberSmoothReadableAccent(
+        accent = accent,
+        surface = MaterialTheme.colorScheme.background,
+        isGlass = isGlassmorphism
+    )
     val containerColor = if (highlighted) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
-    val iconTint = tint ?: if (highlighted) accent else MaterialTheme.colorScheme.onBackground
+    val iconTint = tint ?: if (highlighted) smoothAccent else MaterialTheme.colorScheme.onBackground
+    val circleInteraction = remember { MutableInteractionSource() }
+    val circlePressed by circleInteraction.collectIsPressedAsState()
+
+    if (isGlassmorphism) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .tactileIconBounce(pressed = circlePressed)
+                .vinChordGlassButtonSurface(
+                    shape = CircleShape,
+                    isDarkSurface = isDarkSurface,
+                    activeTint = if (highlighted) accent else null
+                )
+                .clickable(
+                    interactionSource = circleInteraction,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    onClick = onClick
+                )
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        return
+    }
+
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = circleInteraction,
         shape = CircleShape,
         color = containerColor,
-        modifier = modifier.size(size)
+        modifier = modifier
+            .size(size)
+            .tactileIconBounce(pressed = circlePressed)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(

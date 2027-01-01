@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.vinchord.player.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -39,8 +40,8 @@ fun PushPopOverlayLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                val p = progressProvider().coerceIn(0f, 1f)
-                translationX = size.width * (1f - p)
+                val rawP = progressProvider().coerceIn(-0.08f, 1.08f)
+                translationX = size.width * (1f - rawP)
             }
             .drawBehind {
                 val p = progressProvider().coerceIn(0f, 1f)
@@ -77,46 +78,76 @@ class PushPopState<T>(
 
     /** 1f = top fully shown, 0f = previous page revealed. */
     val progress = Animatable(1f)
+    private var activeJob: Job? = null
+    private var isPopping: Boolean = false
 
     val top: T get() = stack.last()
     val below: T? get() = stack.getOrNull(stack.lastIndex - 1)
     val canPop: Boolean get() = stack.size > 1
 
     fun push(next: T, reduced: Boolean = false) {
-        stack = stack + next
-        scope.launch {
+        if (isPopping && stack.size > 1) {
+            stack = stack.dropLast(1)
+            isPopping = false
+        }
+        activeJob?.cancel()
+        // UNDISPATCHED snaps progress to 0f synchronously BEFORE the incoming page renders Frame 1 (zero flash/skip!)
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.snapTo(0f)
+            stack = stack + next
             progress.animateTo(1f, if (reduced) Motion.reduced() else Motion.sheet())
         }
     }
 
     fun dragBack(p: Float) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (isPopping) isPopping = false
+        activeJob?.cancel()
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.snapTo(p.coerceIn(0f, 1f))
         }
     }
 
     fun finishPop(velocity: Float = 0f, reduced: Boolean = false) {
         if (!canPop) return
-        scope.launch {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
-                initialVelocity = velocity.coerceIn(-6.5f, 6.5f)
-            )
-            if (stack.size > 1) {
-                stack = stack.dropLast(1)
+        // If user rapidly taps back while a pop is already animating, commit the previous pop cleanly first
+        if (isPopping && stack.size > 1) {
+            activeJob?.cancel()
+            stack = stack.dropLast(1)
+            isPopping = false
+            if (!canPop) {
+                activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(1f) }
+                return
             }
-            progress.snapTo(1f)
+        }
+        val carryVelocity = (if (velocity != 0f) velocity else progress.velocity).coerceIn(-6.5f, 6.5f)
+        activeJob?.cancel()
+        isPopping = true
+        activeJob = scope.launch {
+            try {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
+                    initialVelocity = carryVelocity
+                )
+                if (stack.size > 1) {
+                    stack = stack.dropLast(1)
+                }
+                progress.snapTo(1f)
+            } finally {
+                isPopping = false
+            }
         }
     }
 
     fun cancelPop(velocity: Float = 0f, reduced: Boolean = false) {
-        scope.launch {
+        isPopping = false
+        val carryVelocity = (if (velocity != 0f) velocity else progress.velocity).coerceIn(-6.5f, 6.5f)
+        activeJob?.cancel()
+        activeJob = scope.launch {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = if (reduced) Motion.reduced() else Motion.sheet(),
-                initialVelocity = velocity.coerceIn(-6.5f, 6.5f)
+                initialVelocity = carryVelocity
             )
         }
     }

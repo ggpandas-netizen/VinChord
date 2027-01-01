@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.hypot
 import android.view.View
+import android.view.Window
 
 private const val DIRECTIONAL_MOTION_BLUR_AGSL = """
     uniform shader content;
@@ -134,38 +135,49 @@ object RefreshRateManager {
         }
     }
 
+    fun isHighRefreshRequested(): Boolean = lastHighRefreshRequested
+
     fun applyRefreshRate(activity: Activity, highRefreshRate: Boolean = lastHighRefreshRequested) {
         lastHighRefreshRequested = highRefreshRate
+        val window = activity.window ?: return
+        applyToWindow(window, highRefreshRate)
+    }
+
+    /**
+     * Applies the user's selected refresh rate (Peak / Standard) consistently to ANY Android
+     * [Window] — main Activity, floating Dialogs, or BottomSheets — and sets the Android 15+
+     * decorView frame-rate category vote to prevent LTPO 60Hz/120Hz thrashing and tearing.
+     */
+    fun applyToWindow(window: Window, highRefreshRate: Boolean = lastHighRefreshRequested) {
         runCatching {
-            val window = activity.window ?: return
             val attrs = window.attributes
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val display: Display = activity.display ?: return
-                val modes = display.supportedModes
-                if (modes.isEmpty()) return
+                val display: Display? = window.decorView.display ?: window.context.display
+                val modes = display?.supportedModes
+                if (display != null && modes != null && modes.isNotEmpty()) {
+                    val currentMode = display.mode
+                    val sameResModes = modes.filter {
+                        it.physicalWidth == currentMode.physicalWidth &&
+                            it.physicalHeight == currentMode.physicalHeight
+                    }.ifEmpty { modes.toList() }
 
-                val currentMode = display.mode
-                val sameResModes = modes.filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }.ifEmpty { modes.toList() }
+                    val chosen = if (highRefreshRate) {
+                        sameResModes.maxByOrNull { it.refreshRate }
+                    } else {
+                        sameResModes
+                            .filter { it.refreshRate <= 62f }
+                            .maxByOrNull { it.refreshRate }
+                            ?: sameResModes.minByOrNull { abs(it.refreshRate - 60f) }
+                    }
 
-                val chosen = if (highRefreshRate) {
-                    sameResModes.maxByOrNull { it.refreshRate }
-                } else {
-                    sameResModes
-                        .filter { it.refreshRate <= 62f }
-                        .maxByOrNull { it.refreshRate }
-                        ?: sameResModes.minByOrNull { abs(it.refreshRate - 60f) }
-                }
-
-                if (chosen != null) {
-                    val changed = attrs.preferredDisplayModeId != chosen.modeId ||
-                        abs(attrs.preferredRefreshRate - chosen.refreshRate) > 0.5f
-                    if (changed) {
-                        attrs.preferredDisplayModeId = chosen.modeId
-                        attrs.preferredRefreshRate = chosen.refreshRate
-                        window.attributes = attrs
+                    if (chosen != null) {
+                        val changed = attrs.preferredDisplayModeId != chosen.modeId ||
+                            abs(attrs.preferredRefreshRate - chosen.refreshRate) > 0.5f
+                        if (changed) {
+                            attrs.preferredDisplayModeId = chosen.modeId
+                            attrs.preferredRefreshRate = chosen.refreshRate
+                            window.attributes = attrs
+                        }
                     }
                 }
             } else {
@@ -175,6 +187,7 @@ object RefreshRateManager {
                     window.attributes = attrs
                 }
             }
+            voteInteractiveFrameRate(window.decorView, highRefreshRate)
         }
     }
 }

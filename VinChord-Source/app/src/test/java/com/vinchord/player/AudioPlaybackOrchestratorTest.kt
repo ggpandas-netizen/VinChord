@@ -11,8 +11,10 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,20 +62,25 @@ class AudioPlaybackOrchestratorTest {
         )
         try {
             val firstCompletedWithoutCancel = AtomicBoolean(false)
+            val firstTransitionStarted = CompletableDeferred<Unit>()
+            val finishFirstTransition = CompletableDeferred<Unit>()
             val executedKeys = mutableListOf<String>()
 
             orch.requestConfigure(
                 configKey = "dac|44100|24",
                 isSwitchOnActive = false,
                 onExecute = { _, _ ->
-                    delay(60L) // Simulate active native USB configure/teardown
+                    firstTransitionStarted.complete(Unit)
+                    finishFirstTransition.await() // Hold simulated native USB transition in-flight
                     firstCompletedWithoutCancel.set(true)
                     executedKeys.add("dac|44100|24")
                     true
                 },
                 onFallback = {}
             )
-            delay(15L) // First transition is now actively running
+            // Synchronize on the actual start of the hardware transition. A fixed sleep
+            // can expire before Dispatchers.Default has scheduled the worker on a busy host.
+            withTimeout(1_000L) { firstTransitionStarted.await() }
             // Rapid track skips arrive while first transition is active
             orch.requestConfigure(
                 configKey = "dac|96000|24",
@@ -93,6 +100,8 @@ class AudioPlaybackOrchestratorTest {
                 },
                 onFallback = {}
             )
+            // Only release the first transition after both newer requests have arrived.
+            finishFirstTransition.complete(Unit)
             delay(200L)
             assertTrue("Active hardware transition must never be cancelled mid-flight", firstCompletedWithoutCancel.get())
             assertEquals("dac|192000|24", orch.snapshot.value.activeConfigKey)
@@ -117,13 +126,26 @@ class AudioPlaybackOrchestratorTest {
         try {
             var fallbackCount = 0
             repeat(2) { idx ->
-                orch.requestConfigure(
+                // Wait for each failure to finish before submitting the next request.
+                // A fixed delay can race the Dispatchers.Default worker and let the
+                // conflated mailbox replace the first request before it is processed.
+                val fallbackCompleted = CompletableDeferred<Unit>()
+                val accepted = orch.requestConfigure(
                     configKey = "dac|96000|$idx",
                     isSwitchOnActive = false,
                     onExecute = { _, _ -> false },
-                    onFallback = { fallbackCount++ }
+                    onFallback = {
+                        fallbackCount++
+                        fallbackCompleted.complete(Unit)
+                    }
                 )
-                delay(50L)
+                assertTrue("Configure request $idx should be accepted", accepted)
+                withTimeout(1_000L) { fallbackCompleted.await() }
+                withTimeout(1_000L) {
+                    while (orch.snapshot.value.consecutiveFailures < idx + 1) {
+                        delay(1L)
+                    }
+                }
             }
             assertEquals(2, fallbackCount)
             assertEquals(OutputPipelineState.FALLBACK, orch.snapshot.value.state)
@@ -162,7 +184,12 @@ class AudioPlaybackOrchestratorTest {
             coalesceDelayMs = 0L
         )
         try {
-            orch.requestRelease(reason = "DAC detached", targetState = OutputPipelineState.IDLE, terminal = true) {}
+            val releaseCompleted = CompletableDeferred<Unit>()
+            orch.requestRelease(
+                reason = "DAC detached",
+                targetState = OutputPipelineState.IDLE,
+                terminal = true
+            ) { releaseCompleted.complete(Unit) }
             val acceptedWhileBlocked = orch.requestConfigure(
                 configKey = "dac|48000|24",
                 isSwitchOnActive = false,
@@ -170,13 +197,28 @@ class AudioPlaybackOrchestratorTest {
                 onFallback = {}
             )
             assertFalse("Stale configure must be rejected after terminal disconnect release", acceptedWhileBlocked)
+            // allowNewSession is defined for use after the release has completed. Await the
+            // callback and final state instead of racing the asynchronous release worker.
+            withTimeout(1_000L) { releaseCompleted.await() }
+            withTimeout(1_000L) {
+                while (orch.snapshot.value.state != OutputPipelineState.IDLE ||
+                    orch.snapshot.value.lastReason != "DAC detached") {
+                    delay(1L)
+                }
+            }
             orch.allowNewSession()
-            val acceptedAfterAllow = orch.requestConfigure(
-                configKey = "dac|48000|24",
-                isSwitchOnActive = false,
-                onExecute = { _, _ -> true },
-                onFallback = {}
-            )
+            var acceptedAfterAllow = false
+            withTimeout(1_000L) {
+                while (!acceptedAfterAllow) {
+                    acceptedAfterAllow = orch.requestConfigure(
+                        configKey = "dac|48000|24",
+                        isSwitchOnActive = false,
+                        onExecute = { _, _ -> true },
+                        onFallback = {}
+                    )
+                    if (!acceptedAfterAllow) delay(1L)
+                }
+            }
             assertTrue(acceptedAfterAllow)
         } finally {
             orch.shutdown().join()

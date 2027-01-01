@@ -30,7 +30,10 @@ data class TimedLyricLine(
     val startMs: Long,
     val endMs: Long,
     val text: String,
-    val words: List<TimedWordSpan>
+    val words: List<TimedWordSpan>,
+    val agentId: String? = null,
+    val agentRole: LyricAgentRole = LyricAgentRole.PRIMARY,
+    val isBackgroundVocal: Boolean = false
 )
 
 @Immutable
@@ -85,7 +88,12 @@ object LyricsTimelineEngine {
                     val wEnd = when {
                         w.endTimeMs > w.timeMs -> w.endTimeMs
                         nextWordStart != null -> nextWordStart
-                        lineEnd > w.timeMs -> lineEnd
+                        lineEnd > w.timeMs -> {
+                            // Cap inferred last-word duration so inter-line silence never masquerades as a held note
+                            val charCount = w.text.count { !it.isWhitespace() }.coerceAtLeast(1)
+                            val inferredDur = (charCount * 95L).coerceIn(360L, 850L)
+                            minOf(lineEnd, w.timeMs + inferredDur)
+                        }
                         else -> w.timeMs + DEFAULT_WORD_MS
                     }
                     spans.add(
@@ -104,7 +112,10 @@ object LyricsTimelineEngine {
                         startMs = raw.timeMs,
                         endMs = lineEnd,
                         text = sb.toString(),
-                        words = spans
+                        words = spans,
+                        agentId = raw.agentId,
+                        agentRole = raw.agentRole,
+                        isBackgroundVocal = raw.isBackgroundVocal
                     )
                 )
             } else {
@@ -114,7 +125,10 @@ object LyricsTimelineEngine {
                         startMs = raw.timeMs,
                         endMs = lineEnd,
                         text = raw.text,
-                        words = emptyList()
+                        words = emptyList(),
+                        agentId = raw.agentId,
+                        agentRole = raw.agentRole,
+                        isBackgroundVocal = raw.isBackgroundVocal
                     )
                 )
             }
@@ -284,14 +298,17 @@ fun rememberLyricsPlaybackClock(
 
                     val wallElapsedMs = ((System.nanoTime() - clock.anchorWallNanos) / 1_000_000.0 * speed)
                         .coerceIn(0.0, 520.0)
-                    val targetExact = clock.anchorPosMs.toDouble() + wallElapsedMs
+                    // 38ms visual-anticipation lead compensates for Media3 binder poll + AudioTrack HAL + display vsync
+                    // so word-sync syllables light up right on the vocal beat rather than trailing behind.
+                    val visualLeadMs = 38.0 * speed
+                    val targetExact = clock.anchorPosMs.toDouble() + wallElapsedMs + visualLeadMs
                     val stepped = clock.positionMsExact + dtMs * speed
                     val errorMs = targetExact - stepped
 
-                    // Gently phase-lock toward the authoritative anchor (14% per frame) without snapping
+                    // Tight phase-lock (32% per frame) keeps word-sync crisp without snapping or micro-stutter
                     val nextExact = when {
-                        abs(errorMs) > 180.0 -> targetExact
-                        else -> stepped + errorMs * 0.14
+                        abs(errorMs) > 160.0 -> targetExact
+                        else -> stepped + errorMs * 0.32
                     }
                     if (nextExact >= clock.positionMsExact) {
                         clock.positionMsExact = nextExact

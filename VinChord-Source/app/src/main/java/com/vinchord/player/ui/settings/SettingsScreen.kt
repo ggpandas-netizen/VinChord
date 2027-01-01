@@ -1,5 +1,25 @@
 package com.vinchord.player.ui.settings
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.VinylBackButton
+import java.net.URL
+import java.net.HttpURLConnection
+import java.io.File
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.Image
+import android.os.Build
+import android.graphics.BitmapFactory
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import com.vinchord.player.scrobble.ScrobbleConfig
 
@@ -26,6 +46,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +119,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -139,8 +160,21 @@ import com.vinchord.player.data.local.HeroCarouselStyle
 import com.vinchord.player.data.local.HomeCategory
 import com.vinchord.player.data.local.NavTabType
 import com.vinchord.player.data.local.PauseBehavior
+import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.PlayerStageTheme
 import com.vinchord.player.data.local.StartupScreen
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.ThemeMode
+import com.vinchord.player.data.local.LyricsAlignment
+import com.vinchord.player.data.local.LyricsAnimationStyle
+import com.vinchord.player.data.local.LyricsDisplayMode
+import com.vinchord.player.data.local.LyricsBackgroundStyle
+import com.vinchord.player.data.local.LyricsColorMode
+import com.vinchord.player.data.local.LyricsColorPalette
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import com.vinchord.player.data.local.VinylFontOption
 import com.vinchord.player.data.local.VinChordSettings
 import com.vinchord.player.lyrics.AiTranslationConfig
@@ -254,6 +288,7 @@ private enum class SettingsPage(
 
     // Category 5 — Lyrics & Translation
     CAT_LYRICS("Lyrics & Translation", HUB, isHubLayout = true),
+    LYRICS_CUSTOMIZATION("Lyrics Customization", CAT_LYRICS),
     LYRICS_SOURCES("Lyrics Sources", CAT_LYRICS),
     LYRICS_TRANSLATION("Translation & Romanization", CAT_LYRICS),
     LYRICS_LANGUAGE_PACKS("Offline Language Packs", LYRICS_TRANSLATION),
@@ -265,15 +300,15 @@ private enum class SettingsPage(
     DATA_CACHE("Cache & Storage", CAT_DATA),
     DATA_PERMISSIONS("Permissions & Background Access", CAT_DATA),
 
-    // Category 7 — About & Support
-    CAT_ABOUT("About & Support", HUB, isHubLayout = true),
-    ABOUT_UPDATES("App Updates", CAT_ABOUT),
-    ABOUT_APP("About VinChord", CAT_ABOUT),
-    ABOUT_LEGAL("Legal, Privacy & Notices", CAT_ABOUT),
-    ABOUT_LOGS("Diagnostics & Logs", CAT_ABOUT),
-    ABOUT_SUPPORT("Help & Feedback", CAT_ABOUT),
-    ABOUT_ONBOARDING("Intro & Onboarding", CAT_ABOUT),
-    ABOUT_DEV_TOOLS("Developer Tools", CAT_ABOUT);
+    // Category 7 — App Updates & About App (promoted directly to Settings Main Menu)
+    CAT_ABOUT("About App", HUB, isHubLayout = true),
+    ABOUT_UPDATES("App Updates", HUB),
+    ABOUT_APP("About App", HUB),
+    ABOUT_LEGAL("Credits, Legal & Privacy", ABOUT_APP),
+    ABOUT_LOGS("Diagnostics & Logs", ABOUT_APP),
+    ABOUT_SUPPORT("Help & Feedback", ABOUT_APP),
+    ABOUT_ONBOARDING("Intro & Onboarding", ABOUT_APP),
+    ABOUT_DEV_TOOLS("Developer Tools", ABOUT_APP);
 
     fun depth(): Int = if (parent == null) 0 else 1 + parent.depth()
 }
@@ -299,6 +334,7 @@ fun SettingsScreen(
     settings: VinChordSettings,
     onBack: () -> Unit,
     onThemeModeChanged: (ThemeMode) -> Unit,
+    onGlassSurfaceStyleChanged: (GlassSurfaceStyle) -> Unit = {},
     onHighRefreshRateChanged: (Boolean) -> Unit,
     onHomeCategoriesChanged: (List<HomeCategory>) -> Unit,
     onNavBarTabsChanged: (List<NavTabType>) -> Unit,
@@ -313,6 +349,8 @@ fun SettingsScreen(
     isEmbeddedTab: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onPauseBehaviorChanged: (PauseBehavior) -> Unit,
+    onPlayerStageThemeChanged: (PlayerStageTheme) -> Unit = {},
+    onDiscMaterialChanged: (DiscMaterial) -> Unit = {},
     onManualScrubChanged: (Boolean) -> Unit,
     onReducedMotionChanged: (Boolean) -> Unit,
     onParallaxDepthChanged: (Boolean) -> Unit = {},
@@ -325,6 +363,13 @@ fun SettingsScreen(
     onPreferredTranslationLanguageChanged: (String) -> Unit = {},
     onAutoTranslateLyricsChanged: (Boolean) -> Unit = {},
     onAutoRomanizeLyricsChanged: (Boolean) -> Unit = {},
+    onLyricsDisplayModeChanged: (LyricsDisplayMode) -> Unit = {},
+    onLyricsAnimationStyleChanged: (LyricsAnimationStyle) -> Unit = {},
+    onLyricsColorModeChanged: (LyricsColorMode) -> Unit = {},
+    onLyricsColorPaletteChanged: (LyricsColorPalette) -> Unit = {},
+    onLyricsAlignmentChanged: (LyricsAlignment) -> Unit = {},
+    onLyricsBackgroundStyleChanged: (LyricsBackgroundStyle) -> Unit = {},
+    onLyricsBlurInactiveChanged: (Boolean) -> Unit = {},
     onSaveAiTranslationConfig: (AiTranslationConfig) -> Unit = {},
     allTracks: List<TrackEntity> = emptyList(),
     onHapticsEnabledChanged: (Boolean) -> Unit = {},
@@ -383,7 +428,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Music Library", "Settings", "Local folders, scanning, cloud servers & metadata", "library folders scan storage filter saf cloud navidrome jellyfin webdav metadata fingerprint", Icons.Default.LibraryMusic, SettingsPage.CAT_LIBRARY),
             SettingsSearchEntry("Lyrics & Translation", "Settings", "Lyrics providers, translation, romanization & offline packs", "lyrics lrclib lrc.red translate romanize language offline mlkit ai", Icons.Default.Lyrics, SettingsPage.CAT_LYRICS),
             SettingsSearchEntry("Accounts & Data", "Settings", "Scrobbling, backup, cache clearing & system permissions", "accounts data scrobble lastfm listenbrainz backup restore m3u cache permissions battery usb", Icons.Default.Security, SettingsPage.CAT_DATA),
-            SettingsSearchEntry("About & Support", "Settings", "Version, diagnostics logs, GitHub, intro & developer tools", "about version logs diagnostics github onboarding splash developer", Icons.Default.Info, SettingsPage.CAT_ABOUT),
+            SettingsSearchEntry("About App", "Settings", "Version, developer GitHub, credits, diagnostics & developer tools", "about app version logs diagnostics github credits ggpandas onboarding splash developer", Icons.Default.Info, SettingsPage.ABOUT_APP),
 
             // 1 — Audio & Sound
             SettingsSearchEntry("Quality & Output Mode", "Audio & Sound", "Output mode, resampling, 64-bit pipeline, Strict Bit-Perfect & Spatial Audio", "bit perfect bit-perfect hires hi-res 64-bit sample rate follow track quality lossless resampling per route spatial immersive multichannel surround", Icons.Default.HighQuality, SettingsPage.AUDIO_QUALITY),
@@ -412,6 +457,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Metadata & Identification", "Music Library", "Online metadata/artwork lookup, audio fingerprint consent & AcoustID key", "metadata artwork cover itunes deezer musicbrainz lookup fingerprint acoustid recognition consent identify", Icons.Default.Fingerprint, SettingsPage.LIBRARY_METADATA),
 
             // 5 — Lyrics & Translation
+            SettingsSearchEntry("Lyrics Customization", "Lyrics & Translation", "Animation style, colored lyrics, live sweep, alignment & background blur", "lyrics animation apple sing waterfall aurora sweep kinetic pop typewriter color alignment left center right background blur simple", Icons.Default.Lyrics, SettingsPage.LYRICS_CUSTOMIZATION),
             SettingsSearchEntry("Lyrics Sources", "Lyrics & Translation", "Online synced lyrics & provider priority (lrc.red, Better Lyrics, LRCLIB, AMLL)", "lyrics provider lrclib lrc.red better lyrics amll ttml synced online priority", Icons.Default.Lyrics, SettingsPage.LYRICS_SOURCES),
             SettingsSearchEntry("Translation & Romanization", "Lyrics & Translation", "Preferred language, auto-translate, auto-romanize & AI BYOK providers", "translate translation romanize language bilingual mlkit ai gemini groq openrouter claude ollama", Icons.Default.Translate, SettingsPage.LYRICS_TRANSLATION),
             SettingsSearchEntry("Offline Language Packs", "Lyrics & Translation", "Download or remove ~30 MB offline ML Kit translation packs", "offline language packs download remove mlkit storage", Icons.Default.Translate, SettingsPage.LYRICS_LANGUAGE_PACKS),
@@ -423,21 +469,32 @@ fun SettingsScreen(
             SettingsSearchEntry("Permissions & Background Access", "Accounts & Data", "Unrestricted background battery, storage folders & exclusive USB permission", "permissions storage battery optimization unrestricted autostart usb host exclusive", Icons.Default.Security, SettingsPage.DATA_PERMISSIONS),
 
             // 7 — About & Support
-        SettingsSearchEntry("App Updates", "About & Support", "Stable & Beta channels, GitHub Releases OTA, checksum & signature verification", "update updates ota beta stable channel version release download install github", Icons.Default.SystemUpdate, SettingsPage.ABOUT_UPDATES),
-        SettingsSearchEntry("Legal, Privacy & Notices", "About & Support", "Local-first privacy policy, open-source licenses, fonts & lyrics attributions", "legal privacy policy license open source notices attribution fonts ofl autoeq media3 oboe", Icons.Default.Gavel, SettingsPage.ABOUT_LEGAL),
-            SettingsSearchEntry("About VinChord", "About & Support", "Version, build number, architecture & offline-first statement", "about vinchord version build info", Icons.Default.Info, SettingsPage.ABOUT_APP),
-            SettingsSearchEntry("Diagnostics & Logs", "About & Support", "Live audio & system logs, export .txt, copy logs & safe diagnostics", "logs diagnostics export copy txt telemetry", Icons.Default.BugReport, SettingsPage.ABOUT_LOGS),
-            SettingsSearchEntry("Help & Feedback", "About & Support", "Report an issue on GitHub & open repository", "support help feedback github issue bug report repo", Icons.Default.Info, SettingsPage.ABOUT_SUPPORT),
-            SettingsSearchEntry("Intro & Onboarding", "About & Support", "Replay first-boot intro & preview first-boot splash animation", "onboarding intro tutorial first time setup splash animation preview", Icons.Default.RocketLaunch, SettingsPage.ABOUT_ONBOARDING),
-            SettingsSearchEntry("Developer Tools", "About & Support", "Window class, viewport, fold posture & signal path shortcut", "developer tools diagnostics debug viewport fold posture", Icons.Default.Code, SettingsPage.ABOUT_DEV_TOOLS)
+        SettingsSearchEntry("App Updates", "Settings", "Stable & Beta channels, GitHub Releases OTA, checksum & signature verification", "update updates ota beta stable channel version release download install github", Icons.Default.SystemUpdate, SettingsPage.ABOUT_UPDATES),
+        SettingsSearchEntry("Credits, Legal & Privacy", "About App", "Local-first privacy policy, open-source licenses, fonts & lyrics attributions", "legal privacy policy license open source notices attribution fonts ofl autoeq media3 oboe", Icons.Default.Gavel, SettingsPage.ABOUT_LEGAL),
+            SettingsSearchEntry("About VinChord", "About App", "Version, build number, architecture & offline-first statement", "about vinchord version build info", Icons.Default.Info, SettingsPage.ABOUT_APP),
+            SettingsSearchEntry("Diagnostics & Logs", "About App", "Live audio & system logs, export .txt, copy logs & safe diagnostics", "logs diagnostics export copy txt telemetry", Icons.Default.BugReport, SettingsPage.ABOUT_LOGS),
+            SettingsSearchEntry("Help & Feedback", "About App", "Report an issue on GitHub & open repository", "support help feedback github issue bug report repo", Icons.Default.Info, SettingsPage.ABOUT_SUPPORT),
+            SettingsSearchEntry("Intro & Onboarding", "About App", "Replay first-boot intro & preview first-boot splash animation", "onboarding intro tutorial first time setup splash animation preview", Icons.Default.RocketLaunch, SettingsPage.ABOUT_ONBOARDING),
+            SettingsSearchEntry("Developer Tools", "About App", "Window class, viewport, fold posture & signal path shortcut", "developer tools diagnostics debug viewport fold posture", Icons.Default.Code, SettingsPage.ABOUT_DEV_TOOLS)
         )
     }
     val pageStateHolder = rememberSaveableStateHolder()
+    val settingsHazeState = remember { HazeState() }
+    val settingsLiquidBackdrop = rememberLayerBackdrop()
+    val isSettingsGlass = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    CompositionLocalProvider(
+        LocalQuietGlassHazeState provides settingsHazeState,
+        LocalLiquidGlassBackdrop provides if (isSettingsGlass) settingsLiquidBackdrop else null
+    ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .hazeSource(state = settingsHazeState)
+            .then(if (isSettingsGlass) Modifier.layerBackdrop(settingsLiquidBackdrop) else Modifier)
     ) {
         LinerCurtainHost(
             targetState = currentPage,
@@ -505,7 +562,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                IconButton(
+                                VinylBackButton(
                                     onClick = {
                                         if (page != SettingsPage.HUB) {
                                             currentPage = page.parent ?: SettingsPage.HUB
@@ -513,10 +570,8 @@ fun SettingsScreen(
                                             onBack()
                                         }
                                     },
-                                    modifier = Modifier.offset(x = (-10).dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                                }
+                                    modifier = Modifier.padding(end = 10.dp)
+                                )
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -594,6 +649,13 @@ fun SettingsScreen(
                                     val lyricsSummary = if (settings.onlineLyricsEnabled) "Online Lyrics · ${settings.preferredTranslationLanguage.uppercase()}" else "Local Lyrics Only"
                                     val dataSummary = if (isIgnoringBatteryOptimizations(settingsContext)) "Battery Unrestricted · Backup & Cache" else "Scrobbling, Backup, Cache & Permissions"
 
+                                    val mainUpdateUi = updateManager?.uiState?.collectAsState()?.value
+                                    val mainUpdateSummary = when (val res = mainUpdateUi?.checkResult) {
+                                        is UpdateCheckResult.UpdateAvailable ->
+                                            "Update available: v${res.manifest.versionName} (${res.manifest.channel.label})"
+                                        else ->
+                                            "${mainUpdateUi?.selectedChannel?.label ?: "Stable"} channel · Check GitHub Releases"
+                                    }
                                     val categories = listOf(
                                         SettingsNavItem(Icons.Default.GraphicEq, "Audio & Sound", audioSummary) { currentPage = SettingsPage.CAT_AUDIO },
                                         SettingsNavItem(Icons.Default.PlayCircle, "Playback & Controls", playbackSummary) { currentPage = SettingsPage.CAT_PLAYBACK },
@@ -601,7 +663,8 @@ fun SettingsScreen(
                                         SettingsNavItem(Icons.Default.LibraryMusic, "Music Library", librarySummary) { currentPage = SettingsPage.CAT_LIBRARY },
                                         SettingsNavItem(Icons.Default.Lyrics, "Lyrics & Translation", lyricsSummary) { currentPage = SettingsPage.CAT_LYRICS },
                                         SettingsNavItem(Icons.Default.Security, "Accounts & Data", dataSummary) { currentPage = SettingsPage.CAT_DATA },
-                                        SettingsNavItem(Icons.Default.Info, "About & Support", "Version ${BuildConfig.VERSION_NAME} · Diagnostics & Logs") { currentPage = SettingsPage.CAT_ABOUT }
+                                        SettingsNavItem(Icons.Default.SystemUpdate, "App Updates", mainUpdateSummary) { currentPage = SettingsPage.ABOUT_UPDATES },
+                                        SettingsNavItem(Icons.Default.Info, "About App", "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Credits & GitHub") { currentPage = SettingsPage.ABOUT_APP }
                                     )
                                     SettingsCategoryMenu(
                                         items = categories,
@@ -820,11 +883,10 @@ fun SettingsScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Switch(
+                                            ToggleSquashSwitch(
                                                 checked = settings.spatialAudioEnabled && spatialCaps.deviceSupported,
                                                 onCheckedChange = audioCallbacks.onSpatialAudioEnabledChanged,
-                                                enabled = spatialCaps.deviceSupported,
-                                                colors = vinylSwitchColors()
+                                                enabled = spatialCaps.deviceSupported
                                             )
                                         }
                                         StatusLine("Device Support", spatialCaps.summaryLabel)
@@ -837,7 +899,7 @@ fun SettingsScreen(
                                         audioCallbacks.onRestoreFidelityDefaults()
                                         audioCallbacks.onRestoreBitPerfectDefaults()
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Reset Quality & Output Defaults")
                                 }
@@ -957,11 +1019,13 @@ fun SettingsScreen(
                                     ) {
                                         OutlinedButton(
                                             onClick = { showEqStudioFromSettings = true },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Open EQ Studio (10/15/31-Band & Parametric)", textAlign = TextAlign.Center)
                                         }
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                        var preampSlider by remember(settings.dspPreampDb) { mutableStateOf(settings.dspPreampDb) }
+                                        var preampCommitMs by remember { mutableStateOf(0L) }
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -970,14 +1034,25 @@ fun SettingsScreen(
                                             ) {
                                                 Text("Preamp Gain", style = MaterialTheme.typography.titleSmall)
                                                 Text(
-                                                    text = String.format("%+.1f dB", settings.dspPreampDb),
+                                                    text = String.format("%+.1f dB", preampSlider),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
                                             VinChordSlider(
-                                                value = settings.dspPreampDb,
-                                                onValueChange = audioCallbacks.onDspPreampChanged,
+                                                value = preampSlider,
+                                                onValueChange = { v ->
+                                                    preampSlider = v
+                                                    val now = android.os.SystemClock.elapsedRealtime()
+                                                    if (now - preampCommitMs >= 120L) {
+                                                        preampCommitMs = now
+                                                        audioCallbacks.onDspPreampChanged(v)
+                                                    }
+                                                },
+                                                onValueChangeFinished = {
+                                                    preampCommitMs = android.os.SystemClock.elapsedRealtime()
+                                                    audioCallbacks.onDspPreampChanged(preampSlider)
+                                                },
                                                 valueRange = -12f..12f
                                             )
                                         }
@@ -997,7 +1072,9 @@ fun SettingsScreen(
                                         modifier = Modifier.padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        val balPct = (settings.balance * 100f).roundToInt()
+                                        var balSlider by remember(settings.balance) { mutableStateOf(settings.balance) }
+                                        var balCommitMs by remember { mutableStateOf(0L) }
+                                        val balPct = (balSlider * 100f).roundToInt()
                                         val balLabel = when {
                                             balPct == 0 -> "Center"
                                             balPct < 0 -> "${-balPct}% Left"
@@ -1017,8 +1094,19 @@ fun SettingsScreen(
                                                 )
                                             }
                                             VinChordSlider(
-                                                value = settings.balance,
-                                                onValueChange = audioCallbacks.onBalanceChanged,
+                                                value = balSlider,
+                                                onValueChange = { v ->
+                                                    balSlider = v
+                                                    val now = android.os.SystemClock.elapsedRealtime()
+                                                    if (now - balCommitMs >= 120L) {
+                                                        balCommitMs = now
+                                                        audioCallbacks.onBalanceChanged(v)
+                                                    }
+                                                },
+                                                onValueChangeFinished = {
+                                                    balCommitMs = android.os.SystemClock.elapsedRealtime()
+                                                    audioCallbacks.onBalanceChanged(balSlider)
+                                                },
                                                 valueRange = -1f..1f
                                             )
                                         }
@@ -1048,7 +1136,7 @@ fun SettingsScreen(
 
                                 OutlinedButton(
                                     onClick = audioCallbacks.onRestoreSoundShapingDefaults,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Restore Sound-Shaping Defaults", textAlign = TextAlign.Center)
                                 }
@@ -1070,21 +1158,47 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
-                                Text("ReplayGain Preamp (${String.format("%+.1f dB", settings.replayGainPreampDb)})", style = MaterialTheme.typography.titleMedium)
+                                var rgPreampSlider by remember(settings.replayGainPreampDb) { mutableStateOf(settings.replayGainPreampDb) }
+                                var rgPreampCommitMs by remember { mutableStateOf(0L) }
+                                Text("ReplayGain Preamp (${String.format("%+.1f dB", rgPreampSlider)})", style = MaterialTheme.typography.titleMedium)
                                 VinChordSlider(
-                                    value = settings.replayGainPreampDb,
-                                    onValueChange = audioCallbacks.onReplayGainPreampChanged,
+                                    value = rgPreampSlider,
+                                    onValueChange = { v ->
+                                        rgPreampSlider = v
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - rgPreampCommitMs >= 120L) {
+                                            rgPreampCommitMs = now
+                                            audioCallbacks.onReplayGainPreampChanged(v)
+                                        }
+                                    },
+                                    onValueChangeFinished = {
+                                        rgPreampCommitMs = android.os.SystemClock.elapsedRealtime()
+                                        audioCallbacks.onReplayGainPreampChanged(rgPreampSlider)
+                                    },
                                     valueRange = -6f..6f
                                 )
-                                Text("Fallback Gain for Untagged Tracks (${String.format("%+.1f dB", settings.replayGainFallbackDb)})", style = MaterialTheme.typography.titleMedium)
+                                var rgFallbackSlider by remember(settings.replayGainFallbackDb) { mutableStateOf(settings.replayGainFallbackDb) }
+                                var rgFallbackCommitMs by remember { mutableStateOf(0L) }
+                                Text("Fallback Gain for Untagged Tracks (${String.format("%+.1f dB", rgFallbackSlider)})", style = MaterialTheme.typography.titleMedium)
                                 VinChordSlider(
-                                    value = settings.replayGainFallbackDb,
-                                    onValueChange = audioCallbacks.onReplayGainFallbackChanged,
+                                    value = rgFallbackSlider,
+                                    onValueChange = { v ->
+                                        rgFallbackSlider = v
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - rgFallbackCommitMs >= 120L) {
+                                            rgFallbackCommitMs = now
+                                            audioCallbacks.onReplayGainFallbackChanged(v)
+                                        }
+                                    },
+                                    onValueChangeFinished = {
+                                        rgFallbackCommitMs = android.os.SystemClock.elapsedRealtime()
+                                        audioCallbacks.onReplayGainFallbackChanged(rgFallbackSlider)
+                                    },
                                     valueRange = -6f..6f
                                 )
                                 OutlinedButton(
                                     onClick = audioCallbacks.onRestoreLoudnessDefaults,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Restore Loudness Defaults")
                                 }
@@ -1135,7 +1249,7 @@ fun SettingsScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { currentPage = SettingsPage.ABOUT_LOGS },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Open Audio Logs & Diagnostic Export")
                                 }
@@ -1234,7 +1348,7 @@ fun SettingsScreen(
                                 )
                                 OutlinedButton(
                                     onClick = audioCallbacks.onRestoreInterruptionDefaults,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Restore Interruption Defaults")
                                 }
@@ -1290,7 +1404,7 @@ fun SettingsScreen(
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        OutlinedTextField(
+                                        FluidCursorOutlinedTextField(
                                             value = newQueueName,
                                             onValueChange = { newQueueName = it },
                                             placeholder = { Text("Queue name (e.g. Late Night Vinyl)") },
@@ -1315,7 +1429,7 @@ fun SettingsScreen(
                                                     }
                                                 }
                                             },
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                         ) { Text("Save Current Queue Slot") }
                                     }
                                 }
@@ -1360,10 +1474,10 @@ fun SettingsScreen(
                                                                 }
                                                             }
                                                         }
-                                                    }
+                                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                                 ) { Text("Load") }
                                                 TextButton(
-                                                    onClick = { appContainer.multiQueueManager.deleteSlot(slot.id) }
+                                                    onClick = { appContainer.multiQueueManager.deleteSlot(slot.id) }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                                 ) { Text("Delete") }
                                             }
                                         }
@@ -1385,7 +1499,7 @@ fun SettingsScreen(
                             // =========================================================================
                             SettingsPage.CAT_APPEARANCE -> {
                                 val items = listOf(
-                                    SettingsNavItem(Icons.Default.Palette, "Theme & Display", "${when (settings.themeMode) { ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.AMOLED -> "AMOLED"; ThemeMode.SYSTEM -> "System" }} · ${if (settings.highRefreshRate) "Peak Refresh Rate" else "Standard Refresh"}") { currentPage = SettingsPage.APPEARANCE_THEME },
+                                    SettingsNavItem(Icons.Default.Palette, "Theme & Display", "${when (settings.themeMode) { ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.AMOLED -> "AMOLED"; ThemeMode.SYSTEM -> "System" }} · ${settings.glassSurfaceStyle.label} · ${if (settings.highRefreshRate) "Peak Refresh Rate" else "Standard Refresh"}") { currentPage = SettingsPage.APPEARANCE_THEME },
                                     SettingsNavItem(Icons.Default.FontDownload, "Typography", "Title: ${settings.titleFont.label} · Body: ${settings.uiTextFont.label}") { currentPage = SettingsPage.APPEARANCE_TYPOGRAPHY },
                                     SettingsNavItem(Icons.Default.Vibration, "Motion & Player Visuals", "${if (settings.reducedMotion) "Reduced Motion" else "${(settings.animationIntensity.coerceIn(0f, 1f) * 100).roundToInt()}% intensity"} · Sleeve behavior") { currentPage = SettingsPage.APPEARANCE_MOTION },
                                     SettingsNavItem(Icons.Default.Home, "Home Screen", "${settings.heroCarouselStyle.title} · ${settings.heroCarouselMode.title}") { currentPage = SettingsPage.APPEARANCE_HOME },
@@ -1411,6 +1525,24 @@ fun SettingsScreen(
                                             selected = settings.themeMode == mode,
                                             onClick = { onThemeModeChanged(mode) },
                                             label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                SettingsSectionHeading("Glass & Floating Surfaces")
+                                Text(
+                                    text = settings.glassSurfaceStyle.subtitle + " (only affects floating glass elements, not the main UI theme).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    GlassSurfaceStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = settings.glassSurfaceStyle == style,
+                                            onClick = { onGlassSurfaceStyleChanged(style) },
+                                            label = { Text(style.label) }
                                         )
                                     }
                                 }
@@ -1494,7 +1626,107 @@ fun SettingsScreen(
                                     checked = settings.parallaxDepthEnabled && !settings.reducedMotion,
                                     onCheckedChange = onParallaxDepthChanged
                                 )
-                                SettingsSectionHeading("Vinyl")
+                                SettingsSectionHeading("Player Stage & Discs")
+                                val rawStageAccent = LocalVinylDynamicAccent.current
+                                val isStageLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                                val stageAccent = if (isStageLight && rawStageAccent.luminance() > 0.48f) {
+                                    lerp(rawStageAccent, MaterialTheme.colorScheme.onSurface, 0.44f)
+                                } else {
+                                    rawStageAccent
+                                }
+                                Text("Player Stage Theme", style = MaterialTheme.typography.titleMedium)
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        PlayerStageTheme.entries.forEach { stage ->
+                                            val selected = settings.playerStageTheme == stage
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) stageAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) stageAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onPlayerStageThemeChanged(stage) }
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                    Text(
+                                                        text = stage.label,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                        color = if (selected) stageAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = stage.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text("Disc Material", style = MaterialTheme.typography.titleMedium)
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        DiscMaterial.entries.forEach { mat ->
+                                            val selected = settings.discMaterial == mat
+                                            val swatchColor = when (mat) {
+                                                DiscMaterial.OBSIDIAN_VINYL -> Color(0xFF141418)
+                                                DiscMaterial.ALBUM_WAX -> rawStageAccent
+                                                DiscMaterial.SPLATTER_PRESSING -> lerp(rawStageAccent, Color(0xFF141418), 0.35f)
+                                                DiscMaterial.SILVER_CD -> Color(0xFFCBD5E1)
+                                                DiscMaterial.GOLD_RECORD -> Color(0xFFD97706)
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) stageAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) stageAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onDiscMaterialChanged(mat) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColor)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = mat.label,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                            color = if (selected) stageAccent else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = mat.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Text("Pause Sleeve Behavior", style = MaterialTheme.typography.titleMedium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(
@@ -1924,7 +2156,7 @@ fun SettingsScreen(
                             // 4.1 Local Folders & Scanning
                             SettingsPage.LIBRARY_LOCAL -> {
                                 SettingsSectionHeading("Folders")
-                                OutlinedButton(onClick = onAddSafFolder, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onAddSafFolder, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Add Music Folder (${settings.safFolderUris.size} linked)")
                                 }
                                 if (settings.safFolderUris.isEmpty()) {
@@ -1942,7 +2174,7 @@ fun SettingsScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                                IconButton(onClick = { onRemoveSafFolder(uriStr) }, modifier = Modifier.size(28.dp)) {
+                                                IconButton(onClick = { onRemoveSafFolder(uriStr) }, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.Close, contentDescription = "Remove folder", modifier = Modifier.size(16.dp))
                                                 }
                                             }
@@ -1950,15 +2182,15 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                                OutlinedButton(onClick = { currentPage = SettingsPage.DATA_PERMISSIONS }, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = { currentPage = SettingsPage.DATA_PERMISSIONS }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Manage Folder & Background Access")
                                 }
 
                                 SettingsSectionHeading("Scan")
-                                OutlinedButton(onClick = onScanSelectedFolders, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onScanSelectedFolders, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text(if (settings.safFolderUris.isNotEmpty()) "Scan Selected Folders" else "Rescan Library")
                                 }
-                                OutlinedButton(onClick = onScanWholeStorage, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onScanWholeStorage, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Scan Whole Android Storage (Skip Already Added)")
                                 }
                                 SettingsInfoBanner("VinChord deduplicates tracks across SAF folders and MediaStore automatically so albums never appear twice.")
@@ -2000,7 +2232,7 @@ fun SettingsScreen(
                                     checked = settings.fingerprintConsentGiven,
                                     onCheckedChange = onFingerprintConsentChanged
                                 )
-                                OutlinedTextField(
+                                FluidCursorOutlinedTextField(
                                     value = acoustKeyDraft,
                                     onValueChange = { acoustKeyDraft = it },
                                     label = { Text("Optional AcoustID API Key") },
@@ -2009,7 +2241,7 @@ fun SettingsScreen(
                                 )
                                 OutlinedButton(
                                     onClick = { onAcoustIdKeySaved(acoustKeyDraft.trim()) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Save AcoustID Key")
                                 }
@@ -2020,6 +2252,11 @@ fun SettingsScreen(
                             // =========================================================================
                             SettingsPage.CAT_LYRICS -> {
                                 val items = listOf(
+                                    SettingsNavItem(
+                                        Icons.Default.Lyrics,
+                                        "Lyrics Customization",
+                                        "${settings.lyricsAnimationStyle.label} · ${settings.lyricsColorMode.label} · ${settings.lyricsAlignment.label}"
+                                    ) { currentPage = SettingsPage.LYRICS_CUSTOMIZATION },
                                     SettingsNavItem(Icons.Default.Lyrics, "Lyrics Sources", if (settings.onlineLyricsEnabled) "Online providers & priority order" else "Local tags & sidecars only") { currentPage = SettingsPage.LYRICS_SOURCES },
                                     SettingsNavItem(Icons.Default.Translate, "Translation & Romanization", "${settings.preferredTranslationLanguage.uppercase()} · ${if (settings.autoTranslateLyrics) "Auto-translate On" else "On-demand"}") { currentPage = SettingsPage.LYRICS_TRANSLATION },
                                     SettingsNavItem(Icons.Default.Translate, "Offline Language Packs", "Download or remove ~30 MB ML Kit language packs") { currentPage = SettingsPage.LYRICS_LANGUAGE_PACKS }
@@ -2029,6 +2266,286 @@ fun SettingsScreen(
                                     useTwoColumns = settingsAdaptive.useNavRail || settingsAdaptive.isTabletPortrait,
                                     columnGap = if (settingsAdaptive.isHorizontalFoldable) settingsAdaptive.effectiveHingeGapDp else 12.dp
                                 )
+                            }
+
+                            // 5.0 Lyrics Customization
+                            SettingsPage.LYRICS_CUSTOMIZATION -> {
+                                val rawCustomAccent = LocalVinylDynamicAccent.current
+                                val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+                                val customAccent = if (isLightSurface && rawCustomAccent.luminance() > 0.48f) {
+                                    lerp(rawCustomAccent, MaterialTheme.colorScheme.onSurface, 0.44f)
+                                } else {
+                                    rawCustomAccent
+                                }
+                                SettingsSectionHeading("Lyrics Display Mode")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text(
+                                            text = "Switch between classic scrolling lines, neon wireframes, poster stacks, or particle/matrix swarms.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        LyricsDisplayMode.entries.forEach { mode ->
+                                            val selected = settings.lyricsDisplayMode == mode
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onLyricsDisplayModeChanged(mode) }
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                    Text(
+                                                        text = mode.label,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                        color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = mode.subtitle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Animation Style")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = "Choose how active lyrics animate during playback.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    LyricsAnimationStyle.entries.forEach { style ->
+                                        val selected = settings.lyricsAnimationStyle == style
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsAnimationStyleChanged(style) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = style.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = style.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Lyrics Color & Live Sweep")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    LyricsColorMode.entries.forEach { mode ->
+                                        val selected = settings.lyricsColorMode == mode
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsColorModeChanged(mode) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = mode.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = mode.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Color Combinations (Tonal & Sweep)")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        LyricsColorPalette.entries.forEach { palette ->
+                                            val selected = settings.lyricsColorPalette == palette
+                                            val swatches = when (palette) {
+                                                LyricsColorPalette.ALBUM_TONAL -> listOf(
+                                                    lerp(rawCustomAccent, Color.White, 0.52f),
+                                                    rawCustomAccent,
+                                                    lerp(rawCustomAccent, Color(0xFF14110F), 0.32f)
+                                                )
+                                                LyricsColorPalette.SOLAR_GOLD -> listOf(Color(0xFFFFF4C2), Color(0xFFFFD54F), Color(0xFFFFA726))
+                                                LyricsColorPalette.OCEAN_MIST -> listOf(Color(0xFFCFFAFE), Color(0xFF67E8F9), Color(0xFF38BDF8))
+                                                LyricsColorPalette.ROSE_VELVET -> listOf(Color(0xFFFFE4E6), Color(0xFFFDA4AF), Color(0xFFFB7185))
+                                                LyricsColorPalette.EMERALD_GLOW -> listOf(Color(0xFFD1FAE5), Color(0xFF6EE7B7), Color(0xFF34D399))
+                                                LyricsColorPalette.VIOLET_DUSK -> listOf(Color(0xFFEDE9FE), Color(0xFFC4B5FD), Color(0xFFA78BFA))
+                                                LyricsColorPalette.SPECTRUM -> listOf(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFF34D399))
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 3.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { onLyricsColorPaletteChanged(palette) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = palette.label,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                            color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = palette.subtitle,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        swatches.forEach { dotColor ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(14.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(dotColor)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Text Alignment")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LyricsAlignment.entries.forEach { align ->
+                                            val selected = settings.lyricsAlignment == align
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) customAccent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.2.dp else 0.75.dp,
+                                                    color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { onLyricsAlignmentChanged(align) }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(vertical = 10.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = align.label,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    }
+                                }
+
+                                SettingsSectionHeading("Lyrics Background & Blur")
+                                SettingsGroupedSection {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    LyricsBackgroundStyle.entries.forEach { bg ->
+                                        val selected = settings.lyricsBackgroundStyle == bg
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) customAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(
+                                                width = if (selected) 1.2.dp else 0.75.dp,
+                                                color = if (selected) customAccent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 3.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onLyricsBackgroundStyleChanged(bg) }
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                Text(
+                                                    text = bg.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) customAccent else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = bg.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        ToggleRow(
+                                            title = "Blur Inactive Lyrics",
+                                            subtitle = "Soft depth-of-field blur on past & upcoming lines",
+                                            checked = settings.lyricsBlurInactive,
+                                            onCheckedChange = onLyricsBlurInactiveChanged
+                                        )
+                                    }
+                                    }
+                                }
                             }
 
                             // 5.1 Lyrics Sources
@@ -2124,7 +2641,7 @@ fun SettingsScreen(
                                             onCheckedChange = { lbEnabled = it }
                                         )
                                         if (lbEnabled) {
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lbToken,
                                                 onValueChange = { lbToken = it },
                                                 label = { Text("ListenBrainz User Token") },
@@ -2152,14 +2669,14 @@ fun SettingsScreen(
                                             onCheckedChange = { lfmEnabled = it }
                                         )
                                         if (lfmEnabled) {
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmKey,
                                                 onValueChange = { lfmKey = it },
                                                 label = { Text("Last.fm API Key") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmSecret,
                                                 onValueChange = { lfmSecret = it },
                                                 label = { Text("Last.fm API Secret") },
@@ -2167,7 +2684,7 @@ fun SettingsScreen(
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
+                                            FluidCursorOutlinedTextField(
                                                 value = lfmSession,
                                                 onValueChange = { lfmSession = it },
                                                 label = { Text("Last.fm Session Key (sk)") },
@@ -2197,12 +2714,12 @@ fun SettingsScreen(
                                             )
                                         },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                     ) { Text("Save Settings", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     OutlinedButton(
                                         onClick = { appContainer.scrobbleManager.flushOfflineQueueAsync() },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                     ) { Text("Sync Queue (${scrobbleState.queuedCount})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
@@ -2381,22 +2898,22 @@ fun SettingsScreen(
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     OutlinedButton(
                                                         onClick = { exportBackupLauncher.launch("vinchord_backup.vinbackup") },
-                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Export Backup", maxLines = 1, textAlign = TextAlign.Center) }
                                                     OutlinedButton(
                                                         onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Restore Backup", maxLines = 1, textAlign = TextAlign.Center) }
                                                 }
                                             } else {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                                     OutlinedButton(
                                                         onClick = { exportBackupLauncher.launch("vinchord_backup.vinbackup") },
-                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Export Backup", maxLines = 1, textAlign = TextAlign.Center) }
                                                     OutlinedButton(
                                                         onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Restore Backup", maxLines = 1, textAlign = TextAlign.Center) }
                                                 }
                                             }
@@ -2423,22 +2940,22 @@ fun SettingsScreen(
                                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                                     OutlinedButton(
                                                         onClick = { exportM3uLauncher.launch("vinchord_playlist.m3u8") },
-                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Export .m3u8", maxLines = 1, textAlign = TextAlign.Center) }
                                                     OutlinedButton(
                                                         onClick = { importM3uLauncher.launch(arrayOf("audio/x-mpegurl", "text/*", "*/*")) },
-                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Import .m3u8", maxLines = 1, textAlign = TextAlign.Center) }
                                                 }
                                             } else {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                                     OutlinedButton(
                                                         onClick = { exportM3uLauncher.launch("vinchord_playlist.m3u8") },
-                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Export .m3u8", maxLines = 1, textAlign = TextAlign.Center) }
                                                     OutlinedButton(
                                                         onClick = { importM3uLauncher.launch(arrayOf("audio/x-mpegurl", "text/*", "*/*")) },
-                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                                                     ) { Text("Import .m3u8", maxLines = 1, textAlign = TextAlign.Center) }
                                                 }
                                             }
@@ -2468,7 +2985,7 @@ fun SettingsScreen(
                                         onClearLyricsCache()
                                         cacheClearedNotice = "Cleared downloaded lyrics cache."
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Clear Lyrics Cache")
                                 }
@@ -2480,7 +2997,7 @@ fun SettingsScreen(
                                         appContainer.lyricsTranslationManager.clearTranslationCache()
                                         cacheClearedNotice = "Cleared translation & romanization cache."
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Clear Translation & Romanization Cache")
                                 }
@@ -2519,13 +3036,13 @@ fun SettingsScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { requestIgnoreBatteryOptimizations(settingsContext) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text(if (batteryUnrestricted) "Re-check Android Battery Exemption" else "Allow Unrestricted Background Battery")
                                 }
                                 OutlinedButton(
                                     onClick = { openOemBackgroundBatterySettings(settingsContext) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Open ${oemManufacturerLabel()} Battery & Auto-Start Settings")
                                 }
@@ -2540,10 +3057,10 @@ fun SettingsScreen(
                                         StatusLine("USB Host Access", if (audioOutputStatus.route.isUsb) "USB DAC detected" else "Requested when DAC connects")
                                     }
                                 }
-                                OutlinedButton(onClick = onAddSafFolder, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onAddSafFolder, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Manage Music Folder Access")
                                 }
-                                OutlinedButton(onClick = audioCallbacks.onRequestUsbPermission, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = audioCallbacks.onRequestUsbPermission, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Request Exclusive USB Permission")
                                 }
 
@@ -2587,11 +3104,14 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // 7.1 About VinChord
+                            // 7.1 About App (App Info, Developer Profile w/ Permanent Cached GitHub Avatar, Repo & Support)
                             SettingsPage.ABOUT_APP -> {
+                                val aboutAppContext = LocalContext.current
+                                val aboutAccent = LocalVinylDynamicAccent.current
+
                                 SettingsGroupedSection {
                                     Column(
-                                        modifier = Modifier.padding(14.dp),
+                                        modifier = Modifier.padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text("VinChord ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -2606,6 +3126,91 @@ fun SettingsScreen(
                                     }
                                 }
 
+                                // Developer & GitHub Repository Card with permanently cached GitHub profile picture
+                                SettingsGroupedSection {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            PermanentCachedGitHubAvatar(
+                                                username = "ggpandas-netizen",
+                                                size = 60.dp
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "ggpandas-netizen",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = "Creator & Maintainer of VinChord",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "github.com/ggpandas-netizen",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = aboutAccent
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        aboutAppContext.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ggpandas-netizen"))
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .vinylBouncyTouch(pressedScale = 0.94f, inScrollContainer = true)
+                                            ) {
+                                                Text("GitHub Profile", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        aboutAppContext.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ggpandas-netizen/VinChord"))
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .vinylBouncyTouch(pressedScale = 0.94f, inScrollContainer = true)
+                                            ) {
+                                                Text("VinChord Repo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Credits, Diagnostics, Help, Onboarding & Developer Tools
+                                SettingsCategoryMenu(
+                                    items = listOf(
+                                        SettingsNavItem(Icons.Default.Gavel, "Credits, Legal & Privacy", "Open-source libraries, kyant0 Liquid Glass, fonts & privacy") { currentPage = SettingsPage.ABOUT_LEGAL },
+                                        SettingsNavItem(Icons.Default.BugReport, "Diagnostics & Logs", "Live audio/system logs, export .txt & safe diagnostics") { currentPage = SettingsPage.ABOUT_LOGS },
+                                        SettingsNavItem(Icons.Default.Info, "Help & Feedback", "Report an issue & open GitHub repository") { currentPage = SettingsPage.ABOUT_SUPPORT },
+                                        SettingsNavItem(Icons.Default.RocketLaunch, "Intro & Onboarding", "Replay first-boot intro & preview splash animation") { currentPage = SettingsPage.ABOUT_ONBOARDING },
+                                        SettingsNavItem(Icons.Default.Code, "Developer Tools", "Viewport, fold posture & live signal path shortcut") { currentPage = SettingsPage.ABOUT_DEV_TOOLS }
+                                    ),
+                                    useTwoColumns = settingsAdaptive.useNavRail || settingsAdaptive.isTabletPortrait,
+                                    columnGap = if (settingsAdaptive.isHorizontalFoldable) settingsAdaptive.effectiveHingeGapDp else 12.dp
+                                )
                             }
 
                             // 7.2 Diagnostics & Logs
@@ -2653,7 +3258,7 @@ fun SettingsScreen(
                                             TextButton(onClick = {
                                                 VinChordLogger.clear()
                                                 logsExportStatus = "Logs cleared"
-                                            }) {
+                                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                                 Text("Clear", maxLines = 1, softWrap = false)
                                             }
                                         }
@@ -2683,7 +3288,7 @@ fun SettingsScreen(
                                             OutlinedButton(
                                                 onClick = { exportLogsLauncher.launch("VinChord_Logs_Build${BuildConfig.VERSION_CODE}.txt") },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 Text("Export .txt", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                             }
@@ -2698,7 +3303,7 @@ fun SettingsScreen(
                                                     logsExportStatus = "Logs copied to clipboard"
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 Text("Copy Logs", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                             }
@@ -2717,7 +3322,7 @@ fun SettingsScreen(
                                         clipboard.setText(AnnotatedString(audioOutputStatus.buildSafeDiagnostics()))
                                         diagCopied = true
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text(if (diagCopied) "Safe Audio Diagnostics Copied" else "Copy Safe Audio Diagnostics")
                                 }
@@ -2741,7 +3346,7 @@ fun SettingsScreen(
                                             }
                                         },
                                         enabled = hasCrashLog,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Text(
                                             if (hasCrashLog) "Copy Last Crash Report" else "No Crashes Recorded",
@@ -2756,7 +3361,7 @@ fun SettingsScreen(
                                                 OfflineCrashRecorder.clearCrashReports(crashContext)
                                                 hasCrashLog = false
                                                 crashStatusMsg = "Crash log cleared"
-                                            }
+                                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Clear")
                                         }
@@ -2772,7 +3377,7 @@ fun SettingsScreen(
 
                                 OutlinedButton(
                                     onClick = { currentPage = SettingsPage.AUDIO_SIGNAL_PATH },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Inspect Live Signal Path & Status")
                                 }
@@ -2786,7 +3391,7 @@ fun SettingsScreen(
                                         val url = "https://github.com/ggpandas-netizen/VinChord/issues/new"
                                         runCatching { supportContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Report an Issue on GitHub")
                                 }
@@ -2795,7 +3400,7 @@ fun SettingsScreen(
                                         val url = "https://github.com/ggpandas-netizen/VinChord"
                                         runCatching { supportContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Open GitHub Repository")
                                 }
@@ -2804,10 +3409,10 @@ fun SettingsScreen(
 
                             // 7.4 Intro & Onboarding (Single Canonical Home for Splash Preview)
                             SettingsPage.ABOUT_ONBOARDING -> {
-                                OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Replay First-Boot Intro & Folder Setup")
                                 }
-                                OutlinedButton(onClick = onPreviewFirstBootSplash, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onPreviewFirstBootSplash, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Preview First-Boot Splash Animation")
                                 }
                             }
@@ -2827,7 +3432,7 @@ fun SettingsScreen(
                                         StatusLine("Reduced Motion", if (settings.reducedMotion) "Enabled" else "Off")
                                     }
                                 }
-                                OutlinedButton(onClick = { currentPage = SettingsPage.AUDIO_SIGNAL_PATH }, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = { currentPage = SettingsPage.AUDIO_SIGNAL_PATH }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                                     Text("Inspect Live Audio Signal Path")
                                 }
                             }
@@ -2854,7 +3459,7 @@ fun SettingsScreen(
 
     val confirmBpAction = pendingBitPerfectAction
     if (confirmBpAction != null) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { pendingBitPerfectAction = null },
             title = { Text("Exclusive USB Audio Access") },
             text = {
@@ -2870,11 +3475,11 @@ fun SettingsScreen(
                         if (!isIgnoringBatteryOptimizations(settingsContext)) {
                             showBatteryOptDialog = true
                         }
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Continue & Ask Permission") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingBitPerfectAction = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingBitPerfectAction = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }
@@ -2890,7 +3495,7 @@ fun SettingsScreen(
     }
 
     if (showBatteryOptDialog) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showBatteryOptDialog = false },
             title = { Text("Allow Background Battery Usage") },
             text = {
@@ -2903,13 +3508,14 @@ fun SettingsScreen(
                     onClick = {
                         showBatteryOptDialog = false
                         requestIgnoreBatteryOptimizations(settingsContext)
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Allow Unrestricted") }
             },
             dismissButton = {
-                TextButton(onClick = { showBatteryOptDialog = false }) { Text("Not Now") }
+                TextButton(onClick = { showBatteryOptDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Not Now") }
             }
         )
+    }
     }
 }
 
@@ -3112,10 +3718,9 @@ internal fun ToggleRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        ToggleSquashSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = vinylSwitchColors()
+            onCheckedChange = onCheckedChange
         )
     }
 }
@@ -3152,6 +3757,103 @@ private fun FontRolePickerRow(
                     }
                 )
             }
+        }
+    }
+}
+
+
+/**
+ * Displays the developer's GitHub profile picture from permanent internal storage
+ * (`filesDir/dev_avatar_<username>.png`) so it works 100% offline forever once cached,
+ * while asynchronously checking GitHub with ETag (`If-None-Match`) when online and
+ * atomically updating the permanent file whenever a new avatar is published.
+ */
+@Composable
+private fun PermanentCachedGitHubAvatar(
+    username: String,
+    size: androidx.compose.ui.unit.Dp = 60.dp
+) {
+    val context = LocalContext.current
+    val accent = LocalVinylDynamicAccent.current
+    val safeName = remember(username) { username.replace(Regex("[^A-Za-z0-9_-]"), "_") }
+    val avatarFile = remember(safeName) { File(context.filesDir, "dev_avatar_${safeName}.png") }
+    val etagFile = remember(safeName) { File(context.filesDir, "dev_avatar_${safeName}.etag") }
+
+    var avatarVersion by remember(safeName) { mutableStateOf(0) }
+    val bitmap = remember(avatarFile.absolutePath, avatarVersion) {
+        if (avatarFile.exists() && avatarFile.length() > 0L) {
+            runCatching { BitmapFactory.decodeFile(avatarFile.absolutePath) }.getOrNull()
+        } else null
+    }
+
+    LaunchedEffect(username) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = URL("https://github.com/$username.png?size=256")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = true
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    setRequestProperty("User-Agent", "VinChord-Android/${BuildConfig.VERSION_NAME}")
+                    if (avatarFile.exists() && avatarFile.length() > 0L && etagFile.exists()) {
+                        val savedEtag = runCatching { etagFile.readText().trim() }.getOrNull()
+                        if (!savedEtag.isNullOrBlank()) {
+                            setRequestProperty("If-None-Match", savedEtag)
+                        }
+                    }
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code == HttpURLConnection.HTTP_OK) {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        if (bytes.isNotEmpty() && BitmapFactory.decodeByteArray(bytes, 0, bytes.size) != null) {
+                            val existingBytes = if (avatarFile.exists()) runCatching { avatarFile.readBytes() }.getOrNull() else null
+                            val changed = existingBytes == null || !existingBytes.contentEquals(bytes)
+                            if (changed) {
+                                val tmp = File(context.filesDir, "dev_avatar_${safeName}.png.tmp")
+                                tmp.writeBytes(bytes)
+                                if (!tmp.renameTo(avatarFile)) {
+                                    avatarFile.writeBytes(bytes)
+                                    tmp.delete()
+                                }
+                                withContext(Dispatchers.Main) {
+                                    avatarVersion++
+                                }
+                            }
+                            conn.getHeaderField("ETag")?.trim()?.takeIf { it.isNotBlank() }?.let { tag ->
+                                runCatching { etagFile.writeText(tag) }
+                            }
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(accent.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "$username GitHub profile picture",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = username.take(2).uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
         }
     }
 }

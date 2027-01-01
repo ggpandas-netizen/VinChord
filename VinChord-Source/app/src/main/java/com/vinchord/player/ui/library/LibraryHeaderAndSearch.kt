@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.ToggleSquashSwitch
+import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +62,8 @@ import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
 import java.io.File
 
 /**
@@ -114,6 +119,7 @@ fun LibraryDirectorySearchResults(
     }
 
     LazyColumn(
+        flingBehavior = rememberAppleFling(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPaddingDp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
@@ -130,17 +136,18 @@ fun LibraryDirectorySearchResults(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val safeDirAccent = accent.readableAccentOn(MaterialTheme.colorScheme.background)
                         Icon(
                             imageVector = Icons.Default.Folder,
                             contentDescription = null,
-                            tint = accent,
+                            tint = safeDirAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = directoryPath,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = accent,
+                            color = safeDirAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -283,7 +290,7 @@ fun LiveFolderFilterSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (hiddenFolders.isNotEmpty()) {
-                    TextButton(onClick = onShowAll) {
+                    TextButton(onClick = onShowAll, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Show All")
                     }
                 }
@@ -318,7 +325,7 @@ fun LiveFolderFilterSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = skipShortTracks,
                         onCheckedChange = onToggleSkipShortTracks
                     )
@@ -328,6 +335,7 @@ fun LiveFolderFilterSheet(
             if (safFolderUris.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyRow(
+                    flingBehavior = rememberAppleFling(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -374,9 +382,9 @@ fun LiveFolderFilterSheet(
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
-                        contentColor = Color.White
+                        contentColor = accent.contrastInkOnFill()
                     ),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -389,7 +397,7 @@ fun LiveFolderFilterSheet(
                     },
                     enabled = !isScanning,
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -407,6 +415,7 @@ fun LiveFolderFilterSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
                 ) {
@@ -439,7 +448,7 @@ fun LiveFolderFilterSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Switch(
+                            ToggleSquashSwitch(
                                 checked = enabled,
                                 onCheckedChange = { onToggleFolder(folderPath) }
                             )

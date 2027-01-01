@@ -17,6 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.exp
 
 private const val SPIN_UP_DPS2 = 155f
 private const val SPIN_DOWN_DPS2 = 165f
@@ -25,8 +26,11 @@ private const val STALL_FREEZE_MS = 1_600L
 
 @Stable
 class DiscSpinState {
-    /** Degrees 0..360. Read ONLY in graphicsLayer / draw phases. */
+    /** Vinyl platter degrees 0..360. Read ONLY in graphicsLayer / draw phases. */
     var angle by mutableFloatStateOf(0f)
+
+    /** Continuous optical CD degrees 0..360 at 1.45x RPM (never snaps on wraparound). Read ONLY in draw phase. */
+    var opticalAngle by mutableFloatStateOf(0f)
 
     /** Current angular velocity in deg/s; persists across LaunchedEffect restarts for true inertia. */
     var velocity: Float = 0f
@@ -36,6 +40,7 @@ class DiscSpinState {
 
     fun addAngle(delta: Float) {
         angle = ((angle + delta) % 360f + 360f) % 360f
+        opticalAngle = ((opticalAngle + delta * 1.45f) % 360f + 360f) % 360f
     }
 }
 
@@ -115,20 +120,22 @@ fun rememberDiscSpin(
                 val elapsedNanos = now - lastTickNanos
                 if (minFrameStepNanos > 0L && elapsedNanos < minFrameStepNanos) continue
 
-                val dt = (elapsedNanos / 1_000_000_000f).coerceIn(0f, 0.067f)
+                val dt = (elapsedNanos / 1_000_000_000f).coerceIn(0.001f, 0.033f)
                 lastTickNanos = now
 
                 val stalled = isPlaying && ((System.nanoTime() - posClock[1]) / 1_000_000L > STALL_FREEZE_MS)
                 val target = if (isPlaying && !stalled) nominalTarget else 0f
-                val accel = if (target > spin.velocity) SPIN_UP_DPS2 else SPIN_DOWN_DPS2
-                spin.velocity = when {
-                    spin.velocity < target -> (spin.velocity + accel * dt).coerceAtMost(target)
-                    spin.velocity > target -> (spin.velocity - accel * dt).coerceAtLeast(target)
-                    else -> target
+                // Smooth exponential brushless-motor inertia (eliminates linear acceleration corners)
+                val motorRate = if (target > spin.velocity) 3.8f else 4.6f
+                val blend = 1f - exp((-motorRate * dt).toDouble()).toFloat()
+                spin.velocity += (target - spin.velocity) * blend
+                if (abs(target - spin.velocity) < 0.08f) {
+                    spin.velocity = target
                 }
-                if (spin.velocity > 0f) {
+                if (spin.velocity > 0.01f) {
                     spin.addAngle(spin.velocity * dt)
                 } else if (target == 0f && !isPlaying) {
+                    spin.velocity = 0f
                     break
                 } else if (stalled && spin.velocity <= 0.01f) {
                     // Avoid burning frame callbacks while audio is stalled

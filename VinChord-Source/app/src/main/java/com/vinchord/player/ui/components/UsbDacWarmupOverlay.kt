@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -269,7 +270,7 @@ fun UsbDacWarmupOverlay(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text(
                             text = if (state.phase == UsbWarmupPhase.FAILED || state.phase == UsbWarmupPhase.READY) "Dismiss" else "Hide",
                             style = MaterialTheme.typography.labelMedium,

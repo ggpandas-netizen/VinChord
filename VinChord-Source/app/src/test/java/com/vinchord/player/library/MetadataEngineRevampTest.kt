@@ -37,7 +37,7 @@ class MetadataEngineRevampTest {
 
     @Test
     fun artworkHealth_detectsMissingCorruptAndStaleMediaStoreUris() {
-        val tempDir = createTempDir("vinchord_art_test")
+        val tempDir = kotlin.io.path.createTempDirectory("vinchord_art_test").toFile()
         try {
             val goodJpeg = File(tempDir, "good.jpg").apply {
                 writeBytes(ByteArray(64).apply { this[0] = 0xFF.toByte(); this[1] = 0xD8.toByte(); this[2] = 0xFF.toByte() })

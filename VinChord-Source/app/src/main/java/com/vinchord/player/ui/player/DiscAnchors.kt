@@ -60,11 +60,53 @@ class DiscAnchors {
     var mini by mutableStateOf<Rect?>(null)
     var stage by mutableStateOf<Rect?>(null)
 
+    /** Synchronously updates both live coords and cached Rect whenever MiniPlayer expands, minimizes, or shifts. */
+    fun updateMini(coords: LayoutCoordinates) {
+        miniCoords = coords
+        if (coords.isAttached) {
+            val b = coords.boundsInRoot()
+            if (b.width >= 8f && b.height >= 8f) {
+                mini = b
+            }
+        }
+    }
+
+    fun updateStage(coords: LayoutCoordinates) {
+        stageCoords = coords
+        if (coords.isAttached) {
+            val b = coords.boundsInRoot()
+            if (b.width >= 8f && b.height >= 8f) {
+                stage = b
+            }
+        }
+    }
+
+    /** Always resolves the live attached MiniPlayer bounds first (handles expanded vs. minimized dock positions). */
+    fun resolveMiniRect(): Rect? {
+        val live = miniCoords?.takeIf { it.isAttached }?.boundsInRoot()
+            ?.takeIf { it.width >= 8f && it.height >= 8f }
+        if (live != null) {
+            mini = live
+            return live
+        }
+        return mini?.takeIf { it.width >= 8f && it.height >= 8f }
+    }
+
+    fun resolveStageRect(): Rect? {
+        val live = stageCoords?.takeIf { it.isAttached }?.boundsInRoot()
+            ?.takeIf { it.width >= 8f && it.height >= 8f }
+        if (live != null) {
+            stage = live
+            return live
+        }
+        return stage?.takeIf { it.width >= 8f && it.height >= 8f }
+    }
+
     fun captureMini() {
-        miniCoords?.takeIf { it.isAttached }?.let { mini = it.boundsInRoot() }
+        resolveMiniRect()
     }
 
     fun captureStage() {
-        stageCoords?.takeIf { it.isAttached }?.let { stage = it.boundsInRoot() }
+        resolveStageRect()
     }
 }

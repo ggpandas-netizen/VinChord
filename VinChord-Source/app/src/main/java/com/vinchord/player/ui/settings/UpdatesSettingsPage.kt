@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import android.content.Intent
+import com.vinchord.player.ui.components.DownloadProgressMorphButton
+import com.vinchord.player.ui.components.DownloadMorphPhase
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,7 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
 import com.vinchord.player.update.ApkVerificationResult
 import com.vinchord.player.update.UpdateChannel
 import com.vinchord.player.update.UpdateCheckResult
@@ -80,6 +87,8 @@ fun UpdatesSettingsPage(
     val context = LocalContext.current
     val state by updateManager.uiState.collectAsState()
     val accent = LocalVinylDynamicAccent.current
+    val onAccentFill = accent.contrastInkOnFill()
+    val readableAccent = accent.readableAccentOn(MaterialTheme.colorScheme.surfaceVariant)
     val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
 
     Column(
@@ -103,7 +112,7 @@ fun UpdatesSettingsPage(
                     Icon(
                         imageVector = Icons.Default.SystemUpdate,
                         contentDescription = null,
-                        tint = accent,
+                        tint = readableAccent,
                         modifier = Modifier.size(22.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -135,15 +144,18 @@ fun UpdatesSettingsPage(
                 Button(
                     onClick = { updateManager.triggerManualCheck() },
                     enabled = !isChecking && !state.isDebugBuild,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = onAccentFill
+                    ),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     if (isChecking) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White
+                            color = onAccentFill
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Checking GitHub Releases…")
@@ -177,32 +189,37 @@ fun UpdatesSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     UpdateChannel.entries.forEach { channel ->
                         val selected = state.selectedChannel == channel
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                color = if (selected) readableAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             ),
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { updateManager.selectChannel(channel) }
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = channel.label,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) readableAccent else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = channel.subtitle,
@@ -287,7 +304,7 @@ fun UpdatesSettingsPage(
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.releaseUrl)))
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Open GitHub Release")
                             }
@@ -326,7 +343,7 @@ fun UpdatesSettingsPage(
                         if (result.retryable) {
                             OutlinedButton(
                                 onClick = { updateManager.triggerManualCheck() },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Retry Check")
                             }
@@ -404,65 +421,24 @@ fun UpdatesSettingsPage(
                         }
 
                         when (val dl = state.downloadState) {
-                            UpdateDownloadState.Idle -> {
-                                Button(
-                                    onClick = { updateManager.startDownload(manifest) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Download Update (${formatBytes(manifest.apkSizeBytes)})")
-                                }
-                            }
-
+                            UpdateDownloadState.Idle,
                             is UpdateDownloadState.Downloading -> {
-                                val smoothProgress by animateFloatAsState(
-                                    targetValue = dl.progress.coerceIn(0f, 1f),
-                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                                    label = "settingsUpdateDownloadProgress"
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = if (dl.bytesDownloaded <= 0L) "Connecting…" else "Downloading… ${(dl.progress * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "${formatBytes(dl.bytesDownloaded)} / ${formatBytes(dl.totalBytes)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (dl.bytesDownloaded <= 0L) {
-                                        LinearProgressIndicator(
-                                            color = accent,
-                                            trackColor = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                        )
-                                    } else {
-                                        LinearProgressIndicator(
-                                            progress = { smoothProgress },
-                                            color = accent,
-                                            trackColor = accent.copy(alpha = 0.16f),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                        )
-                                    }
-                                    TextButton(onClick = { updateManager.cancelDownload() }) {
-                                        Text("Pause / Cancel")
-                                    }
+                                val isDownloading = dl is UpdateDownloadState.Downloading
+                                val dlProgress = (dl as? UpdateDownloadState.Downloading)?.let {
+                                    if (it.bytesDownloaded <= 0L) null else it.progress.coerceIn(0f, 1f)
                                 }
+                                val dlSubtitle = (dl as? UpdateDownloadState.Downloading)?.let {
+                                    "${formatBytes(it.bytesDownloaded)} / ${formatBytes(it.totalBytes)}"
+                                }
+                                DownloadProgressMorphButton(
+                                    phase = if (isDownloading) DownloadMorphPhase.DOWNLOADING else DownloadMorphPhase.IDLE,
+                                    idleLabel = "Download Update (${formatBytes(manifest.apkSizeBytes)})",
+                                    progress = dlProgress,
+                                    subtitle = dlSubtitle,
+                                    accentColor = accent,
+                                    onClick = { updateManager.startDownload(manifest) },
+                                    onCancel = if (isDownloading) ({ updateManager.cancelDownload() }) else null
+                                )
                             }
 
                             is UpdateDownloadState.Verifying -> {
@@ -487,9 +463,12 @@ fun UpdatesSettingsPage(
                                 ) {
                                     Button(
                                         onClick = { updateManager.launchInstall(context) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = accent,
+                                            contentColor = onAccentFill
+                                        ),
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -497,7 +476,7 @@ fun UpdatesSettingsPage(
                                     }
                                     OutlinedButton(
                                         onClick = { updateManager.deleteDownloadedUpdate() },
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(14.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.DeleteOutline, contentDescription = "Delete downloaded APK", modifier = Modifier.size(18.dp))
                                     }
@@ -514,7 +493,7 @@ fun UpdatesSettingsPage(
                                     if (dl.canRetry) {
                                         OutlinedButton(
                                             onClick = { updateManager.startDownload(manifest) },
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Retry Download")
                                         }
@@ -557,7 +536,7 @@ fun UpdatesSettingsPage(
                                                 UpdateInstaller.openUnknownSourcesSettings(context)
                                                 updateManager.clearInstallPromptState()
                                             },
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Open Install Permission Settings")
                                         }
@@ -616,9 +595,10 @@ private fun InstalledChangeRecordCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val pillAccent = accent.readableAccentOn(cardColor)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -636,14 +616,16 @@ private fun InstalledChangeRecordCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = accent.copy(alpha = 0.14f)
+                    color = accent.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, pillAccent.copy(alpha = 0.25f))
                 ) {
                     Text(
                         text = if (currentEntry.isLiveSynced) "Live Synced" else "Bundled",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        color = pillAccent,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -659,14 +641,14 @@ private fun InstalledChangeRecordCard(
 
             FormattedReleaseNotes(
                 rawNotes = currentEntry.notes,
-                accent = accent,
+                accent = pillAccent,
                 compact = false
             )
 
             if (previousEntries.isNotEmpty()) {
                 TextButton(
                     onClick = { showPrevious = !showPrevious },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text(
                         if (showPrevious) "Hide Previous Builds"
@@ -803,9 +785,10 @@ private sealed class ReleaseNoteBlock {
 }
 
 private val HEADING_INLINE_SPLIT = Regex("""\s+(?=#{2,4}\s+)""")
-private val BULLET_INLINE_SPLIT = Regex("""\s+[-•]\s+(?=(?:[A-Z0-9`*]|\*\*))""")
+private val BULLET_INLINE_SPLIT = Regex("""\s+[-•*]\s+(?=(?:[A-Z0-9`*]|\*\*))""")
+private val NUMBERED_ITEM_PREFIX = Regex("""^\d+\.\s+""")
 
-private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
+private fun parseReleaseNoteBlocks(rawNotes: String, skipWhatsNewBanner: Boolean = false): List<ReleaseNoteBlock> {
     if (rawNotes.isBlank()) return emptyList()
 
     // 1. Normalize line breaks & restore structure if GitHub Actions collapsed newlines into spaces
@@ -817,7 +800,7 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
     val expandedLines = buildList {
         normalized.lines().forEach { rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) return@forEach
+            if (trimmed.isEmpty() || trimmed == "---" || trimmed == "***") return@forEach
 
             // Handle flattened "## Heading ### Subheading" or "### Section - Bullet 1 - Bullet 2"
             if (trimmed.startsWith("#")) {
@@ -861,7 +844,9 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
         when {
             line.startsWith("### ") || line.startsWith("#### ") -> {
                 val text = line.dropWhile { it == '#' }.trim()
-                if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Section(text)
+                val isRedundantWhatsNew = skipWhatsNewBanner &&
+                    text.startsWith("What's New", ignoreCase = true)
+                if (text.isNotEmpty() && !isRedundantWhatsNew) blocks += ReleaseNoteBlock.Section(text)
             }
             line.startsWith("## ") || line.startsWith("# ") -> {
                 val text = line.dropWhile { it == '#' }.trim()
@@ -874,6 +859,10 @@ private fun parseReleaseNoteBlocks(rawNotes: String): List<ReleaseNoteBlock> {
             }
             line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") -> {
                 val text = line.drop(2).trim()
+                if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Bullet(text)
+            }
+            NUMBERED_ITEM_PREFIX.containsMatchIn(line) -> {
+                val text = line.replaceFirst(NUMBERED_ITEM_PREFIX, "").trim()
                 if (text.isNotEmpty()) blocks += ReleaseNoteBlock.Bullet(text)
             }
             else -> {
@@ -960,12 +949,15 @@ private fun buildReleaseNoteAnnotatedString(
 }
 
 @Composable
-private fun FormattedReleaseNotes(
+internal fun FormattedReleaseNotes(
     rawNotes: String,
     accent: Color,
-    compact: Boolean = false
+    compact: Boolean = false,
+    skipWhatsNewBanner: Boolean = false
 ) {
-    val blocks = remember(rawNotes) { parseReleaseNoteBlocks(rawNotes) }
+    val blocks = remember(rawNotes, skipWhatsNewBanner) {
+        parseReleaseNoteBlocks(rawNotes, skipWhatsNewBanner = skipWhatsNewBanner)
+    }
     val strongColor = MaterialTheme.colorScheme.onSurface
     val bodyColor = MaterialTheme.colorScheme.onSurfaceVariant
     val codeBgColor = accent.copy(alpha = 0.12f)

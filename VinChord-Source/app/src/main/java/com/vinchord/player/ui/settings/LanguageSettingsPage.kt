@@ -1,6 +1,10 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import android.app.LocaleManager
+import com.vinchord.player.ui.components.DownloadProgressMorphButton
+import com.vinchord.player.ui.components.DownloadMorphPhase
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -161,7 +165,7 @@ fun LanguageSettingsPage(
 
                 if (selectedProvider != AiTranslationProvider.NONE) {
                     if (selectedProvider == AiTranslationProvider.CUSTOM_OPENAI) {
-                        OutlinedTextField(
+                        FluidCursorOutlinedTextField(
                             value = customUrlInput,
                             onValueChange = { customUrlInput = it },
                             label = { Text("OpenAI-Compatible Base URL (e.g. http://192.168.1.10:11434/v1)") },
@@ -169,7 +173,7 @@ fun LanguageSettingsPage(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = apiKeyInput,
                         onValueChange = { apiKeyInput = it },
                         label = {
@@ -187,7 +191,7 @@ fun LanguageSettingsPage(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    FluidCursorOutlinedTextField(
                         value = modelInput,
                         onValueChange = { modelInput = it },
                         label = { Text("Model ID") },
@@ -279,7 +283,7 @@ fun LanguageSettingsPage(
                                         }
                                     testingAi = false
                                 }
-                            }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             if (testingAi) {
                                 VinylSpinLoader(size = 16.dp, accentColor = MaterialTheme.colorScheme.onPrimary)
@@ -369,7 +373,7 @@ fun LanguageSettingsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = autoTranslateLyrics,
                         onCheckedChange = onToggleAutoTranslate
                     )
@@ -391,7 +395,7 @@ fun LanguageSettingsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = autoRomanizeLyrics,
                         onCheckedChange = onToggleAutoRomanize
                     )
@@ -491,7 +495,7 @@ fun OfflineLanguagePacksPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     placeholder = { Text("Search languages (Hindi, Japanese, Spanish...)") },
@@ -543,15 +547,29 @@ fun OfflineLanguagePacksPage(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (isBusy) {
-                                    VinylSpinLoader(size = 20.dp)
-                                } else if (isDl) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "Downloaded",
-                                        tint = Color(0xFF22C55E),
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                DownloadProgressMorphButton(
+                                    phase = when {
+                                        isBusy -> DownloadMorphPhase.DOWNLOADING
+                                        isDl -> DownloadMorphPhase.DONE
+                                        else -> DownloadMorphPhase.IDLE
+                                    },
+                                    idleLabel = "Download ${lang.displayName} pack",
+                                    doneLabel = "Downloaded",
+                                    progress = null,
+                                    accentColor = accent,
+                                    compact = true,
+                                    onClick = {
+                                        scope.launch {
+                                            statusText = "Downloading ${lang.displayName} pack..."
+                                            translationManager.downloadLanguagePack(lang.code)
+                                                .onSuccess { statusText = "Downloaded ${lang.displayName} for offline use" }
+                                                .onFailure { err ->
+                                                    statusText = "Download failed: ${err.message ?: "check internet"}"
+                                                }
+                                        }
+                                    }
+                                )
+                                if (isDl && !isBusy) {
                                     IconButton(
                                         onClick = {
                                             scope.launch {
@@ -560,25 +578,9 @@ fun OfflineLanguagePacksPage(
                                                     .onFailure { statusText = "Failed to remove ${lang.displayName}" }
                                             }
                                         },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = "Remove pack", modifier = Modifier.size(18.dp))
-                                    }
-                                } else {
-                                    IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                statusText = "Downloading ${lang.displayName} pack..."
-                                                translationManager.downloadLanguagePack(lang.code)
-                                                    .onSuccess { statusText = "Downloaded ${lang.displayName} for offline use" }
-                                                    .onFailure { err ->
-                                                        statusText = "Download failed: ${err.message ?: "check internet"}"
-                                                    }
-                                            }
-                                        },
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(Icons.Default.Download, contentDescription = "Download pack", tint = accent, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }

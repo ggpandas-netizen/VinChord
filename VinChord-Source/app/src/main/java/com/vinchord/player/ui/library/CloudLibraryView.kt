@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
+import com.vinchord.player.ui.components.ToggleSquashSwitch
+import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -30,6 +33,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +82,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -283,7 +287,7 @@ fun CloudLibraryView(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Button(onClick = onOpenCloudSettings) {
+                    Button(onClick = onOpenCloudSettings, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Configure Cloud Server")
                     }
                 }
@@ -383,6 +387,7 @@ fun CloudLibraryView(
 
             if (viewMode == LibraryViewMode.LIST) {
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -406,6 +411,7 @@ fun CloudLibraryView(
             } else {
                 val columns = cloudGridColumns(viewMode, maxCols = 3)
                 LazyVerticalGrid(
+                    flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(columns),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
@@ -489,7 +495,7 @@ fun CloudLibraryView(
                                 }
                                 checkingServerId = null
                             }
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Check status")
                     }
@@ -523,7 +529,7 @@ fun CloudLibraryView(
                     }
                 }
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = editName,
                     onValueChange = { editName = it },
                     label = { Text("Server Name") },
@@ -537,7 +543,7 @@ fun CloudLibraryView(
                 ) {
                     OutlinedButton(
                         onClick = { serverImagePicker.launch("image/*") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -549,7 +555,7 @@ fun CloudLibraryView(
                                 onSaveCloudServers(servers.map {
                                     if (it.id == targetSrv.id) it.copy(customImageUri = "") else it
                                 })
-                            }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text("Reset", maxLines = 1, softWrap = false)
                         }
@@ -565,7 +571,7 @@ fun CloudLibraryView(
                         if (!nextEnabled && openedServerId == targetSrv.id) openedServerId = null
                         customizingServerId = null
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(
                         imageVector = if (targetSrv.enabled) Icons.Default.CloudOff else Icons.Default.Cloud,
@@ -580,7 +586,7 @@ fun CloudLibraryView(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = { customizingServerId = null }) { Text("Close") }
+                    TextButton(onClick = { customizingServerId = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
                     TextButton(
                         enabled = editName.trim().isNotBlank() && editName.trim() != targetSrv.name,
                         onClick = {
@@ -589,7 +595,7 @@ fun CloudLibraryView(
                                 if (it.id == targetSrv.id) it.copy(name = trimmed) else it
                             })
                             customizingServerId = null
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) { Text("Save Name") }
                 }
             }
@@ -1010,7 +1016,7 @@ fun CloudLibraryView(
                             cloudSelectActive = false
                             selectedCloudIds = emptySet()
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Play (${selectedList.size})", style = MaterialTheme.typography.labelMedium)
                     }
@@ -1022,7 +1028,7 @@ fun CloudLibraryView(
                             cloudSelectActive = false
                             selectedCloudIds = emptySet()
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Queue", style = MaterialTheme.typography.labelMedium)
                     }
@@ -1032,7 +1038,7 @@ fun CloudLibraryView(
                         onClick = {
                             if (selectedList.isNotEmpty()) playlistPickerTracks = selectedList
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Playlist", style = MaterialTheme.typography.labelMedium)
                     }
@@ -1044,7 +1050,7 @@ fun CloudLibraryView(
                             cloudSelectActive = false
                             selectedCloudIds = emptySet()
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Download", style = MaterialTheme.typography.labelMedium)
                     }
@@ -1054,7 +1060,7 @@ fun CloudLibraryView(
                         onClick = {
                             cloudSelectActive = false
                             selectedCloudIds = emptySet()
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Done")
                     }
@@ -1105,6 +1111,7 @@ fun CloudLibraryView(
                 }
             } else {
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
@@ -1169,7 +1176,7 @@ fun CloudLibraryView(
             if (listing != null) {
                 if (listing.tracks.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onPlayTracks(listing.tracks, 0) }) {
+                        Button(onClick = { onPlayTracks(listing.tracks, 0) }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                             Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Play Folder")
@@ -1191,6 +1198,7 @@ fun CloudLibraryView(
                     }
                 }
                 LazyColumn(
+                    flingBehavior = rememberAppleFling(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1280,7 +1288,7 @@ fun CloudLibraryView(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onPlayTracks(openedTracks, 0) },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1446,6 +1454,7 @@ fun CloudLibraryView(
                 }
                 if (cols <= 1) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1482,6 +1491,7 @@ fun CloudLibraryView(
                     }
                 } else {
                     LazyVerticalGrid(
+                        flingBehavior = rememberAppleFling(),
                         columns = GridCells.Fixed(cols),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 140.dp),
@@ -1685,7 +1695,7 @@ fun CloudLibraryView(
         var editServerName by remember(activeServer.id) { mutableStateOf(activeServer.name) }
         FrostedGlassDialog(onDismissRequest = { showRenameActiveServerDialog = false }) {
             Text("Rename Cloud Server", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
+            FluidCursorOutlinedTextField(
                 value = editServerName,
                 onValueChange = { editServerName = it },
                 label = { Text("Server display name") },
@@ -1696,7 +1706,7 @@ fun CloudLibraryView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = { showRenameActiveServerDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showRenameActiveServerDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
                 TextButton(
                     enabled = editServerName.trim().isNotBlank(),
                     onClick = {
@@ -1705,7 +1715,7 @@ fun CloudLibraryView(
                             if (it.id == activeServer.id) it.copy(name = trimmed) else it
                         })
                         showRenameActiveServerDialog = false
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Save") }
             }
         }
@@ -1736,7 +1746,7 @@ fun CloudLibraryView(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = downloadWhenAddingToPlaylist,
                     onCheckedChange = { downloadWhenAddingToPlaylist = it }
                 )
@@ -1777,7 +1787,7 @@ fun CloudLibraryView(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { playlistPickerTracks = null }) { Text("Cancel") }
+                TextButton(onClick = { playlistPickerTracks = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         }
     }
@@ -1804,6 +1814,7 @@ private fun CloudTracksAdaptiveList(
 ) {
     if (cols <= 1) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1831,7 +1842,7 @@ private fun CloudTracksAdaptiveList(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        OutlinedButton(enabled = !loadingMore, onClick = onLoadMore) {
+                        OutlinedButton(enabled = !loadingMore, onClick = onLoadMore, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                             Text(if (loadingMore) "Loading..." else loadMoreLabel)
                         }
                     }
@@ -1840,6 +1851,7 @@ private fun CloudTracksAdaptiveList(
         }
     } else {
         LazyVerticalGrid(
+            flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
@@ -1880,6 +1892,7 @@ private fun CloudAlbumsAdaptiveList(
 ) {
     if (cols <= 1) {
         LazyColumn(
+            flingBehavior = rememberAppleFling(),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1902,7 +1915,7 @@ private fun CloudAlbumsAdaptiveList(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        OutlinedButton(enabled = !loadingMore, onClick = onLoadMore) {
+                        OutlinedButton(enabled = !loadingMore, onClick = onLoadMore, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                             Text(if (loadingMore) "Loading..." else "Load More Albums")
                         }
                     }
@@ -1911,6 +1924,7 @@ private fun CloudAlbumsAdaptiveList(
         }
     } else {
         LazyVerticalGrid(
+            flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
@@ -2156,7 +2170,7 @@ private fun CloudAlbumRow(
                 if (coords.isAttached) anchorBounds = coords.boundsInRoot()
             }
         ) {
-            IconButton(onClick = { menuExpanded = true }) {
+            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Album options")
             }
             QuietGlassDropdownPanel(
@@ -2226,7 +2240,7 @@ private fun CloudAlbumGridTile(
                     color = Color.Black.copy(alpha = 0.45f),
                     modifier = Modifier.size(28.dp)
                 ) {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxSize()) {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxSize().vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Album options", tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -2295,7 +2309,7 @@ private fun CloudTrackRow(
         }
         if (track.artworkUri.isNotBlank()) {
             AsyncImage(
-                model = rememberVinylArtRequest(track.artworkUri, VinylArtBucket.THUMB_160),
+                model = rememberVinylArtRequest(track.artworkUri, VinylArtBucket.GRID_320),
                 contentDescription = track.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -2364,7 +2378,7 @@ private fun CloudTrackRow(
             ) {
                 IconButton(
                     onClick = { menuExpanded = true },
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                 ) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Song options", modifier = Modifier.size(19.dp))
                 }
@@ -2414,9 +2428,12 @@ private fun CloudTrackGridTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(4.dp),
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         val tileSelected = multiSelectActive && isSelected
@@ -2496,7 +2513,7 @@ private fun CloudTrackGridTile(
                         color = Color.Black.copy(alpha = 0.45f),
                         modifier = Modifier.size(26.dp)
                     ) {
-                        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxSize()) {
+                        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxSize().vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Song options", tint = Color.White, modifier = Modifier.size(15.dp))
                         }
                     }

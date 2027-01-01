@@ -1,6 +1,12 @@
 package com.vinchord.player.ui.components
 
 import android.content.Context
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.border
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -35,6 +41,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
+import com.vinchord.player.ui.theme.LocalMotionPrefs
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.VinylAccent
 import coil3.SingletonImageLoader
 import coil3.toBitmap
@@ -115,27 +126,40 @@ fun MorphingPlayPauseButton(
     buttonSize: Dp = 76.dp,
     iconSize: Dp = 30.dp,
     forceDarkSurface: Boolean = false,
-    reducedMotion: Boolean = false
+    reducedMotion: Boolean = false,
+    useUnifiedGlassShade: Boolean = true
 ) {
+    val motionPrefs = LocalMotionPrefs.current
+    val effectiveReduced = reducedMotion || motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val isGlassmorphism = surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
+    val isDarkSurface = forceDarkSurface || MaterialTheme.colorScheme.background.luminance() < 0.5f
     val activeBg = if (isPlaying) accentColor else accentColor.copy(alpha = 0.86f)
-    val autoFg = if (accentColor.luminance() > 0.56f) Color(0xFF141312) else Color.White
+    val autoFg = if (isGlassmorphism) {
+        // Glassmorphism: keep the glass button clean/translucent and tint ONLY the Play/Pause icon
+        // with a WCAG contrast-safe match to the current song's accent color.
+        accentColor.readableAccentOnGlass(isDarkSurface = isDarkSurface)
+    } else {
+        // Classic / Frosted solid fill: guarantee WCAG readable ink even on bright yellow/lime accents.
+        accentColor.contrastInkOnFill()
+    }
 
     val bgColorState = animateColorAsState(
         targetValue = activeBg,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (effectiveReduced) 0 else 320, easing = FastOutSlowInEasing),
         label = "morphPlayBg"
     )
     val fgColorState = animateColorAsState(
         targetValue = autoFg,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 240, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (effectiveReduced) 0 else 240, easing = FastOutSlowInEasing),
         label = "morphPlayFg"
     )
     val morphProgressState = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = if (reducedMotion) {
+        animationSpec = if (effectiveReduced) {
             tween(0)
         } else {
-            spring(dampingRatio = 0.80f, stiffness = 480f)
+            Motion.snappy()
         },
         label = "morphPlayPath"
     )
@@ -143,8 +167,8 @@ fun MorphingPlayPauseButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (pressed && !reducedMotion) 0.91f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed && !effectiveReduced) 0.92f else 1.0f,
+        animationSpec = if (effectiveReduced) Motion.reduced() else Motion.pressRelease(),
         label = "morphPlayScale"
     )
 
@@ -165,9 +189,30 @@ fun MorphingPlayPauseButton(
             val leftPath = remember { Path() }
             val rightPath = remember { Path() }
 
-            Canvas(modifier = Modifier.size(buttonSize)) {
-                // Draw circular button fill in GPU draw phase (zero Surface recomposition per frame)
-                drawCircle(color = bgColorState.value)
+            if (isGlassmorphism) {
+                if (useUnifiedGlassShade) {
+                    Box(
+                        modifier = Modifier
+                            .size(buttonSize)
+                            .vinChordGlassButtonSurface(
+                                shape = CircleShape,
+                                isDarkSurface = isDarkSurface
+                            )
+                    )
+                } else {
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        borderWidth = 0.85.dp,
+                        modifier = Modifier.size(buttonSize),
+                        contentAlignment = Alignment.Center
+                    ) {}
+                }
+            } else {
+                // Original solid Play/Pause button for Frosted and Material modes
+                Canvas(modifier = Modifier.size(buttonSize)) {
+                    drawCircle(color = bgColorState.value)
+                }
             }
 
             Canvas(modifier = Modifier.size(iconSize)) {

@@ -1,6 +1,7 @@
 package com.vinchord.player.ui.library
 
 import androidx.activity.compose.BackHandler
+import com.vinchord.player.ui.components.VinylBackButton
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -34,6 +36,7 @@ import com.vinchord.player.ui.theme.VinylSleeveShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
@@ -87,6 +90,12 @@ import com.vinchord.player.ui.components.rememberVinylArtRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import kotlinx.coroutines.CoroutineStart
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -143,6 +152,11 @@ fun VinylCrateView(
     onSpotlightProgressChanged: (Float) -> Unit = {},
     onAddToQueue: (Int) -> Unit = {},
     onLongPressItem: (Int) -> Unit = {},
+    multiSelectActive: Boolean = false,
+    selectedItemIds: Set<String> = emptySet(),
+    onToggleSelectItem: ((Int) -> Unit)? = null,
+    onEditMetadataItem: ((Int) -> Unit)? = null,
+    onScrollAutoHideChanged: ((Boolean) -> Unit)? = null,
     sharedArtModifier: @Composable (itemId: String) -> Modifier = { Modifier }
 ) {
     if (items.isEmpty()) return
@@ -165,6 +179,7 @@ fun VinylCrateView(
 
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     val morphProgress = remember { Animatable(0f) }
+    val returnRotZ = remember { Animatable(0f) }
     val flipRotation = remember { Animatable(0f) }
     val entranceProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -220,9 +235,10 @@ fun VinylCrateView(
         morphJob = scope.launch {
             smoothVelocity.snapTo(0f)
             flipRotation.snapTo(0f)
+            returnRotZ.snapTo(0f)
             morphProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = if (reducedMotion) Motion.reduced() else Motion.sheet()
+                animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 74f)
             )
         }
     }
@@ -230,7 +246,7 @@ fun VinylCrateView(
     val songBridge = LocalSongBridgeController.current
     var spotlightSleeveBounds by remember { mutableStateOf<Rect?>(null) }
 
-    fun closeSpotlight() {
+    fun closeSpotlight(initialVelocity: Float = 0f) {
         if (selectedIndex == null) return
         morphJob?.cancel()
         morphJob = scope.launch {
@@ -238,11 +254,19 @@ fun VinylCrateView(
                 isFlipped = false
                 flipRotation.animateTo(0f, if (reducedMotion) Motion.reduced() else Motion.sheet())
             }
+            launch {
+                returnRotZ.animateTo(
+                    targetValue = 0f,
+                    animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 110f)
+                )
+            }
             morphProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = if (reducedMotion) Motion.reduced() else Motion.sheet()
+                animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 68f),
+                initialVelocity = initialVelocity.coerceIn(-6.5f, 0f)
             )
             if (morphProgress.value <= 0.01f) {
+                returnRotZ.snapTo(0f)
                 selectedIndex = null
             }
         }
@@ -302,24 +326,34 @@ fun VinylCrateView(
         val spotlightSizeDp = minOf(maxWidth * 0.74f, maxHeight * 0.42f).coerceIn(220.dp, 316.dp)
         val spotlightScale = (spotlightSizeDp.value / sleeveSizeDp.value).coerceIn(0.92f, 1.15f)
 
-        // Exact 2.33x sleeve-height cameraDistance matching CSS 540px perspective on 232px sleeve
-        val cameraDist = ((sleeveSizeDp.value * 2.33f) / 72f) * density.density
+        // Matched 2.55x sleeve-height cameraDistance (CSS ~680px perspective) for true curved crate foreshortening
+        val cameraDist = ((sleeveSizeDp.value * 2.55f) / 72f) * density.density
         val flipCameraDist = 15f * density.density
 
-        // Fixed back horizon lifted upward to compensate for bottom-pivot 0.72x scale (eliminates top gap)
-        val backHorizonYPx = -(sleeveSizePx * 0.23f) + with(density) { 10.dp.toPx() }
-        val binVerticalSpanPx = (vpHeightPx * 0.56f).coerceAtLeast(sleeveSizePx * 1.10f)
-        val heroTargetYPx = (vpHeightPx * 0.15f).coerceAtLeast(with(density) { 78.dp.toPx() })
-        val lowerPeekBaseYPx = heroTargetYPx + with(density) { spotlightSizeDp.toPx() } + with(density) { 42.dp.toPx() }
-        val lowerPeekStepPx = with(density) { 26.dp.toPx() }
-        val dragPixelsPerCard = with(density) { 74.dp.toPx() }.coerceAtLeast(1f)
+        // Viewport-proportional anchors for curved standing-to-falling arc & tucked bottom stack
+        val hScale = (vpHeightPx / with(density) { 636.dp.toPx() }).coerceIn(0.65f, 1.55f)
+        val heroTargetYPx = (vpHeightPx * 0.15f).coerceAtLeast(with(density) { 74.dp.toPx() })
+        val tuckFrontYPx = (heroTargetYPx + with(density) { spotlightSizeDp.toPx() } + with(density) { 46.dp.toPx() })
+            .coerceAtMost(vpHeightPx - with(density) { 72.dp.toPx() })
+        val tuckBackStepPx = with(density) { 9.dp.toPx() }
+        val tuckFrontStepPx = with(density) { 42.dp.toPx() }
+        val dragPixelsPerCard = with(density) { 96.dp.toPx() }.coerceAtLeast(1f)
 
         val dragState = rememberDraggableState { deltaY ->
             if (selectedIndex != null) return@rememberDraggableState
-            val deltaCards = -deltaY / dragPixelsPerCard
-            pushVelocity(-deltaCards * 14f)
-            scope.launch {
-                scrollPos.snapTo((scrollPos.value + deltaCards).coerceIn(-0.15f, maxScroll + 0.15f))
+            if (!multiSelectActive) {
+                if (deltaY < -10f) onScrollAutoHideChanged?.invoke(true)
+                else if (deltaY > 10f) onScrollAutoHideChanged?.invoke(false)
+            }
+            val rawNext = scrollPos.value - (deltaY / dragPixelsPerCard)
+            val dampedNext = when {
+                rawNext < 0f -> rawNext * 0.35f
+                rawNext > maxScroll -> maxScroll + (rawNext - maxScroll) * 0.35f
+                else -> rawNext
+            }.coerceIn(-0.35f, maxScroll + 0.35f)
+            pushVelocity((deltaY / dragPixelsPerCard) * 10f)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                scrollPos.snapTo(dampedNext)
             }
         }
 
@@ -327,17 +361,17 @@ fun VinylCrateView(
         val visibleRange by remember(items.size) {
             derivedStateOf {
                 val anchor = selectedIndex?.toFloat() ?: scrollPos.value
-                val start = (floor(anchor).toInt() - 4).coerceAtLeast(0)
-                val end = (ceil(anchor).toInt() + 4).coerceAtMost(items.lastIndex)
+                val start = (floor(anchor).toInt() - 5).coerceAtLeast(0)
+                val end = (ceil(anchor).toInt() + 2).coerceAtMost(items.lastIndex)
                 start..end
             }
         }
         LaunchedEffect(visibleRange, items) {
-            val aheadStart = (visibleRange.first - 2).coerceAtLeast(0)
-            val aheadEnd = (visibleRange.last + 3).coerceAtMost(items.lastIndex)
-            if (aheadStart <= aheadEnd) {
-                val uris = (aheadStart..aheadEnd).mapNotNull { i -> items.getOrNull(i)?.artworkUri?.takeIf { it.isNotBlank() } }
-                if (uris.isNotEmpty()) prefetchVinylArt(context, uris, VinylArtBucket.HERO_720)
+            val windowStart = (visibleRange.first - 6).coerceAtLeast(0)
+            val windowEnd = (visibleRange.last + 6).coerceAtMost(items.lastIndex)
+            if (windowStart <= windowEnd) {
+                val uris = (windowStart..windowEnd).mapNotNull { i -> items.getOrNull(i)?.artworkUri?.takeIf { it.isNotBlank() } }
+                prefetchVinylArt(context, uris, VinylArtBucket.GRID_320, scopeKey = "vinyl_crate")
             }
         }
 
@@ -385,7 +419,9 @@ fun VinylCrateView(
                     Box(
                         modifier = Modifier
                             .size(sleeveSizeDp)
-                            .zIndex(if (isSelected) 100f else (10f + idx))
+                            // Strict physical crate order: sleeve idx is ALWAYS behind idx+1 and in front of idx-1
+                            // (zero zIndex pop, zero overlap of the sleeve ahead during return)
+                            .zIndex(10f + idx)
                             .onGloballyPositioned { coords ->
                                 if (isSelected && morphProgress.value >= 0.85f && coords.isAttached) {
                                     spotlightSleeveBounds = coords.boundsInRoot()
@@ -393,124 +429,179 @@ fun VinylCrateView(
                             }
                             .graphicsLayer {
                                 val p = morphProgress.value.coerceIn(0f, 1f)
-                                val eased = FastOutSlowInEasing.transform(p)
                                 val sel = selectedIndex
 
-                                // Compute resting V-fan crate transform from continuous scrollPos
-                                val rel = idx - scrollPos.value // negative = back/up, 0..+1.5 = front/bottom
-                                // Map rel in [-3.4 .. +1.6] -> norm in [0 .. 1.25]
-                                val norm = ((rel + 3.2f) / 4.2f).coerceIn(0f, 1.32f)
-                                val clamped = norm.coerceIn(0f, 1f)
+                                // Curved standing-to-falling 3D crate geometry from continuous scrollPos
+                                val rel = idx - scrollPos.value // -5 = standing back, 0 = active slot, +1 = gentle front fall
+                                val u = rel + 5f
+                                val uPos = u.coerceAtLeast(0f)
 
-                                // Exponential Y-depth: back 4 sleeves pack tightly (~26-52dp), front sleeve opens tall & bold!
-                                val restY = backHorizonYPx + norm.pow(1.48f) * binVerticalSpanPx
-                                // User-tuned 72% -> 100% pyramid taper
-                                val restScale = lerp(0.72f, 1.00f, clamped.pow(1.08f))
-                                // User-tuned -35 deg forward lean (-18 deg back -> -39 deg front + front flip)
-                                val frontFlipExtra = if (norm > 0.85f) ((norm - 0.85f) * 34f).coerceIn(0f, 14f) else 0f
-                                val velTilt = if (p <= 0.01f) smoothVelocity.value.coerceIn(-9f, 9f) else 0f
-                                val restRotX = if (reducedMotion) 0f else -(18f + clamped * 21f + frontFlipExtra) + velTilt
+                                // Continuous curved Y trajectory (zero gaps between sleeves)
+                                val restY = with(density) {
+                                    (42f + 13f * u + 4.8f * uPos * uPos + 0.42f * uPos * uPos * uPos).dp.toPx()
+                                } * hScale
+                                // Progressive scale from back (0.71) to front (1.01)
+                                val restScale = (0.945f + rel * 0.047f + rel.coerceAtLeast(0f) * 0.018f).coerceIn(0.68f, 1.05f)
+                                // Subtle curved pitch arc: -2 deg upright at back -> -28 deg active -> -40 deg gentle fall at front lip
+                                val tCurve = (u / 6f).coerceIn(0f, 1.35f)
+                                val velTilt = if (p <= 0.01f) smoothVelocity.value.coerceIn(-5f, 5f) else 0f
+                                val restRotX = if (reducedMotion) 0f else -(2f + 38f * tCurve.pow(2.1f)) + velTilt
 
                                 val restAlpha = when {
-                                    rel < -3.4f || rel > 2.35f -> 0f
-                                    rel < -2.6f -> ((rel + 3.4f) / 0.8f).coerceIn(0f, 1f)
-                                    rel > 1.75f -> ((2.35f - rel) / 0.6f).coerceIn(0f, 1f)
+                                    rel < -4.15f -> (1f + (rel + 4.15f) * 0.95f).coerceIn(0f, 1f)
+                                    rel > 1.35f -> (1f - (rel - 1.35f) * 1.9f).coerceIn(0f, 1f)
                                     else -> 1f
                                 }
 
                                 cameraDistance = cameraDist
+                                transformOrigin = TransformOrigin(0.5f, 0f)
 
                                 if (sel == null || p <= 0.001f) {
                                     val ent = entranceProgress.value
-                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
                                     if (ent >= 0.999f || reducedMotion) {
                                         translationY = restY
                                         scaleX = restScale
                                         scaleY = restScale
                                         rotationX = restRotX
+                                        rotationZ = 0f
                                         alpha = restAlpha
-                                        shadowElevation = (6.dp.toPx() + clamped * 10.dp.toPx()) * restAlpha
+                                        shadowElevation = (5.dp.toPx() + tCurve.coerceIn(0f, 1f) * 9.dp.toPx()) * restAlpha
                                     } else {
                                         val focalIdx = initialPos.roundToInt()
                                         val dist = abs(idx - focalIdx)
                                         val startAt = (dist * 0.055f).coerceAtMost(0.22f)
                                         val ep = AppleCrateEase.transform(((ent - startAt) / (1f - startAt)).coerceIn(0f, 1f))
-                                        val offsetY = if (idx <= focalIdx) 20.dp.toPx() else -16.dp.toPx()
+                                        val offsetY = if (idx <= focalIdx) 18.dp.toPx() else -14.dp.toPx()
                                         translationY = lerp(restY + offsetY, restY, ep)
-                                        val s = lerp(restScale * 0.93f, restScale, ep)
+                                        val s = lerp(restScale * 0.94f, restScale, ep)
                                         scaleX = s
                                         scaleY = s
-                                        rotationX = lerp(restRotX * 0.72f, restRotX, ep)
+                                        rotationX = lerp(restRotX * 0.75f, restRotX, ep)
+                                        rotationZ = 0f
                                         alpha = restAlpha * ep
-                                        shadowElevation = (6.dp.toPx() + clamped * 10.dp.toPx()) * alpha
+                                        shadowElevation = (5.dp.toPx() + tCurve.coerceIn(0f, 1f) * 9.dp.toPx()) * alpha
                                     }
                                     shape = VinylSleeveShape
                                     clip = true
                                 } else if (idx == sel) {
-                                    // Selected sleeve stands upright (rotationX -> 0) into centered square hero
-                                    transformOrigin = TransformOrigin(0.5f, lerp(1.0f, 0.5f, eased))
-                                    translationY = lerp(restY, heroTargetYPx, eased)
-                                    val s = lerp(restScale, spotlightScale, eased)
+                                    // Picked sleeve lifts cleanly from behind (sel+1), flattens rotateX -> 0,
+                                    // and slides back BEHIND (sel+1) with smooth pendulum rotationZ unwind on return
+                                    val flattenT = FastOutSlowInEasing.transform((p * 1.15f).coerceIn(0f, 1f))
+                                    translationY = lerp(restY, heroTargetYPx, p)
+                                    val s = lerp(restScale, spotlightScale, p)
                                     scaleX = s
                                     scaleY = s
-                                    rotationX = lerp(restRotX, 0f, eased)
+                                    rotationX = lerp(restRotX, 0f, flattenT)
+                                    rotationZ = if (reducedMotion) 0f else returnRotZ.value * (p * 1.6f).coerceIn(0f, 1f)
                                     alpha = 1f
-                                    shadowElevation = lerp(12.dp.toPx(), 22.dp.toPx(), eased)
-                                    shape = Motion.roundedCornerShape(lerp(6f, 14f, eased))
+                                    shadowElevation = lerp(10.dp.toPx(), 20.dp.toPx(), p)
+                                    shape = Motion.roundedCornerShape(lerp(6f, 14f, p))
                                     clip = true
                                 } else if (idx < sel) {
-                                    // Sleeves ABOVE tapped record glide up into back horizon and fade out
-                                    val beforeIdx = (sel - idx).coerceIn(1, 5)
-                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
-                                    translationY = lerp(restY, backHorizonYPx - beforeIdx * 28.dp.toPx(), eased)
-                                    val s = lerp(restScale, 0.66f, eased)
+                                    // Sleeves BEHIND picked record collapse smoothly downward behind it into the tucked
+                                    // bottom stack, and fan upward behind it when returning to reopen its exact slot
+                                    val distBehind = (sel - idx).coerceIn(1, 6)
+                                    val stagger = ((distBehind - 1) * 0.04f).coerceIn(0f, 0.20f)
+                                    val localP = ((p - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+                                    val tuckEase = FastOutSlowInEasing.transform(localP)
+
+                                    val tuckedY = tuckFrontYPx - distBehind * tuckBackStepPx
+                                    val tuckedScale = (0.86f - distBehind * 0.032f).coerceIn(0.68f, 0.86f)
+                                    val tuckedAlpha = ((0.68f - distBehind * 0.11f) * restAlpha).coerceIn(0f, 0.72f)
+
+                                    translationY = lerp(restY, tuckedY, tuckEase)
+                                    val s = lerp(restScale, tuckedScale, tuckEase)
                                     scaleX = s
                                     scaleY = s
-                                    rotationX = lerp(restRotX, -16f, eased)
-                                    alpha = (restAlpha * (1f - eased * 1.45f)).coerceIn(0f, 1f)
-                                    shadowElevation = 4.dp.toPx() * alpha
+                                    rotationX = lerp(restRotX, if (reducedMotion) 0f else -10f, tuckEase)
+                                    rotationZ = 0f
+                                    alpha = lerp(restAlpha, tuckedAlpha, tuckEase)
+                                    shadowElevation = 6.dp.toPx() * alpha
                                     shape = VinylSleeveShape
                                     clip = true
                                 } else {
-                                    // Sleeves BELOW tapped record drop neatly to peek at bottom with flared V-fan top edges
-                                    val afterIdx = (idx - sel - 1).coerceIn(0, 4)
-                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
-                                    translationY = lerp(restY, lowerPeekBaseYPx + afterIdx * lowerPeekStepPx, eased)
-                                    val targetS = (0.90f + afterIdx * 0.04f).coerceAtMost(1.02f)
-                                    val s = lerp(restScale, targetS, eased)
+                                    // Sleeves IN FRONT of picked record settle cleanly at the front of the bottom tucked lip
+                                    val distFront = (idx - sel).coerceIn(1, 4)
+                                    val frontEase = FastOutSlowInEasing.transform(p)
+
+                                    val tuckedY = tuckFrontYPx + (distFront - 1) * tuckFrontStepPx
+                                    val tuckedScale = (0.895f + (distFront - 1) * 0.03f).coerceAtMost(1.02f)
+                                    val tuckedAlpha = ((0.62f - (distFront - 1) * 0.25f) * restAlpha).coerceIn(0f, 0.70f)
+
+                                    translationY = lerp(restY, tuckedY, frontEase)
+                                    val s = lerp(restScale, tuckedScale, frontEase)
                                     scaleX = s
                                     scaleY = s
-                                    rotationX = lerp(restRotX, -28f, eased)
-                                    alpha = if (afterIdx <= 2) restAlpha.coerceAtLeast(eased) else (restAlpha * (1f - eased)).coerceIn(0f, 1f)
-                                    shadowElevation = 12.dp.toPx() * alpha
+                                    rotationX = lerp(restRotX, if (reducedMotion) 0f else -14f, frontEase)
+                                    rotationZ = 0f
+                                    alpha = lerp(restAlpha, tuckedAlpha, frontEase)
+                                    shadowElevation = 10.dp.toPx() * alpha
                                     shape = VinylSleeveShape
                                     clip = true
                                 }
                             }
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                enabled = isSelected && !isFlipped,
-                                state = rememberDraggableState { dy ->
-                                    if (dy > 0f) {
-                                        val nextP = (morphProgress.value - dy / (vpHeightPx * 0.32f)).coerceIn(0f, 1f)
-                                        scope.launch { morphProgress.snapTo(nextP) }
-                                    }
-                                },
-                                onDragStopped = { vy ->
-                                    if (vy > 600f || morphProgress.value < 0.72f) {
-                                        closeSpotlight()
-                                    } else {
-                                        scope.launch {
-                                            morphProgress.animateTo(1f, if (reducedMotion) Motion.reduced() else Motion.sheet())
+                            .pointerInput(isSelected, isFlipped) {
+                                if (!isSelected || isFlipped) return@pointerInput
+                                val dragSpanPx = (vpHeightPx * 0.36f).coerceAtLeast(180f)
+                                val vt = VelocityTracker()
+                                var grabSide = 1f
+                                var totalDragY = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { startOffset ->
+                                        morphJob?.cancel()
+                                        vt.resetTracking()
+                                        totalDragY = (1f - morphProgress.value) * dragSpanPx
+                                        grabSide = if (startOffset.x <= size.width * 0.55f) 1f else -1f
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        vt.addPosition(change.uptimeMillis, change.position)
+                                        totalDragY = (totalDragY + dragAmount).coerceAtLeast(0f)
+                                        val scrub = (totalDragY / dragSpanPx).coerceIn(0f, 0.92f)
+                                        val nextP = 1f - scrub
+                                        val tiltEnv = sin(((scrub / 0.85f).coerceIn(0f, 1f) * PI * 0.82)).toFloat()
+                                        val nextRotZ = if (reducedMotion) 0f else tiltEnv * 5.6f * grabSide
+                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            morphProgress.snapTo(nextP)
+                                            returnRotZ.snapTo(nextRotZ)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val vyPx = vt.calculateVelocity().y
+                                        val vyProgress = -vyPx / dragSpanPx
+                                        if (vyPx > 450f || morphProgress.value < 0.84f) {
+                                            closeSpotlight(initialVelocity = vyProgress.coerceAtMost(-0.9f))
+                                        } else {
+                                            morphJob?.cancel()
+                                            morphJob = scope.launch {
+                                                launch {
+                                                    returnRotZ.animateTo(0f, spring(dampingRatio = 1f, stiffness = 110f))
+                                                }
+                                                morphProgress.animateTo(
+                                                    targetValue = 1f,
+                                                    animationSpec = if (reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 74f),
+                                                    initialVelocity = vyProgress.coerceAtLeast(0.5f)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        morphJob?.cancel()
+                                        morphJob = scope.launch {
+                                            launch { returnRotZ.animateTo(0f, spring(dampingRatio = 1f, stiffness = 110f)) }
+                                            morphProgress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 74f))
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = {
-                                    if (selectedIndex == null) {
+                                    if (multiSelectActive && onToggleSelectItem != null) {
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleSelectItem(idx)
+                                    } else if (selectedIndex == null) {
                                         openSpotlight(idx)
                                     } else if (selectedIndex != idx) {
                                         closeSpotlight()
@@ -537,7 +628,9 @@ fun VinylCrateView(
                             if (!showingBack) {
                                 // FRONT SLEEVE
                                 if (item.artworkUri.isNotBlank()) {
-                                    val req = rememberVinylArtRequest(item.artworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320)
+                                    val sleeveBucket = if (isSelected) VinylArtBucket.HERO_720 else VinylArtBucket.GRID_320
+                                    val sleevePlaceholder = if (isSelected) VinylArtBucket.GRID_320 else VinylArtBucket.THUMB_160
+                                    val req = rememberVinylArtRequest(item.artworkUri, sleeveBucket, sleevePlaceholder)
                                     AsyncImage(
                                         model = req,
                                         contentDescription = item.title,
@@ -597,6 +690,37 @@ fun VinylCrateView(
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
+                                    }
+                                }
+
+                                // Multi-select check badge (only shown while multi-select mode is active)
+                                if (multiSelectActive) {
+                                    val isItemChecked = item.id in selectedItemIds
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isItemChecked) MaterialTheme.colorScheme.primary
+                                                else Color.Black.copy(alpha = 0.48f)
+                                            )
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = Color.White.copy(alpha = if (isItemChecked) 0.95f else 0.72f),
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isItemChecked) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
 
@@ -686,6 +810,25 @@ fun VinylCrateView(
                                                         onAddToQueue(idx)
                                                     }
                                                 )
+                                                if (onEditMetadataItem != null) {
+                                                    QuietGlassMenuRow(
+                                                        label = "Edit Metadata & Art",
+                                                        onClick = {
+                                                            showPlusMenu = false
+                                                            onEditMetadataItem(idx)
+                                                        }
+                                                    )
+                                                }
+                                                if (onToggleSelectItem != null) {
+                                                    QuietGlassMenuRow(
+                                                        label = "Select Multiple",
+                                                        onClick = {
+                                                            showPlusMenu = false
+                                                            closeSpotlight()
+                                                            onToggleSelectItem(idx)
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
 
@@ -895,22 +1038,10 @@ fun VinylCrateView(
                         translationY = (1f - hAlpha) * 14.dp.toPx()
                     }
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { closeSpotlight() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                VinylBackButton(
+                    onClick = { closeSpotlight() },
+                    size = 36.dp
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier

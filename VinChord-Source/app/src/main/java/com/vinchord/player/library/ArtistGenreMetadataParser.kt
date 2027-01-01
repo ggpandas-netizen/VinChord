@@ -59,7 +59,7 @@ object ArtistMetadataParser {
     )
 
     private val splitRegex = Regex(
-        """\s*(?:,|;|/|•|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bvs\.?\b|\bx\b|\s&\s|\s\+\s)\s*""",
+        """\s*(?:,|;|/|•|\bfeat(?:\.|\b)|\bft(?:\.|\b)|\bfeaturing\b|\bwith\b|\bvs(?:\.|\b)|\bx\b|\s&\s|\s\+\s)\s*""",
         RegexOption.IGNORE_CASE
     )
 

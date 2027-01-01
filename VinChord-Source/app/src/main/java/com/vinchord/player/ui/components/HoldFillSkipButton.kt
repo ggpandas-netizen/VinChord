@@ -32,7 +32,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.theme.LocalMotionPrefs
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
+import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.contrastInkOnFill
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,6 +62,8 @@ fun HoldFillSkipButton(
     onHoldStart: () -> Unit,
     onHoldRepeat: () -> Unit,
     onHoldEnd: () -> Unit,
+    liquidGlass: Boolean = false,
+    accentColor: Color = LocalVinylDynamicAccent.current,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -61,26 +74,50 @@ fun HoldFillSkipButton(
     val latestOnHoldRepeat by rememberUpdatedState(onHoldRepeat)
     val latestOnHoldEnd by rememberUpdatedState(onHoldEnd)
 
+    val motionPrefs = LocalMotionPrefs.current
+    val lowPower = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+    val latestLowPower by rememberUpdatedState(lowPower)
     val fillAnim = remember { Animatable(0f) }
+    val pressScale = remember { Animatable(1f) }
     var isHolding by remember { mutableStateOf(false) }
 
-    val baseBg = MaterialTheme.colorScheme.surfaceVariant
-    val fillBg = MaterialTheme.colorScheme.primary
-    val baseIconColor = MaterialTheme.colorScheme.onBackground
-    val filledIconColor = MaterialTheme.colorScheme.onPrimary
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val useLiquidGlass = liquidGlass || surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM
+    val pillShape = RoundedCornerShape(28.dp)
+    val baseBg = if (useLiquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant
+    val fillBg = accentColor
+    val baseIconColor = if (useLiquidGlass) {
+        accentColor.readableAccentOnGlass(isDarkSurface = isDarkSurface)
+    } else {
+        accentColor.readableAccentOn(MaterialTheme.colorScheme.surfaceVariant)
+    }
+    val filledIconColor = fillBg.contrastInkOnFill()
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = pillShape,
         color = baseBg,
         modifier = modifier
             .width(84.dp)
             .height(52.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .graphicsLayer {
+                val s = pressScale.value
+                if (s != 1f) {
+                    scaleX = s
+                    scaleY = s
+                }
+            }
+            .clip(pillShape)
+
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    if (!latestLowPower) {
+                        scope.launch { pressScale.animateTo(0.94f, Motion.interactive()) }
+                    }
                     var holdTriggered = false
+                    var releasedInside = true
                     val holdJob = scope.launch {
                         delay(220L)
                         holdTriggered = true
@@ -89,10 +126,14 @@ fun HoldFillSkipButton(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                         launch {
-                            fillAnim.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                            )
+                            if (latestLowPower) {
+                                fillAnim.snapTo(1f)
+                            } else {
+                                fillAnim.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                                )
+                            }
                         }
                         latestOnHoldStart()
                         while (isActive) {
@@ -104,22 +145,39 @@ fun HoldFillSkipButton(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: run {
+                                releasedInside = false
+                                break
+                            }
+                            val inBounds = change.position.x in 0f..size.width.toFloat() &&
+                                change.position.y in 0f..size.height.toFloat()
+                            if (!change.pressed) {
+                                releasedInside = inBounds
+                                break
+                            }
                             change.consume()
                         }
                     } finally {
                         holdJob.cancel()
+                        if (!latestLowPower) {
+                            scope.launch { pressScale.animateTo(1f, Motion.pressRelease()) }
+                        } else {
+                            scope.launch { pressScale.snapTo(1f) }
+                        }
                         if (holdTriggered) {
                             isHolding = false
                             latestOnHoldEnd()
                             scope.launch {
-                                fillAnim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                )
+                                if (latestLowPower) {
+                                    fillAnim.snapTo(0f)
+                                } else {
+                                    fillAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                    )
+                                }
                             }
-                        } else {
+                        } else if (releasedInside) {
                             latestOnTap()
                         }
                     }
@@ -130,9 +188,20 @@ fun HoldFillSkipButton(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            val f = fillAnim.value
-            if (f > 0.001f) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+            if (useLiquidGlass) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .vinChordGlassButtonSurface(
+                            shape = pillShape,
+                            isDarkSurface = isDarkSurface
+                        )
+                )
+            }
+            // Read fillAnim.value exclusively in Draw phase (zero per-frame recomposition while holding)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val f = fillAnim.value
+                if (f > 0.001f) {
                     val fillW = size.width * f
                     val left = if (fillLeftToRight) 0f else size.width - fillW
                     drawRect(
@@ -142,11 +211,10 @@ fun HoldFillSkipButton(
                     )
                 }
             }
-            val iconTint = lerp(baseIconColor, filledIconColor, f.coerceIn(0f, 1f))
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = iconTint,
+                tint = if (isHolding) filledIconColor else baseIconColor,
                 modifier = Modifier.width(26.dp).height(26.dp)
             )
         }

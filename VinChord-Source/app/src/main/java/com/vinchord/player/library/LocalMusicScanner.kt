@@ -221,6 +221,7 @@ class LocalMusicScanner(
                 val memCache = context.imageLoader.memoryCache
                 if (memCache != null) {
                     for (artUri in updatedArtUris) {
+                        ArtPyramidCache.evictUri(artUri)
                         for (bucket in VinylArtBucket.entries) {
                             memCache.remove(MemoryCache.Key(vinylArtCacheKey(artUri, bucket)))
                         }

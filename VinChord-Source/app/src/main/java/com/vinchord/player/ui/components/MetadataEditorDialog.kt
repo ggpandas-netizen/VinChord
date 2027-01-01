@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -156,7 +156,7 @@ fun TrackMetadataEditorDialog(
         )
     }
 
-    AlertDialog(
+    FrostedAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -211,7 +211,7 @@ fun TrackMetadataEditorDialog(
                                 }
                             },
                             enabled = !searchingMeta,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             if (searchingMeta) {
                                 VinylSpinLoader(size = 18.dp)
@@ -313,19 +313,19 @@ fun TrackMetadataEditorDialog(
                             }
                         }
 
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = albumArtist, onValueChange = { albumArtist = it }, label = { Text("Album Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = yearText,
                                 onValueChange = { yearText = it.filter { ch -> ch.isDigit() }.take(4) },
                                 label = { Text("Year") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            FluidCursorOutlinedTextField(
                                 value = trackNumText,
                                 onValueChange = { trackNumText = it.filter { ch -> ch.isDigit() }.take(3) },
                                 label = { Text("Track #") },
@@ -333,9 +333,9 @@ fun TrackMetadataEditorDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = genre, onValueChange = { genre = it }, label = { Text("Genre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        FluidCursorOutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
 
                     TrackStudioTab.ARTWORK -> {
@@ -401,7 +401,7 @@ fun TrackMetadataEditorDialog(
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -420,7 +420,7 @@ fun TrackMetadataEditorDialog(
                                     }
                                 },
                                 enabled = !searchingMeta,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -431,7 +431,7 @@ fun TrackMetadataEditorDialog(
                         if (pendingArtworkPreview != null) {
                             TextButton(
                                 onClick = { cropSourceBitmap = pendingArtworkPreview },
-                                modifier = Modifier.align(Alignment.End)
+                                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -524,7 +524,7 @@ fun TrackMetadataEditorDialog(
                                     }
                                 },
                                 enabled = !searchingLyrics,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 if (searchingLyrics) {
                                     VinylSpinLoader(size = 16.dp)
@@ -554,7 +554,7 @@ fun TrackMetadataEditorDialog(
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -616,7 +616,7 @@ fun TrackMetadataEditorDialog(
                             }
                         }
 
-                        OutlinedTextField(
+                        FluidCursorOutlinedTextField(
                             value = lyrics,
                             onValueChange = { lyrics = it },
                             label = { Text("Lyrics (.lrc synced or plain)") },
@@ -656,11 +656,10 @@ fun TrackMetadataEditorDialog(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        ToggleSquashSwitch(
                             checked = embedIntoFile && supportsFileEmbed,
                             onCheckedChange = { if (supportsFileEmbed) embedIntoFile = it },
-                            enabled = supportsFileEmbed,
-                            colors = vinylSwitchColors()
+                            enabled = supportsFileEmbed
                         )
                     }
                 }
@@ -691,13 +690,13 @@ fun TrackMetadataEditorDialog(
                             embedIntoFile = embedIntoFile && supportsFileEmbed
                         )
                     )
-                }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text(if (embedIntoFile && supportsFileEmbed) "Save & Embed" else "Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     )
 }
@@ -712,7 +711,7 @@ private fun SquareArtworkCropDialog(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
-    AlertDialog(
+    FrostedAlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Crop Square Artwork") },
         text = {
@@ -765,13 +764,13 @@ private fun SquareArtworkCropDialog(
                 onClick = {
                     val result = renderCroppedSquareJpeg(bitmap, scale, offset, boxSize)
                     onApply(result.first, result.second)
-                }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Apply Crop")
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onCancel, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     )
 }

@@ -17,6 +17,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.vinchord.player.cast.VinChordCastManager
 import com.vinchord.player.cloud.CloudOfflineCache
 import com.vinchord.player.cloud.CloudTrackHelper
 import com.vinchord.player.data.local.TrackDao
@@ -102,7 +103,8 @@ class PlaybackController(
     private val autoMixEngineProvider: (() -> BeatWeaveAutoMixEngine)? = null,
     private val dspAudioProcessor: VinChordDspAudioProcessor? = null,
     private val pingPongBridge: PingPongDeckBridge? = null,
-    private val cloudOfflineCache: CloudOfflineCache? = null
+    private val cloudOfflineCache: CloudOfflineCache? = null,
+    private val castManager: VinChordCastManager? = null
 ) {
     private val crossfadeRenderer = VinChordCrossfadeRenderer(dspAudioProcessor, pingPongBridge)
     private var preAnalyzedTrackId: Long = -1L
@@ -112,6 +114,7 @@ class PlaybackController(
     private var positionJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var transitionFadeJob: Job? = null
+    private var playPauseFadeJob: Job? = null
     private var autoCrossfadeTrackId: Long = -1L
     @Volatile private var currentBlendSettings: BlendSettings = BlendSettings()
     @Volatile private var currentBlendAllowed: Boolean = true
@@ -119,6 +122,8 @@ class PlaybackController(
     @Volatile private var currentBitPerfectActive: Boolean = false
     @Volatile private var currentUsbExclusiveActive: Boolean = false
     @Volatile private var currentReplayGainActive: Boolean = false
+    @Volatile private var currentFadePlayPauseMs: Int = 0
+    @Volatile private var currentGaplessPlayback: Boolean = true
     private var queueSnapshot: MutableList<TrackEntity> = mutableListOf()
     @Volatile private var pendingPlayQueue: Triple<List<TrackEntity>, Int, Boolean>? = null
 
@@ -195,8 +200,74 @@ class PlaybackController(
         }
     }
 
+    private fun ensureCastBridgeAttached() {
+        val cm = castManager ?: return
+        cm.setPlaybackBridge(object : VinChordCastManager.PlaybackBridge {
+            override fun onCastSessionConnected() {
+                val state = _uiState.value
+                val track = state.currentTrack
+                val wasPlaying = state.isPlaying || state.playWhenReady
+                val currentPos = _clockTick.value.positionMs.takeIf { it > 0L } ?: state.positionMs
+                cancelActiveBlend()
+                pingPongBridge?.host?.pauseBothDecks()
+                controller?.pause()
+                if (track != null) {
+                    cm.castTrack(track, positionMs = currentPos, autoPlay = wasPlaying)
+                }
+            }
+
+            override fun onCastSessionDisconnected(lastPositionMs: Long, wasPlaying: Boolean) {
+                val c = controller ?: return
+                val clamped = lastPositionMs.coerceAtLeast(0L)
+                if (c.mediaItemCount > 0) {
+                    c.seekTo(clamped)
+                    if (wasPlaying) c.play() else c.pause()
+                }
+                _clockTick.value = _clockTick.value.copy(positionMs = clamped)
+                syncStateFromController(c)
+            }
+
+            override fun onCastRemoteStateChanged(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
+                val effectiveDur = if (durationMs > 0L) durationMs else _uiState.value.durationMs
+                _clockTick.value = PlaybackClockTick(
+                    positionMs = positionMs,
+                    bufferedPositionMs = effectiveDur,
+                    durationMs = effectiveDur
+                )
+                _uiState.update {
+                    it.copy(
+                        isPlaying = isPlaying,
+                        playWhenReady = isPlaying,
+                        positionMs = positionMs,
+                        durationMs = effectiveDur
+                    )
+                }
+            }
+
+            override fun onCastTrackFinished() {
+                val state = _uiState.value
+                val curIdx = state.currentIndex
+                val curTrack = queueSnapshot.getOrNull(curIdx)
+                when (state.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> {
+                        if (curTrack != null) cm.castTrack(curTrack, positionMs = 0L, autoPlay = true)
+                    }
+                    else -> {
+                        val nextIdx = curIdx + 1
+                        when {
+                            nextIdx in queueSnapshot.indices -> jumpToQueueIndex(nextIdx)
+                            state.repeatMode == Player.REPEAT_MODE_ALL && queueSnapshot.isNotEmpty() -> jumpToQueueIndex(0)
+                        }
+                    }
+                }
+            }
+        })
+        cm.initialize()
+    }
+
     fun connect() {
         ensureNetworkMonitorRegistered()
+        ensureCastBridgeAttached()
         if (controller != null) return
         scope.launch {
             runCatching {
@@ -375,7 +446,7 @@ class PlaybackController(
                     val nearBlendCue = maybeTriggerAutoCrossfade(c, pos, dur)
                     val tickDelay = when {
                         nearAbLoop || nearBlendCue -> 50L
-                        uiVisible -> 200L
+                        uiVisible -> 60L
                         else -> 2_000L
                     }
                     delay(tickDelay)
@@ -413,7 +484,10 @@ class PlaybackController(
         val items = resolvedTracks.map { it.toMediaItem() }
         c.setMediaItems(items, safeIndex, 0L)
         c.prepare()
-        if (playImmediately) {
+        if (castManager?.isConnected == true) {
+            c.pause()
+            castManager.castTrack(resolvedTracks[safeIndex], positionMs = 0L, autoPlay = playImmediately)
+        } else if (playImmediately) {
             c.play()
         }
         _uiState.update {
@@ -474,24 +548,84 @@ class PlaybackController(
         syncStateFromController(c)
     }
 
+    private fun canFadePlayPause(): Boolean =
+        currentFadePlayPauseMs > 0 && !currentBitPerfectActive && !currentUsbExclusiveActive
+
     fun togglePlayPause() {
+        if (castManager?.isConnected == true) {
+            castManager.togglePlayPause()
+            return
+        }
         val c = controller ?: return
         if (c.playWhenReady || c.isPlaying || transitionFadeJob?.isActive == true) {
-            cancelActiveBlend()
-            pingPongBridge?.host?.pauseBothDecks()
-            c.pause()
+            pause()
         } else {
-            c.play()
+            play()
         }
     }
 
     fun pause() {
+        if (castManager?.isConnected == true) {
+            castManager.pause()
+            return
+        }
+        playPauseFadeJob?.cancel()
+        playPauseFadeJob = null
         cancelActiveBlend()
-        controller?.pause()
+        val c = controller ?: return
+        val fadeMs = currentFadePlayPauseMs.coerceIn(0, 1_500)
+        if (canFadePlayPause() && c.isPlaying && fadeMs >= 20) {
+            playPauseFadeJob = scope.launch {
+                val steps = (fadeMs / 15).coerceIn(3, 60)
+                val stepDelay = (fadeMs.toLong() / steps.toLong()).coerceAtLeast(10L)
+                try {
+                    for (i in 1..steps) {
+                        val frac = 1f - (i.toFloat() / steps.toFloat())
+                        c.volume = frac.coerceIn(0f, 1f)
+                        delay(stepDelay)
+                    }
+                    pingPongBridge?.host?.pauseBothDecks()
+                    c.pause()
+                } finally {
+                    c.volume = 1.0f
+                }
+            }
+        } else {
+            pingPongBridge?.host?.pauseBothDecks()
+            c.volume = 1.0f
+            c.pause()
+        }
     }
 
     fun play() {
-        controller?.play()
+        if (castManager?.isConnected == true) {
+            castManager.play()
+            return
+        }
+        playPauseFadeJob?.cancel()
+        playPauseFadeJob = null
+        val c = controller ?: return
+        val fadeMs = currentFadePlayPauseMs.coerceIn(0, 1_500)
+        if (canFadePlayPause() && fadeMs >= 20) {
+            playPauseFadeJob = scope.launch {
+                val steps = (fadeMs / 15).coerceIn(3, 60)
+                val stepDelay = (fadeMs.toLong() / steps.toLong()).coerceAtLeast(10L)
+                try {
+                    c.volume = 0f
+                    c.play()
+                    for (i in 1..steps) {
+                        val frac = i.toFloat() / steps.toFloat()
+                        c.volume = frac.coerceIn(0f, 1f)
+                        delay(stepDelay)
+                    }
+                } finally {
+                    c.volume = 1.0f
+                }
+            }
+        } else {
+            c.volume = 1.0f
+            c.play()
+        }
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
@@ -555,8 +689,17 @@ class PlaybackController(
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
             c.seekToDefaultPosition(index)
-            c.play()
-            syncStateFromController(c)
+            if (castManager?.isConnected == true) {
+                c.pause()
+                val target = queueSnapshot.getOrNull(index)
+                if (target != null) {
+                    _uiState.update { it.copy(currentTrack = target, currentIndex = index, positionMs = 0L, durationMs = target.durationMs) }
+                    castManager.castTrack(target, positionMs = 0L, autoPlay = true)
+                }
+            } else {
+                c.play()
+                syncStateFromController(c)
+            }
         }
     }
 
@@ -587,6 +730,11 @@ class PlaybackController(
     }
 
     fun next() {
+        if (castManager?.isConnected == true) {
+            val nextIdx = _uiState.value.currentIndex + 1
+            if (nextIdx in queueSnapshot.indices) jumpToQueueIndex(nextIdx)
+            return
+        }
         val c = controller ?: return
         if (!c.hasNextMediaItem()) return
         if (transitionFadeJob?.isActive == true) {
@@ -640,6 +788,16 @@ class PlaybackController(
     }
 
     fun previous() {
+        if (castManager?.isConnected == true) {
+            val pos = _clockTick.value.positionMs
+            if (pos > 3_500L) {
+                castManager.seekTo(0L)
+            } else {
+                val prevIdx = (_uiState.value.currentIndex - 1).coerceAtLeast(0)
+                jumpToQueueIndex(prevIdx)
+            }
+            return
+        }
         cancelActiveBlend()
         val c = controller ?: return
         if (c.currentPosition > 3_500L) {
@@ -652,6 +810,14 @@ class PlaybackController(
     }
 
     fun seekTo(positionMs: Long) {
+        if (castManager?.isConnected == true) {
+            val maxDur = _uiState.value.durationMs.coerceAtLeast(0L)
+            val clamped = positionMs.coerceIn(0L, maxDur)
+            castManager.seekTo(clamped)
+            _clockTick.value = _clockTick.value.copy(positionMs = clamped)
+            _uiState.update { it.copy(positionMs = clamped) }
+            return
+        }
         cancelActiveBlend()
         val c = controller ?: return
         val maxDuration = if (c.duration > 0L) c.duration else _uiState.value.durationMs
@@ -703,7 +869,9 @@ class PlaybackController(
         activeDriver: AudioOutputDriver = AudioOutputDriver.AAUDIO,
         isBitPerfectActive: Boolean = !isBlendAllowed,
         isUsbExclusiveActive: Boolean = false,
-        isReplayGainActive: Boolean = false
+        isReplayGainActive: Boolean = false,
+        fadePlayPauseMs: Int = currentFadePlayPauseMs,
+        gaplessPlayback: Boolean = currentGaplessPlayback
     ) {
         currentBlendSettings = settings
         currentBlendAllowed = isBlendAllowed
@@ -711,6 +879,8 @@ class PlaybackController(
         currentBitPerfectActive = isBitPerfectActive
         currentUsbExclusiveActive = isUsbExclusiveActive
         currentReplayGainActive = isReplayGainActive
+        currentFadePlayPauseMs = fadePlayPauseMs.coerceIn(0, 1_500)
+        currentGaplessPlayback = gaplessPlayback
         if (!isBlendAllowed || !settings.enabled) {
             crossfadeRenderer.releaseDeckB()
             prewarmedDeckTrackId = -1L
@@ -743,7 +913,7 @@ class PlaybackController(
         val sameAlbumSeq = curTrack.album.isNotBlank() &&
             curTrack.album.equals(nextTrack.album, ignoreCase = true) &&
             (nextTrack.trackNumber == curTrack.trackNumber + 1 || curTrack.trackNumber == 0)
-        if (sameAlbumSeq && blend.keepSequentialAlbumGapless) return false
+        if (sameAlbumSeq && currentGaplessPlayback && blend.keepSequentialAlbumGapless) return false
 
         val engine = autoMixEngineProvider?.invoke()
         val fadeWindowMs = engine?.recommendedTriggerRemainingMs(curTrack, nextTrack, durMs, blend)

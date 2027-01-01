@@ -213,7 +213,7 @@ class AudioIdentityClassifierTest {
             channelCount = 2,
             channelLayout = ChannelLayout.STEREO,
             bitsPerSample = 24,
-            decodedSampleFormat = PcmSampleFormat.PCM_FLOAT_32,
+            decodedSampleFormat = PcmSampleFormat.FLOAT_32,
             durationUs = 180_000_000L,
             bitrate = 2_900_000L,
             isLossless = true,
@@ -223,7 +223,7 @@ class AudioIdentityClassifierTest {
         val outputStatus = AudioOutputStatus(
             sourceFormat = AudioSourceFormat(sampleRateHz = 96000, bitDepth = 24),
             reportedOutputPathLabel = "Android Mixer (Resampled 48 kHz)",
-            bitPerfectStatus = BitPerfectStatus.NOT_ACTIVE
+            bitPerfectStatus = BitPerfectStatus.REQUESTED_FALLBACK
         )
         val outputInfo = DecoderMetadataProvider.buildPlaybackOutputInfo(outputStatus, sourceId, decoderInfo)
         assertEquals(QualityClass.HI_RES, outputInfo.sourceIdentity?.qualityClass)

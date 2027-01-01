@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -185,7 +186,7 @@ fun CloudSettingsPage(
                                     renamingServer = srv
                                     renameInput = srv.name
                                 },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(38.dp).vinylBouncyTouch(pressedScale = 0.88f)
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = "Rename server", modifier = Modifier.size(19.dp))
                             }
@@ -210,7 +211,7 @@ fun CloudSettingsPage(
                                         }
                                     }
                                 },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(38.dp).vinylBouncyTouch(pressedScale = 0.88f)
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Test server connection", modifier = Modifier.size(19.dp))
                             }
@@ -223,7 +224,7 @@ fun CloudSettingsPage(
                                     statusMessage = if (nextEnabled) "Connected ${srv.name}" else "Disconnected ${srv.name}"
                                     statusIsError = false
                                 },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(38.dp).vinylBouncyTouch(pressedScale = 0.88f)
                             ) {
                                 Icon(
                                     imageVector = if (srv.enabled) Icons.Default.CloudOff else Icons.Default.Cloud,
@@ -237,7 +238,7 @@ fun CloudSettingsPage(
                                     statusMessage = "Removed ${srv.name}"
                                     statusIsError = false
                                 },
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(38.dp).vinylBouncyTouch(pressedScale = 0.88f)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Remove server", modifier = Modifier.size(19.dp))
                             }
@@ -283,28 +284,28 @@ fun CloudSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = { Text("Display Name (e.g. Home ${selectedType.shortBadge})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     label = { Text("Server URL (${selectedType.urlHint})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = userInput,
                     onValueChange = { userInput = it },
                     label = { Text("Username") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                FluidCursorOutlinedTextField(
                     value = passInput,
                     onValueChange = { passInput = it },
                     label = { Text(if (selectedType == CloudProviderType.WEBDAV) "App Password / Password" else "Password") },
@@ -365,7 +366,7 @@ fun CloudSettingsPage(
                                     passInput = ""
                                 }
                             }
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         if (testing) {
                             VinylSpinLoader(
@@ -394,7 +395,7 @@ fun CloudSettingsPage(
                             urlInput = ""
                             userInput = ""
                             passInput = ""
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Save Offline")
                     }
@@ -450,7 +451,7 @@ fun CloudSettingsPage(
     if (targetRename != null) {
         FrostedGlassDialog(onDismissRequest = { renamingServer = null }) {
             Text("Rename Cloud Server", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
+            FluidCursorOutlinedTextField(
                 value = renameInput,
                 onValueChange = { renameInput = it },
                 label = { Text("Server Display Name") },
@@ -461,7 +462,7 @@ fun CloudSettingsPage(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = { renamingServer = null }) { Text("Cancel") }
+                TextButton(onClick = { renamingServer = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
                 TextButton(
                     enabled = renameInput.trim().isNotBlank(),
                     onClick = {
@@ -472,7 +473,7 @@ fun CloudSettingsPage(
                         statusMessage = "Renamed server to $nextName"
                         statusIsError = false
                         renamingServer = null
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Save") }
             }
         }

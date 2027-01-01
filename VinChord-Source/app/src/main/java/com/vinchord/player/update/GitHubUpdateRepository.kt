@@ -1,5 +1,6 @@
 package com.vinchord.player.update
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -13,7 +14,7 @@ import java.net.UnknownHostException
  */
 object UpdateVersionLogic {
     const val PRODUCTION_APPLICATION_ID = "com.vinchord.player"
-    const val LAUNCH_COOLDOWN_MS = 6L * 60L * 60L * 1000L // 6 hours
+    const val LAUNCH_COOLDOWN_MS = 30L * 60L * 1000L // 30 minutes
 
     fun isWithinCooldown(lastSuccessfulCheckMs: Long, nowMs: Long, cooldownMs: Long = LAUNCH_COOLDOWN_MS): Boolean {
         if (lastSuccessfulCheckMs <= 0L) return false
@@ -79,7 +80,9 @@ class GitHubUpdateRepository(
     private val stableManifestUrl: String = STABLE_MANIFEST_URL,
     private val betaManifestUrl: String = BETA_MANIFEST_URL,
     private val userAgent: String = "VinChord-Android",
-    private val httpFetcher: ((String) -> HttpResult)? = null
+    private val supportedAbisProvider: () -> List<String> = { UpdateManifest.defaultSupportedAbis() },
+    private val httpFetcher: ((String) -> HttpResult)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     companion object {
         const val DISTRIBUTION_OWNER = "ggpandas-netizen"
@@ -105,7 +108,7 @@ class GitHubUpdateRepository(
         installedPackageName: String,
         isDebugBuild: Boolean,
         nowMs: Long = System.currentTimeMillis()
-    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+    ): UpdateCheckResult = withContext(ioDispatcher) {
         if (isDebugBuild || installedPackageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
             return@withContext UpdateCheckResult.DebugBuildBlocked
         }
@@ -122,20 +125,32 @@ class GitHubUpdateRepository(
 
         val manifests = mutableListOf<UpdateManifest>()
         var firstError: UpdateCheckResult.Error? = null
-        var anyNotFound = false
+        val notFoundChannels = mutableListOf<UpdateChannel>()
 
         for ((url, expectedChannel) in targets) {
             when (val response = fetchUrl(url)) {
                 is HttpResult.Success -> {
-                    val (parsed, parseReason) = UpdateManifest.parseWithReason(response.body)
+                    val (parsed, parseReason) = UpdateManifest.parseWithReason(
+                        raw = response.body,
+                        supportedAbis = supportedAbisProvider()
+                    )
                     if (parsed == null) {
                         if (firstError == null) {
+                            val isUnsupportedAbi = parseReason?.startsWith(UpdateManifest.UNSUPPORTED_ABI_REASON_PREFIX) == true
                             val detail = parseReason?.let { " ($it)" }.orEmpty()
-                            firstError = UpdateCheckResult.Error(
-                                title = "Invalid update manifest",
-                                message = "The ${expectedChannel.label} update manifest could not be validated$detail.",
-                                retryable = true
-                            )
+                            firstError = if (isUnsupportedAbi) {
+                                UpdateCheckResult.Error(
+                                    title = "Unsupported device architecture",
+                                    message = "No compatible APK variant is published for this device$detail.",
+                                    retryable = false
+                                )
+                            } else {
+                                UpdateCheckResult.Error(
+                                    title = "Invalid update manifest",
+                                    message = "The ${expectedChannel.label} update manifest could not be validated$detail.",
+                                    retryable = true
+                                )
+                            }
                         }
                     } else if (parsed.channel != expectedChannel) {
                         if (firstError == null) {
@@ -150,7 +165,7 @@ class GitHubUpdateRepository(
                     }
                 }
                 is HttpResult.NotFound -> {
-                    anyNotFound = true
+                    notFoundChannels += expectedChannel
                 }
                 is HttpResult.RateLimited -> {
                     if (firstError == null) {
@@ -175,8 +190,19 @@ class GitHubUpdateRepository(
 
         if (manifests.isEmpty()) {
             if (firstError != null) return@withContext firstError
-            if (anyNotFound) return@withContext UpdateCheckResult.UpToDate(nowMs)
-            return@withContext UpdateCheckResult.UpToDate(nowMs)
+            if (notFoundChannels.isNotEmpty()) {
+                val missingLabel = notFoundChannels.joinToString(" and ") { it.label }
+                return@withContext UpdateCheckResult.Error(
+                    title = "Update manifest unavailable",
+                    message = "The $missingLabel update manifest could not be found on GitHub Releases (HTTP 404). Try again shortly.",
+                    retryable = true
+                )
+            }
+            return@withContext UpdateCheckResult.Error(
+                title = "Update check failed",
+                message = "No valid update manifest could be retrieved. Try again shortly.",
+                retryable = true
+            )
         }
 
         UpdateVersionLogic.evaluateCandidates(

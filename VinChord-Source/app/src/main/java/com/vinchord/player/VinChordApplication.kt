@@ -13,6 +13,7 @@ import coil3.request.allowHardware
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import com.vinchord.player.di.AppContainer
+import com.vinchord.player.library.ArtPyramidCache
 import com.vinchord.player.diagnostics.OfflineCrashRecorder
 import com.vinchord.player.playback.VinChordPlaybackService
 import com.vinchord.player.update.UpdateNotificationHelper
@@ -26,6 +27,7 @@ class VinChordApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         OfflineCrashRecorder.install(this)
+        ArtPyramidCache.initialize(this)
         container = AppContainer(this)
         createPlaybackNotificationChannel()
         UpdateNotificationHelper.createChannel(this)
@@ -36,17 +38,24 @@ class VinChordApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(this, 0.25)
+                    .maxSizePercent(this, 0.30)
                     .build()
             }
             .diskCache {
+                // Stored in app-private noBackupFilesDir so cached artwork survives app updates
+                // and OS cache sweeps, while still being wiped completely on uninstall.
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("artwork_cache").toOkioPath())
-                    .maxSizeBytes(120L * 1024L * 1024L)
+                    .directory(
+                        noBackupFilesDir.resolve("coil_art_cache").apply {
+                            mkdirs()
+                            ArtPyramidCache.ensureNoMedia(this)
+                        }.toOkioPath()
+                    )
+                    .maxSizeBytes(180L * 1024L * 1024L)
                     .build()
             }
             .allowHardware(true)
-            .allowRgb565(false)
+            .allowRgb565(true)
             .crossfade(false)
             .build()
     }

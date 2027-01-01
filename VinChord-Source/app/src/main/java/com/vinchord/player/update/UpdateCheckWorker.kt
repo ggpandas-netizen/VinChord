@@ -28,7 +28,7 @@ class UpdateCheckWorker(
             fromBackground = true
         )
         return when (outcome) {
-            is UpdateCheckResult.Error -> if (outcome.retryable && runAttemptCount < 3) {
+            is UpdateCheckResult.Error -> if (outcome.retryable && runAttemptCount < 4) {
                 Result.retry()
             } else {
                 Result.success()
@@ -44,19 +44,18 @@ object UpdateScheduler {
     fun schedulePeriodicChecks(context: Context) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
             .build()
 
         val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-            repeatInterval = 24L,
+            repeatInterval = 4L,
             repeatIntervalTimeUnit = TimeUnit.HOURS,
-            flexTimeInterval = 3L,
+            flexTimeInterval = 1L,
             flexTimeIntervalUnit = TimeUnit.HOURS
         )
             .setConstraints(constraints)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
-                30L,
+                10L,
                 TimeUnit.MINUTES
             )
             .build()
@@ -64,7 +63,7 @@ object UpdateScheduler {
         runCatching {
             WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
         }

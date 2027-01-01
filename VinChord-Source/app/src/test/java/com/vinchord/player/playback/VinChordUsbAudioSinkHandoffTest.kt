@@ -63,7 +63,7 @@ class VinChordUsbAudioSinkHandoffTest {
 
     private class FakeTransport : UsbTransportBridge {
         var active = true
-        var paused = false
+        var pausedValue = false
         var terminal = UsbOutputStatus.USB_OUTPUT_READY
         var usbWrites = 0
         override fun isActive(): Boolean = active
@@ -71,7 +71,7 @@ class VinChordUsbAudioSinkHandoffTest {
         override fun getFreeBytes(): Long = 64L * 1024L
         override fun getConsumedFrames(): Long = 4800L
         override fun getQueuedBytes(): Long = 0L
-        override fun setPaused(paused: Boolean) { this.paused = paused }
+        override fun setPaused(paused: Boolean) { this.pausedValue = paused }
         override fun flush() {}
         override fun writePcmOffsetTyped(buffer: ByteBuffer, offset: Int, length: Int, generationId: Long): UsbWriteResult {
             usbWrites++
@@ -188,12 +188,12 @@ class VinChordUsbAudioSinkHandoffTest {
         // User pauses during handoff -> sinkPlaying becomes false
         sink.pause()
         assertFalse(sink.isSinkPlaying())
-        assertTrue(transport.paused)
+        assertTrue(transport.pausedValue)
 
         // User presses Play again during handoff -> sinkPlaying becomes true, but delegate & USB stay paused during hold
         sink.play()
         assertTrue(sink.isSinkPlaying())
-        assertTrue(transport.paused)
+        assertTrue(transport.pausedValue)
         assertEquals(playsBefore, delegate.playCalls)
 
         // User pauses once more before completion -> completes silently

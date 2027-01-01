@@ -170,17 +170,17 @@ class BoundedPendingAudioQueueTest {
         val receivedBytes = ArrayList<Byte>()
         val fakeTransport = object : UsbTransportBridge {
             var active = true
-            var freeBytes = 64L * 1024L
-            var queuedBytes = 0L
+            var freeBytesValue = 64L * 1024L
+            var queuedBytesValue = 0L
             var callCount = 0
 
             override fun isActive(): Boolean = active
             override fun getTerminalStatus(): UsbOutputStatus = UsbOutputStatus.USB_OUTPUT_READY
-            override fun getFreeBytes(): Long = freeBytes
+            override fun getFreeBytes(): Long = freeBytesValue
             override fun getConsumedFrames(): Long = 0L
-            override fun getQueuedBytes(): Long = queuedBytes
+            override fun getQueuedBytes(): Long = queuedBytesValue
             override fun setPaused(paused: Boolean) {}
-            override fun flush() { queuedBytes = 0L }
+            override fun flush() { queuedBytesValue = 0L }
             override fun writePcmOffsetTyped(buffer: ByteBuffer, offset: Int, length: Int, generationId: Long): UsbWriteResult {
                 callCount++
                 // First call simulates partial unaligned native write (103 B -> sink must align to 96 B for 8 B/frame)

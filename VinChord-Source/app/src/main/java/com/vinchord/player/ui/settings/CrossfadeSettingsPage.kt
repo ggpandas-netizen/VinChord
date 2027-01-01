@@ -1,5 +1,8 @@
 package com.vinchord.player.ui.settings
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import androidx.compose.ui.draw.clip
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -127,10 +130,9 @@ fun CrossfadeSettingsPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = blend.enabled,
-                    onCheckedChange = { onUpdate(blend.copy(enabled = it)) },
-                    colors = vinylSwitchColors()
+                    onCheckedChange = { onUpdate(blend.copy(enabled = it)) }
                 )
             }
         }
@@ -189,7 +191,7 @@ fun CrossfadeSettingsPage(
                         is BeatWeaveModelStatus.NotInstalled -> {
                             Button(
                                 onClick = { scope.launch { modelManager.downloadSmallModel() } },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -235,7 +237,7 @@ fun CrossfadeSettingsPage(
                                 }
                                 OutlinedButton(
                                     onClick = { modelManager.deleteModel() },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -251,7 +253,7 @@ fun CrossfadeSettingsPage(
                             )
                             Button(
                                 onClick = { scope.launch { modelManager.downloadSmallModel() } },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -463,7 +465,7 @@ fun CrossfadeSettingsPage(
     }
 
     if (showCurvePicker) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showCurvePicker = false },
             title = { Text("Fade curve") },
             text = {
@@ -492,13 +494,13 @@ fun CrossfadeSettingsPage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCurvePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showCurvePicker = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }
 
     if (showDurationPicker) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showDurationPicker = false },
             title = { Text("Crossfade duration") },
             text = {
@@ -535,7 +537,7 @@ fun CrossfadeSettingsPage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDurationPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDurationPicker = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }
@@ -568,7 +570,7 @@ private fun BlendToggleRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange, colors = vinylSwitchColors())
+            ToggleSquashSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }

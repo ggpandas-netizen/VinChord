@@ -1,9 +1,13 @@
 package com.vinchord.player.playback
 
 import android.net.Uri
+import android.content.Intent
+import android.os.Build
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -28,8 +32,91 @@ import kotlinx.coroutines.launch
 class VinChordMediaLibraryCallback(
     private val database: VinChordDatabase,
     private val preferencesRepository: PreferencesRepository,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val onPauseAllDecks: () -> Unit = {},
+    private val activePlayerProvider: () -> androidx.media3.common.Player? = { null }
 ) : MediaLibraryService.MediaLibrarySession.Callback {
+
+    override fun onConnect(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo
+    ): MediaSession.ConnectionResult {
+        // Explicitly grant full playback, skip, and seek commands to Bluetooth AVRCP,
+        // Wear OS smartwatches, Android Auto, and system media controllers.
+        val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+            .buildUpon()
+            .add(androidx.media3.common.Player.COMMAND_PLAY_PAUSE)
+            .add(androidx.media3.common.Player.COMMAND_STOP)
+            .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
+            .add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .add(androidx.media3.common.Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            .build()
+        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+            .setAvailablePlayerCommands(playerCommands)
+            .build()
+    }
+
+    override fun onMediaButtonEvent(
+        session: MediaSession,
+        controllerInfo: MediaSession.ControllerInfo,
+        intent: Intent
+    ): Boolean {
+        if (intent.action != Intent.ACTION_MEDIA_BUTTON) {
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
+        val keyEvent: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+        }
+        if (keyEvent == null || keyEvent.action != KeyEvent.ACTION_DOWN || keyEvent.repeatCount > 0) {
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
+        val p = activePlayerProvider() ?: session.player
+        return when (keyEvent.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_HEADSETHOOK -> {
+                if (p.isPlaying || p.playWhenReady) {
+                    onPauseAllDecks()
+                    p.pause()
+                } else {
+                    p.play()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                p.play()
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP -> {
+                onPauseAllDecks()
+                p.pause()
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                if (p.hasNextMediaItem()) {
+                    p.seekToNextMediaItem()
+                } else {
+                    p.seekToNext()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                if (p.hasPreviousMediaItem()) {
+                    p.seekToPreviousMediaItem()
+                } else {
+                    p.seekTo(0L)
+                }
+                true
+            }
+            else -> super.onMediaButtonEvent(session, controllerInfo, intent)
+        }
+    }
 
     companion object {
         const val ROOT_ID = "vinchord_root"

@@ -6,6 +6,8 @@ import com.vinchord.player.audio.driver.AudioOutputDriver
 import com.vinchord.player.audio.driver.UsbVolumePolicy
 import com.vinchord.player.library.audioidentity.PlaybackOutputInfo
 import com.vinchord.player.playback.AudioOutputStatus
+import com.vinchord.player.playback.AudioRouteCapabilities
+import com.vinchord.player.playback.AudioRouteKind
 import com.vinchord.player.playback.AudioSourceFormat
 import com.vinchord.player.playback.BitPerfectStatus
 import com.vinchord.player.ui.components.SignalChainBadgeTier
@@ -103,6 +105,11 @@ class AudiophilePolishTest {
         val hiRes = SignalChainClassifier.classify(
             outputInfo = PlaybackOutputInfo(isBitPerfectVerified = false, isResampled = false),
             status = AudioOutputStatus(
+                route = AudioRouteCapabilities(
+                    routeKind = AudioRouteKind.USB_DAC,
+                    deviceLabel = "Test USB DAC",
+                    isUsb = true
+                ),
                 activeDspSummary = "None",
                 sourceFormat = AudioSourceFormat(sampleRateHz = 96_000, bitDepth = 24)
             ),

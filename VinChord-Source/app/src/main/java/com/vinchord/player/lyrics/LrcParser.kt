@@ -19,11 +19,21 @@ data class LyricWord(
     val text: String
 )
 
+enum class LyricAgentRole {
+    PRIMARY,
+    SECONDARY,
+    GROUP_CHORUS,
+    BACKING_VOCAL
+}
+
 data class LyricLine(
     val timeMs: Long,
     val endTimeMs: Long = -1L,
     val text: String,
-    val words: List<LyricWord> = emptyList()
+    val words: List<LyricWord> = emptyList(),
+    val agentId: String? = null,
+    val agentRole: LyricAgentRole = LyricAgentRole.PRIMARY,
+    val isBackgroundVocal: Boolean = false
 )
 
 data class ParsedLyrics(
@@ -187,11 +197,70 @@ object LrcParser {
         val lines = mutableListOf<LyricLine>()
         var hasWords = false
 
-        fun walk(node: Node, inheritedOffsetMs: Long, depth: Int) {
+        // Pre-scan <head><metadata> for Apple Music / W3C TTML <ttm:agent xml:id="..." type="person|group">
+        val agentTypes = linkedMapOf<String, String>()
+        val personOrder = mutableListOf<String>()
+        fun scanAgents(node: Node, depth: Int) {
+            if (depth > MAX_TTML_DEPTH) return
+            if (node.nodeType == Node.ELEMENT_NODE) {
+                val el = node as Element
+                val local = (el.localName ?: el.tagName).substringAfter(':').lowercase()
+                if (local == "agent") {
+                    val rawId = el.getAttributeNS("http://www.w3.org/XML/1998/namespace", "id")
+                        .ifBlank { el.getAttribute("xml:id") }
+                        .ifBlank { el.getAttribute("id") }
+                        .trim()
+                        .lowercase()
+                    val rawType = el.getAttribute("type").trim().lowercase()
+                    if (rawId.isNotBlank()) {
+                        agentTypes[rawId] = rawType
+                        if (rawType != "group" && rawId !in personOrder) {
+                            personOrder.add(rawId)
+                        }
+                    }
+                }
+            }
+            val children = node.childNodes
+            for (i in 0 until children.length) scanAgents(children.item(i), depth + 1)
+        }
+        scanAgents(doc.documentElement, 0)
+
+        fun readAgentAttr(el: Element): String? {
+            val raw = el.getAttributeNS("http://www.w3.org/ns/ttml#metadata", "agent")
+                .ifBlank { el.getAttribute("ttm:agent") }
+                .ifBlank { el.getAttribute("agent") }
+                .trim()
+            return raw.ifBlank { null }
+        }
+
+        fun resolveAgentRole(agentId: String?): LyricAgentRole {
+            if (agentId.isNullOrBlank()) return LyricAgentRole.PRIMARY
+            val norm = agentId.trim().lowercase()
+            val declaredType = agentTypes[norm]
+            if (declaredType == "group" ||
+                norm == "v1000" ||
+                norm.contains("chorus") ||
+                norm.contains("group") ||
+                norm == "all" ||
+                norm == "both"
+            ) {
+                return LyricAgentRole.GROUP_CHORUS
+            }
+            if (norm == "v2" || norm == "v4" || norm == "b" || norm == "duet") {
+                return LyricAgentRole.SECONDARY
+            }
+            val personIdx = personOrder.indexOf(norm)
+            if (personIdx >= 0 && personOrder.size >= 2 && personIdx % 2 == 1) {
+                return LyricAgentRole.SECONDARY
+            }
+            return LyricAgentRole.PRIMARY
+        }
+
+        fun walk(node: Node, inheritedOffsetMs: Long, inheritedAgent: String?, depth: Int) {
             if (depth > MAX_TTML_DEPTH || lines.size >= MAX_TTML_LINES) return
             if (node.nodeType != Node.ELEMENT_NODE) {
                 val children = node.childNodes
-                for (i in 0 until children.length) walk(children.item(i), inheritedOffsetMs, depth + 1)
+                for (i in 0 until children.length) walk(children.item(i), inheritedOffsetMs, inheritedAgent, depth + 1)
                 return
             }
 
@@ -200,6 +269,13 @@ object LrcParser {
 
             when (local) {
                 "p" -> {
+                    val pAgent = readAgentAttr(el) ?: inheritedAgent
+                    val pAgentRole = resolveAgentRole(pAgent)
+                    val pRoleAttr = el.getAttribute("role").ifBlank {
+                        el.getAttributeNS("http://www.w3.org/ns/ttml#metadata", "role")
+                    }.ifBlank { el.getAttribute("ttm:role") }
+                    val pIsBg = pRoleAttr.equals("x-bg", ignoreCase = true)
+
                     val rawBegin = parseAttrClockMs(el, "begin")
                     val rawEnd = parseAttrClockMs(el, "end")
                     val pDur = parseAttrClockMs(el, "dur")
@@ -213,15 +289,29 @@ object LrcParser {
                     val collectedWords = mutableListOf<LyricWord>()
                     val plainBuilder = StringBuilder()
 
-                    fun collectInline(child: Node, spanBeginFallback: Long, spanEndFallback: Long, innerDepth: Int) {
+                    val bgWords = mutableListOf<LyricWord>()
+                    val bgPlainBuilder = StringBuilder()
+                    var bgBeginMs = -1L
+                    var bgEndMs = -1L
+
+                    fun collectInline(
+                        child: Node,
+                        spanBeginFallback: Long,
+                        spanEndFallback: Long,
+                        inBgSpan: Boolean,
+                        innerDepth: Int
+                    ) {
                         if (innerDepth > MAX_TTML_DEPTH) return
+                        val targetWords = if (inBgSpan) bgWords else collectedWords
+                        val targetPlain = if (inBgSpan) bgPlainBuilder else plainBuilder
+
                         when (child.nodeType) {
                             Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
                                 val txt = child.nodeValue.orEmpty()
                                 if (txt.isNotEmpty()) {
-                                    plainBuilder.append(txt)
+                                    targetPlain.append(txt)
                                     if (spanBeginFallback >= 0L && txt.isNotBlank()) {
-                                        collectedWords.add(
+                                        targetWords.add(
                                             LyricWord(
                                                 timeMs = spanBeginFallback,
                                                 endTimeMs = spanEndFallback,
@@ -232,15 +322,12 @@ object LrcParser {
                                         txt.isBlank() &&
                                         !txt.contains('\n') &&
                                         !txt.contains('\r') &&
-                                        collectedWords.isNotEmpty()
+                                        targetWords.isNotEmpty()
                                     ) {
-                                        // Preserve inter-span word spaces in Apple Music / lrc.red TTML
-                                        // (e.g. <span>Main</span> <span>yahaan</span>) without adding
-                                        // artificial spaces between newline-indented syllable spans.
-                                        val lastIdx = collectedWords.lastIndex
-                                        val prev = collectedWords[lastIdx]
-                                        if (!prev.text.endsWith(' ') && !prev.text.endsWith(' ')) {
-                                            collectedWords[lastIdx] = prev.copy(text = prev.text + " ")
+                                        val lastIdx = targetWords.lastIndex
+                                        val prev = targetWords[lastIdx]
+                                        if (!prev.text.endsWith(' ') && !prev.text.endsWith('\u00A0')) {
+                                            targetWords[lastIdx] = prev.copy(text = prev.text + " ")
                                         }
                                     }
                                 }
@@ -248,10 +335,10 @@ object LrcParser {
                             Node.ELEMENT_NODE -> {
                                 val cel = child as Element
                                 val cLocal = (cel.localName ?: cel.tagName).substringAfter(':').lowercase()
-                                // Skip TTML metadata roles like translation/romanization spans if marked explicitly
                                 val role = cel.getAttribute("role").ifBlank {
                                     cel.getAttributeNS("http://www.w3.org/ns/ttml#metadata", "role")
-                                }
+                                }.ifBlank { cel.getAttribute("ttm:role") }
+
                                 if (role.equals("x-translation", ignoreCase = true) ||
                                     role.equals("x-roman", ignoreCase = true)
                                 ) {
@@ -259,9 +346,11 @@ object LrcParser {
                                 }
 
                                 if (cLocal == "br") {
-                                    plainBuilder.append('\n')
+                                    targetPlain.append('\n')
                                     return
                                 }
+
+                                val nextBg = inBgSpan || role.equals("x-bg", ignoreCase = true)
                                 if (cLocal == "span") {
                                     val sRawBegin = parseAttrClockMs(cel, "begin")
                                     val sRawEnd = parseAttrClockMs(cel, "end")
@@ -272,6 +361,10 @@ object LrcParser {
                                         sBegin >= 0L && sDur > 0L -> sBegin + sDur
                                         else -> spanEndFallback
                                     }
+                                    if (nextBg && !inBgSpan) {
+                                        if (sBegin >= 0L && (bgBeginMs < 0L || sBegin < bgBeginMs)) bgBeginMs = sBegin
+                                        if (sEnd > bgEndMs) bgEndMs = sEnd
+                                    }
                                     val grandKids = cel.childNodes
                                     val hasNestedTimedSpan = (0 until grandKids.length).any { idx ->
                                         val g = grandKids.item(idx)
@@ -281,14 +374,16 @@ object LrcParser {
                                     }
                                     if (hasNestedTimedSpan) {
                                         for (i in 0 until grandKids.length) {
-                                            collectInline(grandKids.item(i), sBegin, sEnd, innerDepth + 1)
+                                            collectInline(grandKids.item(i), sBegin, sEnd, nextBg, innerDepth + 1)
                                         }
                                     } else {
                                         val spanText = extractElementTextWithBr(cel)
-                                        plainBuilder.append(spanText)
+                                        val destPlain = if (nextBg) bgPlainBuilder else plainBuilder
+                                        val destWords = if (nextBg) bgWords else collectedWords
+                                        destPlain.append(spanText)
                                         if (sBegin >= 0L && spanText.isNotEmpty()) {
                                             hasWords = true
-                                            collectedWords.add(
+                                            destWords.add(
                                                 LyricWord(
                                                     timeMs = sBegin,
                                                     endTimeMs = if (sEnd > sBegin) sEnd else -1L,
@@ -300,7 +395,7 @@ object LrcParser {
                                 } else {
                                     val grandKids = cel.childNodes
                                     for (i in 0 until grandKids.length) {
-                                        collectInline(grandKids.item(i), spanBeginFallback, spanEndFallback, innerDepth + 1)
+                                        collectInline(grandKids.item(i), spanBeginFallback, spanEndFallback, nextBg, innerDepth + 1)
                                     }
                                 }
                             }
@@ -309,7 +404,7 @@ object LrcParser {
 
                     val pChildren = el.childNodes
                     for (i in 0 until pChildren.length) {
-                        collectInline(pChildren.item(i), -1L, -1L, depth + 1)
+                        collectInline(pChildren.item(i), -1L, -1L, pIsBg, depth + 1)
                     }
 
                     val sortedWords = collectedWords.sortedBy { it.timeMs }
@@ -317,40 +412,75 @@ object LrcParser {
                     val lineText = if (sortedWords.isNotEmpty()) {
                         sortedWords.joinToString("") { it.text }.trim()
                     } else {
-                        plainBuilder.toString().replace(Regex("[ \\t]+"), " ").trim()
+                        plainBuilder.toString().replace(Regex("[ \t]+"), " ").trim()
                     }
                     val startMs = if (pBegin >= 0L) pBegin else sortedWords.firstOrNull()?.timeMs ?: -1L
+                    val resolvedEnd = if (pEnd > startMs) pEnd else sortedWords.lastOrNull()?.endTimeMs?.takeIf { it > startMs } ?: -1L
                     if (startMs >= 0L && lineText.isNotBlank()) {
-                        val resolvedEnd = if (pEnd > startMs) pEnd else sortedWords.lastOrNull()?.endTimeMs?.takeIf { it > startMs } ?: -1L
                         lines.add(
                             LyricLine(
                                 timeMs = startMs,
                                 endTimeMs = resolvedEnd,
                                 text = lineText,
-                                words = sortedWords
+                                words = sortedWords,
+                                agentId = pAgent,
+                                agentRole = pAgentRole,
+                                isBackgroundVocal = pIsBg
                             )
                         )
+                    }
+
+                    // Emit Apple Music <span ttm:role="x-bg"> backing vocals as a dedicated tucked line
+                    val sortedBgWords = bgWords.sortedBy { it.timeMs }
+                    if (sortedBgWords.isNotEmpty()) hasWords = true
+                    val bgText = if (sortedBgWords.isNotEmpty()) {
+                        sortedBgWords.joinToString("") { it.text }.trim()
+                    } else {
+                        bgPlainBuilder.toString().replace(Regex("[ \t]+"), " ").trim()
+                    }
+                    if (bgText.isNotBlank() && lines.size < MAX_TTML_LINES) {
+                        val bgStart = when {
+                            bgBeginMs >= 0L -> bgBeginMs
+                            sortedBgWords.isNotEmpty() -> sortedBgWords.first().timeMs
+                            else -> startMs
+                        }
+                        val bgResolvedEnd = when {
+                            bgEndMs > bgStart -> bgEndMs
+                            sortedBgWords.lastOrNull()?.endTimeMs?.let { it > bgStart } == true -> sortedBgWords.last().endTimeMs
+                            else -> resolvedEnd
+                        }
+                        if (bgStart >= 0L) {
+                            lines.add(
+                                LyricLine(
+                                    timeMs = bgStart,
+                                    endTimeMs = bgResolvedEnd,
+                                    text = bgText,
+                                    words = sortedBgWords,
+                                    agentId = pAgent,
+                                    agentRole = pAgentRole,
+                                    isBackgroundVocal = true
+                                )
+                            )
+                        }
                     }
                 }
                 "head", "metadata", "styling", "layout" -> return
                 else -> {
-                    // In W3C TTML, <div>/<body> default to parallel (par) where child <p>/<span>
-                    // timestamps are already absolute song times (Apple Music / lrc.red / AMLL).
-                    // Only accumulate container begin offset when timeContainer="seq" is explicit.
                     val isSeqContainer = el.getAttribute("timeContainer").equals("seq", ignoreCase = true)
                     val divBegin = if ((local == "div" || local == "body") && isSeqContainer) {
                         parseAttrClockMs(el, "begin").takeIf { it > 0L } ?: 0L
                     } else 0L
                     val nextOffset = inheritedOffsetMs + divBegin
+                    val nextAgent = readAgentAttr(el) ?: inheritedAgent
                     val children = el.childNodes
                     for (i in 0 until children.length) {
-                        walk(children.item(i), nextOffset, depth + 1)
+                        walk(children.item(i), nextOffset, nextAgent, depth + 1)
                     }
                 }
             }
         }
 
-        walk(doc.documentElement, 0L, 0)
+        walk(doc.documentElement, 0L, null, 0)
 
         if (lines.isEmpty()) return ParsedLyrics(LyricsSyncType.NONE, emptyList(), source, attribution)
         return ParsedLyrics(

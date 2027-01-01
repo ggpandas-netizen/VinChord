@@ -1,6 +1,9 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -10,9 +13,13 @@ import android.content.Context
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.vinchord.player.ui.theme.tactileIconBounce
+import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.text.BasicTextField
+import com.vinchord.player.ui.components.FluidCursorBasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -26,6 +33,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import androidx.compose.foundation.background
@@ -70,7 +79,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +105,8 @@ import com.vinchord.player.cloud.CloudServerConfig
 import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 
 enum class LibraryRootCategory {
@@ -164,6 +176,7 @@ fun LibraryCategoryHubView(
     val enabledCloudCount = remember(cloudServers) { cloudServers.count { it.enabled } }
 
     LazyColumn(
+        flingBehavior = rememberAppleFling(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxSize()
@@ -327,24 +340,12 @@ fun VinylSubPageTopBar(
             label = "subPageSearchWidth"
         )
 
-        // Left: sleek 36.dp circular back chevron button
-        Surface(
+        // Left: unified 36.dp circular back chevron button (Liquid Glass in Glassmorphism mode)
+        VinylBackButton(
             onClick = onBack,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(pillSize)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
+            size = pillSize,
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
 
         // Right: leftward-stretching search pill + contextual trailing pills
         Row(
@@ -353,15 +354,8 @@ fun VinylSubPageTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showSearch) {
-                QuietGlassSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .width(searchW)
-                        .height(pillSize)
-                ) {
+                val isSubGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+                val searchBarInner: @Composable () -> Unit = {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -400,7 +394,7 @@ fun VinylSubPageTopBar(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                BasicTextField(
+                                FluidCursorBasicTextField(
                                     value = searchQuery,
                                     onValueChange = onQueryChange,
                                     singleLine = true,
@@ -439,6 +433,28 @@ fun VinylSubPageTopBar(
                         }
                     }
                 }
+                if (isSubGlassmorphism) {
+                    QuietGlassSurface(
+                        shape = RoundedCornerShape(999.dp),
+                        shadowElevation = 4.dp,
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(searchW)
+                            .height(pillSize)
+                    ) { searchBarInner() }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .width(searchW)
+                            .height(pillSize)
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize()) {
+                            searchBarInner()
+                        }
+                    }
+                }
             }
             if (!searchExpanded) {
                 trailingActions()
@@ -460,9 +476,25 @@ fun LocalFolderPlaylistActionBar(
     onOpenSort: () -> Unit = {},
     onLookUpdated: (String) -> Unit,
     onSortAnchorBounds: (Rect) -> Unit = {},
+    showBioButton: Boolean = false,
+    onOpenBio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val playAccentFg = rememberSmoothReadableAccent(
+        accent = accent,
+        surface = MaterialTheme.colorScheme.background,
+        isGlass = isGlassmorphism
+    )
+
+    val playInteraction = remember { MutableInteractionSource() }
+    val shuffleInteraction = remember { MutableInteractionSource() }
+    val bioInteraction = remember { MutableInteractionSource() }
+    val playPressed by playInteraction.collectIsPressedAsState()
+    val shufflePressed by shuffleInteraction.collectIsPressedAsState()
+    val bioPressed by bioInteraction.collectIsPressedAsState()
 
     Row(
         modifier = modifier
@@ -471,42 +503,159 @@ fun LocalFolderPlaylistActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
-            onClick = onPlayAll,
-            enabled = hasTracks,
-            shape = RoundedCornerShape(14.dp),
-            color = accent.copy(alpha = 0.16f),
-            modifier = Modifier.height(44.dp).weight(1f)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+        if (isGlassmorphism) {
+            QuietGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 3.dp,
+                borderWidth = 0.85.dp,
+                contentColor = playAccentFg,
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = playPressed, pressScale = 0.94f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = LocalIndication.current,
+                        enabled = hasTracks,
+                        onClick = onPlayAll
+                    )
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = playAccentFg, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = playAccentFg)
+                }
+            }
+            QuietGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 3.dp,
+                borderWidth = 0.85.dp,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = shufflePressed, pressScale = 0.94f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(
+                        interactionSource = shuffleInteraction,
+                        indication = LocalIndication.current,
+                        enabled = hasTracks,
+                        onClick = onShuffleAll
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+            if (showBioButton) {
+                QuietGlassSurface(
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 3.dp,
+                    borderWidth = 0.85.dp,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .tactileIconBounce(pressed = bioPressed, pressScale = 0.93f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(
+                            interactionSource = bioInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onOpenBio
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Artist bio", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
+        } else {
+            Surface(
+                onClick = onPlayAll,
+                enabled = hasTracks,
+                interactionSource = playInteraction,
+                shape = RoundedCornerShape(14.dp),
+                color = accent.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = playPressed, pressScale = 0.94f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = playAccentFg, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = playAccentFg)
+                }
+            }
+
+            Surface(
+                onClick = onShuffleAll,
+                enabled = hasTracks,
+                interactionSource = shuffleInteraction,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = shufflePressed, pressScale = 0.94f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+
+            if (showBioButton) {
+                Surface(
+                    onClick = onOpenBio,
+                    interactionSource = bioInteraction,
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .tactileIconBounce(pressed = bioPressed, pressScale = 0.93f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Artist bio", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
             }
         }
-
-        Surface(
-            onClick = onShuffleAll,
-            enabled = hasTracks,
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.height(44.dp).weight(1f)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-            }
-        }
-
     }
 }
 
@@ -536,7 +685,7 @@ fun CustomizeStorageLookDialog(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        OutlinedTextField(
+        FluidCursorOutlinedTextField(
             value = nameInput,
             onValueChange = { if (it.length <= 28) nameInput = it },
             label = { Text("Storage name") },
@@ -576,7 +725,7 @@ fun CustomizeStorageLookDialog(
                     onLookUpdated(originalTitle)
                     onDismiss()
                 },
-                enabled = isModified || loadCustomFolderLabel(context, folderKey, originalTitle) != originalTitle
+                enabled = isModified || loadCustomFolderLabel(context, folderKey, originalTitle) != originalTitle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Icon(
                     imageVector = Icons.Default.RestartAlt,
@@ -587,14 +736,14 @@ fun CustomizeStorageLookDialog(
                 Text("Revert")
             }
             Row {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
                 Spacer(modifier = Modifier.width(4.dp))
                 Button(onClick = {
                     val finalLabel = nameInput.trim().ifBlank { originalTitle }
                     saveCustomFolderLook(context, folderKey, finalLabel, colorIdx)
                     onLookUpdated(finalLabel)
                     onDismiss()
-                }) {
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                     Text("Save")
                 }
             }
@@ -665,6 +814,7 @@ fun LibraryCategoryPillStrip(
 ) {
     val accent = LocalVinylDynamicAccent.current
     LazyRow(
+        flingBehavior = rememberAppleFling(),
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = VinylPageHeaderSpec.HorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)

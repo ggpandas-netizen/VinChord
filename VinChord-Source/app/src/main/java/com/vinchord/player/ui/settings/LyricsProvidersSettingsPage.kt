@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.animation.AnimatedVisibility
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ import com.vinchord.player.lyrics.LyricsProviderCatalog
 import com.vinchord.player.lyrics.LyricsProviderDescriptor
 import com.vinchord.player.lyrics.LyricsProviderSettings
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
 
 /**
  * Dedicated P1.3 Lyrics Providers settings screen:
@@ -102,7 +105,7 @@ fun LyricsProvidersSettingsPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                ToggleSquashSwitch(
                     checked = reconciled.onlineLyricsEnabled,
                     onCheckedChange = onOnlineLyricsEnabledChanged
                 )
@@ -311,6 +314,7 @@ private fun ProviderCardRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val safeProviderAccent = accent.readableAccentOn(MaterialTheme.colorScheme.surface)
                         if (priorityNumber != null) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -320,7 +324,7 @@ private fun ProviderCardRow(
                                     text = "#$priorityNumber",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = accent,
+                                    color = safeProviderAccent,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -337,7 +341,7 @@ private fun ProviderCardRow(
                     Text(
                         text = "${descriptor.capabilitySummary} · ${descriptor.commercialStatus.badgeLabel}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent.copy(alpha = 0.88f),
+                        color = accent.readableAccentOn(MaterialTheme.colorScheme.surface).copy(alpha = 0.90f),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                     Text(
@@ -352,7 +356,7 @@ private fun ProviderCardRow(
 
                 if (enabled) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowUp,
                                 contentDescription = "Move up",
@@ -360,7 +364,7 @@ private fun ProviderCardRow(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Move down",
@@ -371,7 +375,7 @@ private fun ProviderCardRow(
                     }
                 }
 
-                IconButton(onClick = onToggleLicense, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onToggleLicense, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = "Attribution and license info",
@@ -380,7 +384,7 @@ private fun ProviderCardRow(
                     )
                 }
 
-                Switch(
+                ToggleSquashSwitch(
                     checked = enabled,
                     onCheckedChange = { onToggleEnabled() }
                 )

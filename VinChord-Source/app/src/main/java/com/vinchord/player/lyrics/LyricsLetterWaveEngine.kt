@@ -766,7 +766,8 @@ object LyricsLetterWaveEngine {
             val leadStart = u.startMs.toDouble() - leadMs
             val uProg = ((positionMsExact - leadStart) / (uDur + leadMs))
                 .toFloat().coerceIn(0f, 1f)
-            val smoothU = smoothstep(uProg)
+            // Snappy vocal-onset curve (immediate linear attack + gentle ease-out) so fast syllables stay locked
+            val smoothU = (uProg * (1.28f - 0.28f * uProg)).coerceIn(0f, 1f)
 
             var idx = 0
             val glyphs = u.glyphs
@@ -848,12 +849,60 @@ object LyricsLetterWaveEngine {
 
     /** Threshold (ms) distinguishing normal cohesive whole-word lift from held-note melisma ripple. */
     const val MELISMA_THRESHOLD_MS: Long = 950L
+    const val MELISMA_MID_LINE_MIN_MS: Long = 1_100L
+    const val MELISMA_LINE_END_MIN_MS: Long = 1_450L
+    const val MELISMA_MID_LINE_MIN_MS_PER_CHAR: Float = 190f
+    const val MELISMA_LINE_END_MIN_MS_PER_CHAR: Float = 240f
 
     /** Returns true when a timed word/syllable is sustained long enough for Apple Sing melisma ripple. */
     fun isMelismaWord(startMs: Long, endMs: Long): Boolean = (endMs - startMs) >= MELISMA_THRESHOLD_MS
 
     /**
-     * Evaluates Apple Music Sing cohesive whole-word motion for normal-duration words (< 950ms).
+     * Computes a continuous, selective held-note emphasis intensity in `[0f..1f]`.
+     * Prevents ordinary multisyllabic words (low ms/char) and breath-padded line endings from
+     * triggering the same dramatic melisma animation as a genuinely sustained vocal hold.
+     */
+    fun evaluateMelismaIntensity(
+        startMs: Long,
+        endMs: Long,
+        visibleCharCount: Int,
+        isLineEnding: Boolean = false
+    ): Float {
+        val durMs = (endMs - startMs).coerceAtLeast(0L)
+        val chars = visibleCharCount.coerceAtLeast(1)
+        val minDur = if (isLineEnding) MELISMA_LINE_END_MIN_MS else MELISMA_MID_LINE_MIN_MS
+        val minMsPerChar = if (isLineEnding) MELISMA_LINE_END_MIN_MS_PER_CHAR else MELISMA_MID_LINE_MIN_MS_PER_CHAR
+        val msPerChar = durMs.toFloat() / chars.toFloat()
+        if (durMs < minDur || msPerChar < minMsPerChar) return 0f
+
+        val durFactor = smoothstep(((durMs - minDur).toFloat() / 900f).coerceIn(0f, 1f))
+        val dwellFactor = smoothstep(((msPerChar - minMsPerChar) / 180f).coerceIn(0f, 1f))
+        return (0.28f + 0.72f * (durFactor * 0.6f + dwellFactor * 0.4f)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Computes an exact, per-word isolated horizontal sweep edge `X` so each word fills strictly
+     * inside `[wordLeftPx, wordRightPx]` with a centered soft feather and zero bleed into adjacent
+     * unsung words. Uses linear timestamp progress so short and held words stay locked to vocals.
+     */
+    fun evaluateWordSweepX(
+        positionMsExact: Double,
+        wordStartMs: Long,
+        wordEndMs: Long,
+        wordLeftPx: Float,
+        wordRightPx: Float,
+        featherPx: Float
+    ): Float {
+        if (positionMsExact <= wordStartMs.toDouble()) return wordLeftPx - featherPx
+        if (positionMsExact >= wordEndMs.toDouble()) return wordRightPx + featherPx
+        val dur = (wordEndMs - wordStartMs).coerceAtLeast(1L).toDouble()
+        val p = ((positionMsExact - wordStartMs.toDouble()) / dur).toFloat().coerceIn(0f, 1f)
+        val span = (wordRightPx - wordLeftPx).coerceAtLeast(1f)
+        return (wordLeftPx - featherPx) + (span + 2f * featherPx) * p
+    }
+
+    /**
+     * Evaluates Apple Music Sing cohesive whole-word motion for normal-duration words.
      * Writes `[liftPx, scale, glowAlpha]` into [outResult] (size >= 3) with zero per-frame allocations.
      */
     fun evaluateNormalWordMotion(
@@ -869,7 +918,7 @@ object LyricsLetterWaveEngine {
             outResult[2] = 0f
             return
         }
-        val dur = (wordEndMs - wordStartMs).coerceAtLeast(360L).toDouble()
+        val dur = (wordEndMs - wordStartMs).coerceAtLeast(240L).toDouble()
         val age = ((positionMsExact - wordStartMs.toDouble()) / dur).toFloat()
         val liftFactor = smoothstep((age * 1.5f).coerceIn(0f, 1f))
         val pulse = if (age < 1f) kotlin.math.sin(PI * smoothstep(age.coerceIn(0f, 1f)).toDouble()).toFloat().coerceAtLeast(0f) else 0f
@@ -879,8 +928,9 @@ object LyricsLetterWaveEngine {
     }
 
     /**
-     * Evaluates Apple Music Sing held-note melisma per-letter motion (>= 950ms).
-     * Settles flush with lifted normal words (0.055 * fontSize) and crests subtly higher (+0.028 * fontSize).
+     * Evaluates proportional held-note melisma per-letter motion.
+     * Settles flush with lifted normal words (0.055 * fontSize) and scales crest/spread/glow
+     * smoothly by [intensity] (`0f..1f`) so emphasis matches how strongly the note is actually held.
      * Writes `[liftPx, scale, spreadXPx, glowAlpha]` into [outResult] (size >= 4) with zero allocations.
      */
     fun evaluateMelismaGlyphMotion(
@@ -891,7 +941,8 @@ object LyricsLetterWaveEngine {
         glyphIndexInWord: Int,
         wordGlyphCount: Int,
         fontSizePx: Float,
-        outResult: FloatArray
+        outResult: FloatArray,
+        intensity: Float = 1f
     ) {
         if (positionMsExact < wordStartMs.toDouble() || wordGlyphCount <= 0) {
             outResult[0] = 0f
@@ -900,9 +951,11 @@ object LyricsLetterWaveEngine {
             outResult[3] = 0f
             return
         }
+        val k = intensity.coerceIn(0f, 1f)
         val dur = (wordEndMs - wordStartMs).coerceAtLeast(1L).toDouble()
-        val gStart = wordStartMs.toDouble() + glyphStartFrac.coerceIn(0f, 1f).toDouble() * dur * 0.72
-        val age = ((positionMsExact - gStart) / 960.0).toFloat()
+        val gStart = wordStartMs.toDouble() + glyphStartFrac.coerceIn(0f, 1f).toDouble() * dur * 0.68
+        val crestDur = (dur * 0.62).coerceIn(520.0, 960.0)
+        val age = ((positionMsExact - gStart) / crestDur).toFloat()
         if (age <= 0f) {
             outResult[0] = 0f
             outResult[1] = 1f
@@ -913,10 +966,10 @@ object LyricsLetterWaveEngine {
         val crest = if (age < 1f) kotlin.math.sin(PI * smoothstep(age.coerceIn(0f, 1f)).toDouble()).toFloat().coerceAtLeast(0f) else 0f
         val settle = smoothstep((age * 1.8f).coerceIn(0f, 1f))
         val mid = (wordGlyphCount - 1) * 0.5f
-        outResult[0] = fontSizePx * (0.055f * settle + 0.028f * crest)
-        outResult[1] = 1f + 0.036f * crest
-        outResult[2] = (glyphIndexInWord - mid) * (fontSizePx * 0.0185f) * crest
-        outResult[3] = (0.56f * crest + 0.18f * settle).coerceIn(0f, 1f)
+        outResult[0] = fontSizePx * (0.055f * settle + 0.026f * k * crest)
+        outResult[1] = 1f + 0.032f * k * crest
+        outResult[2] = (glyphIndexInWord - mid) * (fontSizePx * 0.015f * k) * crest
+        outResult[3] = (0.52f * k * crest + 0.16f * k * settle).coerceIn(0f, 1f)
     }
 
     /**

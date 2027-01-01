@@ -53,7 +53,25 @@ object SpatialCapabilityProbe {
     @Volatile
     private var cachedCodecs: Set<SpatialFormatKind>? = null
 
-    fun probe(context: Context): SpatialCapabilitySnapshot {
+    @Volatile
+    private var cachedSnapshot: SpatialCapabilitySnapshot? = null
+
+    @Volatile
+    private var cachedSnapshotAtMs: Long = 0L
+
+    private const val SNAPSHOT_CACHE_TTL_MS = 4_000L
+
+    fun invalidateCache() {
+        cachedSnapshot = null
+        cachedSnapshotAtMs = 0L
+    }
+
+    fun probe(context: Context, forceRefresh: Boolean = false): SpatialCapabilitySnapshot {
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val existing = cachedSnapshot
+        if (!forceRefresh && existing != null && (nowMs - cachedSnapshotAtMs) < SNAPSHOT_CACHE_TTL_MS) {
+            return existing
+        }
         val codecs = probeHardwareCodecs()
         var spatializerAvailable = false
         var spatializerEnabled = false
@@ -110,7 +128,10 @@ object SpatialCapabilityProbe {
             supportedCodecs = codecs,
             summaryLabel = summaryLabel,
             codecSummary = codecSummary
-        )
+        ).also {
+            cachedSnapshot = it
+            cachedSnapshotAtMs = nowMs
+        }
     }
 
     private data class SpatializerInfo(

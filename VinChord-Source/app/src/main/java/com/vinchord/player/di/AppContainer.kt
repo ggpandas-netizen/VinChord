@@ -7,6 +7,7 @@ import com.vinchord.player.audio.blend.BeatWeaveModelManager
 import com.vinchord.player.audio.compatibility.DeviceCompatibilityManager
 import com.vinchord.player.audio.driver.AudioDriverWatchdog
 import com.vinchord.player.audio.usb.UsbDacManager
+import com.vinchord.player.cast.VinChordCastManager
 import com.vinchord.player.cloud.CloudMusicManager
 import com.vinchord.player.cloud.CloudOfflineCache
 import com.vinchord.player.data.local.PreferencesRepository
@@ -15,6 +16,7 @@ import com.vinchord.player.data.repository.LibraryPagingProvider
 import com.vinchord.player.data.repository.EqStudioRepository
 import com.vinchord.player.library.ArtworkRepository
 import com.vinchord.player.library.LocalMusicScanner
+import com.vinchord.player.library.ArtistEnrichmentRepository
 import com.vinchord.player.library.MetadataEnrichmentService
 import com.vinchord.player.library.audioidentity.AudioIdentityRepository
 import com.vinchord.player.lyrics.AudioFingerprintEngine
@@ -59,6 +61,7 @@ class AppContainer(context: Context) {
         )
     }
     val cloudOfflineCache: CloudOfflineCache by lazy { CloudOfflineCache(appContext) }
+    val castManager: VinChordCastManager by lazy { VinChordCastManager(appContext) }
     val playbackController: PlaybackController by lazy {
         PlaybackController(
             context = appContext,
@@ -66,7 +69,8 @@ class AppContainer(context: Context) {
             autoMixEngineProvider = { autoMixEngine },
             dspAudioProcessor = dspAudioProcessor,
             pingPongBridge = pingPongBridge,
-            cloudOfflineCache = cloudOfflineCache
+            cloudOfflineCache = cloudOfflineCache,
+            castManager = castManager
         )
     }
     val localMusicScanner: LocalMusicScanner by lazy {
@@ -80,6 +84,7 @@ class AppContainer(context: Context) {
         AudioIdentityRepository(appContext, database.audioIdentityDao())
     }
     val metadataEnrichmentService: MetadataEnrichmentService by lazy { MetadataEnrichmentService() }
+    val artistEnrichmentRepository: ArtistEnrichmentRepository by lazy { ArtistEnrichmentRepository(appContext, database.artistProfileDao()) }
     val lyricsRepository: LyricsRepository by lazy {
         LyricsRepository(
             context = appContext,

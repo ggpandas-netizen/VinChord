@@ -1,6 +1,19 @@
 package com.vinchord.player.ui
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
+import androidx.core.view.WindowCompat
 
 import androidx.compose.ui.graphics.TransformOrigin
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import android.os.Build
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.vinchord.player.ui.components.UpdateAvailableDialog
 
 import android.app.Activity
 import android.net.Uri
@@ -49,12 +62,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -73,7 +91,6 @@ import androidx.compose.material3.OutlinedButton
 import com.vinchord.player.VinChordShortcutAction
 import com.vinchord.player.playback.ExternalAudioRequest
 import com.vinchord.player.ui.components.FrostedGlassDialog
-import com.vinchord.player.ui.components.UpdateAvailableBanner
 import com.vinchord.player.di.AppContainer
 import com.vinchord.player.library.ScanResult
 import com.vinchord.player.lyrics.FingerprintResult
@@ -98,7 +115,10 @@ import com.vinchord.player.ui.components.LinerCurtainHost
 import com.vinchord.player.ui.components.FrostedOverlayHostLayer
 import com.vinchord.player.ui.components.LocalFrostedOverlayHost
 import com.vinchord.player.ui.components.LocalParallaxTilt
+import androidx.compose.ui.layout.layout
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import kotlin.math.roundToInt
 import com.vinchord.player.ui.components.rememberDepthParallaxState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -228,14 +248,25 @@ fun VinChordApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { container.updateManager.checkOnAppLaunch() }
+    val appLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(appLifecycleOwner, container.updateManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                container.updateManager.checkOnForegroundResume()
+            }
+        }
+        appLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { appLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val haptic = LocalHapticFeedback.current
 
     val settings by container.preferencesRepository.settingsFlow.collectAsStateWithLifecycle(initialValue = initialSettings)
     val playbackState by container.playbackController.uiState.collectAsStateWithLifecycle()
     val eqState by container.equalizerEngine.state.collectAsStateWithLifecycle()
     val audioOutputStatus by container.audioOutputMonitor.status.collectAsStateWithLifecycle()
+    val castState by container.castManager.uiState.collectAsStateWithLifecycle()
     val updateUiState by container.updateManager.uiState.collectAsStateWithLifecycle()
-    var dismissedUpdateBannerCode by remember { mutableStateOf(-1) }
+    var dismissedUpdateBannerCode by rememberSaveable { mutableIntStateOf(-1) }
     val audioSettingsCallbacks = remember(container, scope) {
         AudioSettingsCallbacks(
             onPerRouteProfilesChanged = { scope.launch { container.preferencesRepository.setPerRouteProfilesEnabled(it) } },
@@ -290,6 +321,10 @@ fun VinChordApp(
     val audioIdentities by container.audioIdentityRepository.observeAllIdentities().collectAsStateWithLifecycle(initialValue = emptyMap())
     val albums by container.database.trackDao().observeAlbums().collectAsStateWithLifecycle(initialValue = emptyList())
     val artists by container.database.trackDao().observeArtists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistProfilesList by container.database.artistProfileDao().observeAllProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistArtworksList by container.database.artistProfileDao().observeAllArtworkRecords().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistProfilesMap = remember(artistProfilesList) { artistProfilesList.associateBy { it.canonicalKey } }
+    val artistArtworksMap = remember(artistArtworksList) { artistArtworksList.associateBy { it.canonicalKey } }
     val rawRecentlyAdded by container.database.trackDao().observeRecentlyAdded().collectAsStateWithLifecycle(initialValue = emptyList())
     val rawRecentlyPlayed by container.database.trackDao().observeRecentlyPlayed().collectAsStateWithLifecycle(initialValue = emptyList())
     val rawFavourites by container.database.trackDao().observeFavourites().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -316,6 +351,9 @@ fun VinChordApp(
         if (!settings.skipShortTracks) rawFavourites else rawFavourites.filter { it.durationMs == 0L || it.durationMs >= 60_000L }
     }
 
+    var pendingNavNonce by remember { mutableLongStateOf(0L) }
+    var pendingLibraryNavigation by remember { mutableStateOf<Triple<Long, String, String>?>(null) }
+
     var activeTab by remember {
         mutableStateOf(
             when (initialSettings.startupScreen) {
@@ -328,6 +366,7 @@ fun VinChordApp(
         )
     }
     var navBarHidden by remember { mutableStateOf(false) }
+    var libraryMultiSelectActive by remember { mutableStateOf(false) }
     val crateSpotlightProgress = remember { mutableFloatStateOf(0f) }
     var showProfileOverlay by remember { mutableStateOf(false) }
     val downloadedCloudIds by container.cloudOfflineCache.downloadedIds.collectAsStateWithLifecycle()
@@ -508,15 +547,16 @@ fun VinChordApp(
                 }
         }
     }
-    // Proactively prefetch the next 3 tracks in Up Next so skips & Player opens render on Frame 0
+    // Proactively prefetch prev 2 + current + next 4 tracks in Up Next so forward/back skips & Player opens render on Frame 0
     LaunchedEffect(playbackState.currentIndex, playbackState.queue.size) {
         val q = playbackState.queue
         val idx = playbackState.currentIndex
         if (q.isNotEmpty() && idx >= 0) {
-            val nextUris = (1..3).mapNotNull { step -> q.getOrNull(idx + step)?.displaySleeveUri }
-            if (nextUris.isNotEmpty()) {
-                prefetchVinylArt(context, nextUris, VinylArtBucket.HERO_720)
-                prefetchVinylArt(context, nextUris, VinylArtBucket.THUMB_160)
+            val windowUris = (-2..4).mapNotNull { step -> q.getOrNull(idx + step)?.displaySleeveUri }
+            if (windowUris.isNotEmpty()) {
+                prefetchVinylArt(context, windowUris, VinylArtBucket.HERO_720)
+                prefetchVinylArt(context, windowUris, VinylArtBucket.GRID_320)
+                prefetchVinylArt(context, windowUris, VinylArtBucket.THUMB_160)
             }
         }
     }
@@ -605,20 +645,24 @@ fun VinChordApp(
     }
     LaunchedEffect(activeTab, settings.autoHideNavBar) {
         navBarHidden = false
+        libraryMultiSelectActive = false
         crateSpotlightProgress.floatValue = 0f
     }
+    LaunchedEffect(libraryMultiSelectActive) {
+        if (libraryMultiSelectActive) navBarHidden = false
+    }
     val navHideProgressState = animateFloatAsState(
-        targetValue = if (settings.autoHideNavBar && navBarHidden) 1f else 0f,
+        targetValue = if (settings.autoHideNavBar && navBarHidden && !libraryMultiSelectActive) 1f else 0f,
         animationSpec = Motion.smooth(),
         label = "navAutoHide"
     )
     val showCollapsedOrbs by remember {
-        derivedStateOf { navHideProgressState.value > 0.05f }
+        derivedStateOf { navHideProgressState.value > 0.05f && !libraryMultiSelectActive }
     }
     val autoHideScrollConnection = remember(settings.autoHideNavBar) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (settings.autoHideNavBar) {
+                if (settings.autoHideNavBar && !libraryMultiSelectActive) {
                     if (available.y < -14f) navBarHidden = true
                     else if (available.y > 14f) navBarHidden = false
                 }
@@ -655,10 +699,12 @@ fun VinChordApp(
         lyricsFont = settings.lyricsFont
     ) {
         val quietGlassHazeState = remember { HazeState() }
+        val liquidGlassBackdrop = rememberLayerBackdrop()
         val frostedOverlayHost = remember { FrostedOverlayHost() }
         val songBridgeController = remember(scope, context) { SongBridgeController(scope, context.applicationContext) }
+        var playerActiveForParallax by remember { mutableStateOf(false) }
         val parallaxState = rememberDepthParallaxState(
-            enabled = settings.parallaxDepthEnabled && !settings.reducedMotion
+            enabled = settings.parallaxDepthEnabled && !settings.reducedMotion && playerActiveForParallax
         )
         val motionPrefs = remember(settings.reducedMotion, settings.animationIntensity, powerRenderPolicy.isLowBatteryMode) {
             MotionPrefs(
@@ -671,6 +717,8 @@ fun VinChordApp(
             LocalMotionPrefs provides motionPrefs,
             LocalParallaxTilt provides parallaxState,
             LocalQuietGlassHazeState provides quietGlassHazeState,
+            LocalLiquidGlassBackdrop provides liquidGlassBackdrop,
+            LocalGlassSurfaceStyle provides settings.glassSurfaceStyle,
             LocalFrostedOverlayHost provides frostedOverlayHost,
             LocalSongBridgeController provides songBridgeController,
             LocalPowerRenderPolicy provides powerRenderPolicy,
@@ -737,8 +785,8 @@ fun VinChordApp(
                     foldPosture = foldPosture,
                     hingeGapDp = hingeGapDp
                 )
-                val targetRailInset = if (adaptiveLayout.useNavRail) {
-                    (adaptiveLayout.railReservedStartDp.value * (1f - navHideProgressState.value.coerceIn(0f, 1f))).coerceAtLeast(0f).dp
+                val targetRailInset = if (adaptiveLayout.useNavRail && !(settings.autoHideNavBar && navBarHidden && !libraryMultiSelectActive)) {
+                    adaptiveLayout.railReservedStartDp
                 } else {
                     0.dp
                 }
@@ -777,15 +825,14 @@ fun VinChordApp(
                     }
                 }
                 val hostView = LocalView.current
-                LaunchedEffect(isInteractiveMotionActive, powerRenderPolicy.isLowBatteryMode) {
+                LaunchedEffect(settings.highRefreshRate, isInteractiveMotionActive, powerRenderPolicy.allowHighRefreshRate) {
                     RefreshRateManager.voteInteractiveFrameRate(
                         view = hostView,
-                        highPriority = isInteractiveMotionActive && !powerRenderPolicy.isLowBatteryMode
+                        highPriority = (settings.highRefreshRate || isInteractiveMotionActive) && powerRenderPolicy.allowHighRefreshRate
                     )
                 }
                 val anchors = remember { DiscAnchors() }
                 val saveable = rememberSaveableStateHolder()
-                var libraryMultiSelectActive by remember { mutableStateOf(false) }
                 val multiSelectDockHideState = animateFloatAsState(
                     targetValue = if (libraryMultiSelectActive && activeTab != NavTabType.HOME) 1f else 0f,
                     animationSpec = Motion.snappy(),
@@ -806,11 +853,12 @@ fun VinChordApp(
                     if (artUri.isNotBlank()) {
                         prefetchVinylArt(context, listOf(artUri), VinylArtBucket.HERO_720)
                     }
+                    val liveMiniRect = anchors.resolveMiniRect()
                     val tookBridge = !settings.reducedMotion &&
-                        (songBridgeController.hasPrimedFlight() || anchors.mini != null) &&
+                        (songBridgeController.hasPrimedFlight() || liveMiniRect != null) &&
                         songBridgeController.launchOpen(
                             fallbackArtworkUri = artUri,
-                            fallbackMiniRect = anchors.mini,
+                            fallbackMiniRect = liveMiniRect,
                             reducedMotion = false
                         )
                     if (tookBridge) {
@@ -822,11 +870,14 @@ fun VinChordApp(
                 fun minimizePlayer() {
                     if (songBridgeController.isClosing) return
                     val artUri = (playbackState.currentTrack ?: cachedMiniTrack)?.displaySleeveUri.orEmpty()
-                    if (!settings.reducedMotion && anchors.mini != null && anchors.stage != null && transition.progress.value > 0.7f) {
+                    val liveMiniRect = anchors.resolveMiniRect()
+                    val liveStageRect = anchors.resolveStageRect()
+                    if (!settings.reducedMotion && liveMiniRect != null && liveStageRect != null && transition.progress.value > 0.7f) {
                         songBridgeController.launchCloseToMini(
                             artworkUri = artUri,
-                            miniRect = anchors.mini,
+                            miniRect = liveMiniRect,
                             reducedMotion = false,
+                            skipDiscTuck = settings.playerStageTheme != com.vinchord.player.data.local.PlayerStageTheme.VINYL_SLEEVE,
                             onFinished = {
                                 transition.snapClosed()
                                 miniLandingPulse++
@@ -951,9 +1002,31 @@ fun VinChordApp(
 
                 // Zero-recomposition derived gates
                 val isPlayerVisible by remember { derivedStateOf { transition.progress.value > 0.02f } }
+                LaunchedEffect(isPlayerVisible, isLyricsVisible) {
+                    playerActiveForParallax = isPlayerVisible && !isLyricsVisible
+                }
                 val isPlayerOpen by remember { derivedStateOf { transition.progress.value > 0.5f } }
                 val dockVisible by remember { derivedStateOf { transition.progress.value < 0.55f } }
                 val flightReady = !settings.reducedMotion && anchors.stage != null && anchors.mini != null
+
+                // Authoritative app-wide status & navigation bar icon visibility guard:
+                // Ensures status bar icons always match the active light/dark theme across tab switches,
+                // Player expand/collapse, Settings, and Profile overlays (Lyrics & Artist Hero override locally while visible).
+                val rootView = LocalView.current
+                DisposableEffect(isDark, isPlayerVisible, showLyricsOverlay, showSettingsOverlay, showProfileOverlay, activeTab) {
+                    if (!showLyricsOverlay) {
+                        val activity = generateSequence(rootView.context) { (it as? ContextWrapper)?.baseContext }
+                            .filterIsInstance<Activity>()
+                            .firstOrNull()
+                        val window = activity?.window
+                        if (window != null) {
+                            val controller = WindowCompat.getInsetsController(window, rootView)
+                            controller.isAppearanceLightStatusBars = !isDark
+                            controller.isAppearanceLightNavigationBars = !isDark
+                        }
+                    }
+                    onDispose {}
+                }
 
                 // Base BackHandler for Settings, Lyrics, and non-Home tabs
                 BackHandler(
@@ -974,53 +1047,48 @@ fun VinChordApp(
                     }
                 }
 
-                // GPU-driven push/pop progress for Settings & Profile overlays (zero hard cuts)
+                // GPU-driven push/pop progress for Settings & Profile overlays (single animation owner, zero double-launch race)
                 val settingsOverlayP = remember { Animatable(0f) }
                 val profileOverlayP = remember { Animatable(0f) }
+                var settingsPendingCloseVel by remember { mutableFloatStateOf(0f) }
+                var profilePendingCloseVel by remember { mutableFloatStateOf(0f) }
                 val isSettingsOverlayVisible by remember { derivedStateOf { showSettingsOverlay || settingsOverlayP.value > 0.005f } }
                 val isProfileOverlayVisible by remember { derivedStateOf { showProfileOverlay || profileOverlayP.value > 0.005f } }
+                val effectiveOverlayReduced = settings.reducedMotion || motionPrefs.reduced || motionPrefs.lowPower
 
                 fun closeProfileOverlay(initialVelocity: Float = 0f) {
+                    profilePendingCloseVel = initialVelocity
                     showProfileOverlay = false
-                    scope.launch {
-                        if (profileOverlayP.value > 0.001f) {
-                            profileOverlayP.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
-                                initialVelocity = initialVelocity
-                            )
-                        }
-                    }
                 }
 
                 fun closeSettingsOverlay(initialVelocity: Float = 0f) {
+                    settingsPendingCloseVel = initialVelocity
                     showSettingsOverlay = false
-                    scope.launch {
-                        if (settingsOverlayP.value > 0.001f) {
-                            settingsOverlayP.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
-                                initialVelocity = initialVelocity
-                            )
-                        }
-                    }
                 }
 
-                LaunchedEffect(showSettingsOverlay, settings.reducedMotion) {
+                LaunchedEffect(showSettingsOverlay, effectiveOverlayReduced) {
                     val target = if (showSettingsOverlay) 1f else 0f
+                    val carryVel = if (!showSettingsOverlay) {
+                        settingsPendingCloseVel.also { settingsPendingCloseVel = 0f }
+                    } else 0f
                     if (kotlin.math.abs(settingsOverlayP.value - target) > 0.001f) {
                         settingsOverlayP.animateTo(
                             targetValue = target,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                            animationSpec = if (effectiveOverlayReduced) Motion.reduced() else Motion.sheet(),
+                            initialVelocity = carryVel
                         )
                     }
                 }
-                LaunchedEffect(showProfileOverlay, settings.reducedMotion) {
+                LaunchedEffect(showProfileOverlay, effectiveOverlayReduced) {
                     val target = if (showProfileOverlay) 1f else 0f
+                    val carryVel = if (!showProfileOverlay) {
+                        profilePendingCloseVel.also { profilePendingCloseVel = 0f }
+                    } else 0f
                     if (kotlin.math.abs(profileOverlayP.value - target) > 0.001f) {
                         profileOverlayP.animateTo(
                             targetValue = target,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                            animationSpec = if (effectiveOverlayReduced) Motion.reduced() else Motion.sheet(),
+                            initialVelocity = carryVel
                         )
                     }
                 }
@@ -1170,7 +1238,7 @@ fun VinChordApp(
                                     tracksToHandle.forEach { container.playbackController.addToQueue(it) }
                                     pendingExternalTracks = emptyList()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Add to Queue")
                             }
@@ -1180,7 +1248,7 @@ fun VinChordApp(
                                     pendingExternalTracks = emptyList()
                                     expandPlayer()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Play Now")
                             }
@@ -1199,7 +1267,7 @@ fun VinChordApp(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    if (!settings.reducedMotion) {
+                                    if (!effectiveOverlayReduced) {
                                         val overlayP = maxOf(settingsOverlayP.value, profileOverlayP.value).coerceIn(0f, 1f)
                                         if (overlayP > 0.001f) {
                                             translationX = -size.width * 0.30f * overlayP
@@ -1210,7 +1278,8 @@ fun VinChordApp(
                                     drawContent()
                                     val overlayP = maxOf(settingsOverlayP.value, profileOverlayP.value).coerceIn(0f, 1f)
                                     if (overlayP > 0.002f) {
-                                        drawRect(Color.Black.copy(alpha = 0.12f * overlayP))
+                                        val dimMax = if (isDark) 0.28f else 0.14f
+                                        drawRect(Color.Black.copy(alpha = dimMax * overlayP))
                                     }
                                 }
                         ) {
@@ -1232,9 +1301,17 @@ fun VinChordApp(
                                         }
                                     }
                                     .hazeSource(state = quietGlassHazeState)
+                                    .then(
+                                        if (settings.glassSurfaceStyle == GlassSurfaceStyle.GLASSMORPHISM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            Modifier.layerBackdrop(liquidGlassBackdrop)
+                                        } else Modifier
+                                    )
                                     .nestedScroll(autoHideScrollConnection)
                             ) {
-                                CompositionLocalProvider(LocalQuietGlassHazeState provides null) {
+                                CompositionLocalProvider(
+                                    LocalQuietGlassHazeState provides null,
+                                    LocalLiquidGlassBackdrop provides null
+                                ) {
                                 LinerCurtainHost(
                                     targetState = activeTab,
                                     directionProvider = { from, to ->
@@ -1249,7 +1326,14 @@ fun VinChordApp(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .then(if (tab != NavTabType.HOME) Modifier.statusBarsPadding() else Modifier)
+                                                .then(
+                                                    if (tab != NavTabType.HOME &&
+                                                        tab != NavTabType.LIBRARY &&
+                                                        tab != NavTabType.ALBUMS &&
+                                                        tab != NavTabType.FOLDERS &&
+                                                        tab != NavTabType.ARTISTS
+                                                    ) Modifier.statusBarsPadding() else Modifier
+                                                )
                                         ) {
                                         when (tab) {
                                             NavTabType.HOME -> HomeScreen(
@@ -1285,6 +1369,7 @@ fun VinChordApp(
                                                 heroPinnedPlaylistId = settings.heroPinnedPlaylistId,
                                                 showListeningJourneyBanners = settings.showListeningJourneyBanners,
                                                 listeningStats = stats,
+                                                bpmProvider = { trackId -> container.autoMixEngine.getSummary(trackId)?.bpm ?: 0.0 },
                                                 playlistDao = container.database.playlistDao(),
                                                 onHeroCarouselModeChanged = { mode ->
                                                     scope.launch { container.preferencesRepository.setHeroCarouselMode(mode) }
@@ -1306,6 +1391,20 @@ fun VinChordApp(
                                                 isOverlayCovering = isPlayerVisible || showLyricsOverlay || showSettingsOverlay || showProfileOverlay,
                                                 albums = albums,
                                                 artists = artists,
+                                                artistProfiles = artistProfilesMap,
+                                                artistArtworks = artistArtworksMap,
+                                                pendingNavigation = pendingLibraryNavigation,
+                                                onConsumePendingNavigation = { pendingLibraryNavigation = null },
+                                                onEnsureArtistEnriched = { name, trackTitles, albumTitles, forceRefresh ->
+                                                    scope.launch {
+                                                        container.artistEnrichmentRepository.ensureArtistEnriched(
+                                                            artistName = name,
+                                                            localTrackTitles = trackTitles,
+                                                            localAlbumTitles = albumTitles,
+                                                            forceRefresh = forceRefresh
+                                                        )
+                                                    }
+                                                },
                                                 recentlyAdded = recentlyAdded,
                                                 recentlyPlayed = recentlyPlayed,
                                                 favourites = favourites,
@@ -1430,6 +1529,11 @@ fun VinChordApp(
                                                 },
                                                 onSpotlightProgressChanged = { crateSpotlightProgress.floatValue = it },
                                                 onMultiSelectActiveChanged = { libraryMultiSelectActive = it },
+                                                onScrollAutoHideChanged = { hidden ->
+                                                    if (settings.autoHideNavBar && !libraryMultiSelectActive) {
+                                                        navBarHidden = hidden
+                                                    }
+                                                },
                                                 onDeleteFromLibrary = { tracksToRemove ->
                                                     val ids = tracksToRemove.map { it.id }
                                                     if (ids.isNotEmpty()) {
@@ -1688,6 +1792,7 @@ fun VinChordApp(
                                                 updateManager = container.updateManager,
                                                 onBack = { activeTab = NavTabType.HOME },
                                                 onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
+                                                onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                                                 onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
                                                 onHomeCategoriesChanged = { scope.launch { container.preferencesRepository.setHomeCategories(it) } },
                                                 onNavBarTabsChanged = { scope.launch { container.preferencesRepository.setNavBarTabs(it) } },
@@ -1702,6 +1807,8 @@ fun VinChordApp(
                                                 isEmbeddedTab = true,
                                                 onOpenProfile = { showProfileOverlay = true },
                                                 onPauseBehaviorChanged = { scope.launch { container.preferencesRepository.setPauseBehavior(it) } },
+                                                onPlayerStageThemeChanged = { scope.launch { container.preferencesRepository.setPlayerStageTheme(it) } },
+                                                onDiscMaterialChanged = { scope.launch { container.preferencesRepository.setDiscMaterial(it) } },
                                                 onManualScrubChanged = { scope.launch { container.preferencesRepository.setManualVinylScrubbing(it) } },
                                                 onReducedMotionChanged = { scope.launch { container.preferencesRepository.setReducedMotion(it) } },
                                                 onParallaxDepthChanged = { scope.launch { container.preferencesRepository.setParallaxDepthEnabled(it) } },
@@ -1714,6 +1821,13 @@ fun VinChordApp(
                                                 onPreferredTranslationLanguageChanged = { scope.launch { container.preferencesRepository.setPreferredTranslationLanguage(it) } },
                                                 onAutoTranslateLyricsChanged = { scope.launch { container.preferencesRepository.setAutoTranslateLyrics(it) } },
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
+                                                onLyricsDisplayModeChanged = { scope.launch { container.preferencesRepository.setLyricsDisplayMode(it) } },
+                                                onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
+                                                onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsColorPaletteChanged = { scope.launch { container.preferencesRepository.setLyricsColorPalette(it) } },
+                                                onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
+                                                onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
+                                                onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },
                                                 onSaveAiTranslationConfig = { cfg ->
                                                     scope.launch {
                                                         container.preferencesRepository.setAiTranslationConfig(
@@ -1871,12 +1985,26 @@ fun VinChordApp(
                                     ?.takeUnless { activeTab == NavTabType.SETTINGS }
                                     ?: navItems.firstOrNull()
 
-                                // Phone Portrait floating bottom glass navbar (left pill only; right Settings orb stays stationary!)
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover) {
+                                val navBarInteractive by remember {
+                                    derivedStateOf { !libraryMultiSelectActive && multiSelectDockHideState.value < 0.85f }
+                                }
+                                val showDockChrome by remember {
+                                    derivedStateOf { multiSelectDockHideState.value < 0.96f }
+                                }
+                                val showLeftCollapsedOrb by remember {
+                                    derivedStateOf { multiSelectDockHideState.value < 0.5f }
+                                }
+
+                                // Phone Portrait floating bottom glass navbar (morphs out when multi-select takes this exact slot)
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
                                     BouncyFloatingNavBar(
                                         items = navItems,
                                         selectedIndex = selectedIdx,
-                                        onSelect = { idx -> activeNavTabs.getOrNull(idx)?.let { activeTab = it } },
+                                        onSelect = { idx ->
+                                            if (navBarInteractive) {
+                                                activeNavTabs.getOrNull(idx)?.let { activeTab = it }
+                                            }
+                                        },
                                         activeAccentColor = if (currentTrack != null || cachedMiniTrack != null) activeNavAccent else null,
                                         showRightSettingsOrb = false,
                                         modifier = Modifier
@@ -1886,30 +2014,30 @@ fun VinChordApp(
                                                 val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
                                                 val combinedHide = maxOf(collapse, msHide)
                                                 val playerP = effectivePlayerVisualProgress()
-                                                // Uniform 1:1 scale anchored to left edge (zero icon deformation!)
-                                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                                val s = lerp(1f, 0.94f, combinedHide)
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                                val s = lerp(1f, 0.92f, combinedHide)
                                                 scaleX = s
                                                 scaleY = s
-                                                translationY = playerP * 36.dp.toPx() + msHide * 18.dp.toPx()
-                                                alpha = ((1f - combinedHide * 1.45f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
+                                                alpha = ((1f - combinedHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
                                             }
                                     )
                                 }
 
-                                // Collapsed State B left orb: uniform 58.dp circle mirroring the active tab icon
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs) {
+                                // Collapsed State B left orb: hidden whenever multi-select owns the bottom slot
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs && showLeftCollapsedOrb) {
                                     FloatingNavOrb(
                                         icon = dynamicLeftItem.icon,
                                         contentDescription = dynamicLeftItem.label,
                                         highlighted = activeTab != NavTabType.SETTINGS,
-                                        onClick = { navBarHidden = false },
+                                        onClick = { if (navBarInteractive) navBarHidden = false },
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .padding(start = 16.dp, bottom = 0.dp)
                                             .graphicsLayer {
                                                 val c = ((navHideProgressState.value - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                                                alpha = c
+                                                val msVis = (1f - multiSelectDockHideState.value * 2f).coerceIn(0f, 1f)
+                                                alpha = c * msVis
                                                 val s = lerp(0.88f, 1f, c)
                                                 scaleX = s
                                                 scaleY = s
@@ -1918,18 +2046,20 @@ fun VinChordApp(
                                     )
                                 }
 
-                                // Single Stationary Right Settings Orb (58.dp): stays rock-solid in both expanded & collapsed states (zero ghosting!)
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover) {
+                                // Single Stationary Right Settings Orb (58.dp): unmounts during multi-select so it never blocks touches
+                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
                                     FloatingNavOrb(
                                         icon = Icons.Default.Settings,
                                         contentDescription = "Settings",
                                         highlighted = activeTab == NavTabType.SETTINGS,
                                         onClick = {
-                                            navBarHidden = false
-                                            if (NavTabType.SETTINGS in activeNavTabs) {
-                                                activeTab = NavTabType.SETTINGS
-                                            } else {
-                                                showSettingsOverlay = true
+                                            if (navBarInteractive) {
+                                                navBarHidden = false
+                                                if (NavTabType.SETTINGS in activeNavTabs) {
+                                                    activeTab = NavTabType.SETTINGS
+                                                } else {
+                                                    showSettingsOverlay = true
+                                                }
                                             }
                                         },
                                         modifier = Modifier
@@ -1938,8 +2068,11 @@ fun VinChordApp(
                                             .graphicsLayer {
                                                 val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
                                                 val playerP = effectivePlayerVisualProgress()
-                                                alpha = ((1f - msHide * 1.35f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
-                                                translationY = playerP * 36.dp.toPx() + msHide * 18.dp.toPx()
+                                                val s = lerp(1f, 0.88f, msHide)
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = ((1f - msHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
                                             }
                                     )
                                 }
@@ -2003,6 +2136,8 @@ fun VinChordApp(
                                             onSeekTo = { container.playbackController.seekTo(it) },
                                             compactBetweenOrbs = compactBetweenOrbs,
                                             landingPulseTrigger = miniLandingPulse,
+                                            stageTheme = settings.playerStageTheme,
+                                            discMaterial = settings.discMaterial,
                                             modifier = dockModifier
                                                 .graphicsLayer {
                                                     val p = effectivePlayerVisualProgress()
@@ -2054,6 +2189,40 @@ fun VinChordApp(
                                         settings = settings,
                                         equalizerState = eqState,
                                         audioOutputStatus = audioOutputStatus,
+                                        castState = castState,
+                                        onStartCastDiscovery = { container.castManager.startDiscovery() },
+                                        onStopCastDiscovery = { container.castManager.stopDiscovery() },
+                                        onSelectCastDevice = { routeId -> container.castManager.selectDevice(routeId) },
+                                        onDisconnectCast = { container.castManager.disconnect() },
+                                        onSetCastVolume = { vol -> container.castManager.setVolume(vol) },
+                                        onOpenAlbum = { albumName ->
+                                            showLyricsOverlay = false
+                                            showSettingsOverlay = false
+                                            showProfileOverlay = false
+                                            minimizePlayer()
+                                            val targetTab = when {
+                                                NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
+                                                NavTabType.ALBUMS in activeNavTabs -> NavTabType.ALBUMS
+                                                else -> activeNavTabs.firstOrNull() ?: NavTabType.LIBRARY
+                                            }
+                                            activeTab = targetTab
+                                            pendingNavNonce += 1L
+                                            pendingLibraryNavigation = Triple(pendingNavNonce, "ALBUM", albumName)
+                                        },
+                                        onOpenArtist = { artistName ->
+                                            showLyricsOverlay = false
+                                            showSettingsOverlay = false
+                                            showProfileOverlay = false
+                                            minimizePlayer()
+                                            val targetTab = when {
+                                                NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
+                                                NavTabType.ARTISTS in activeNavTabs -> NavTabType.ARTISTS
+                                                else -> activeNavTabs.firstOrNull() ?: NavTabType.LIBRARY
+                                            }
+                                            activeTab = targetTab
+                                            pendingNavNonce += 1L
+                                            pendingLibraryNavigation = Triple(pendingNavNonce, "ARTIST", artistName)
+                                        },
                                         currentLyricLine = currentLyricLine,
                                         hasLyrics = parsedLyrics.lines.isNotEmpty(),
                                         parsedLyrics = parsedLyrics,
@@ -2076,15 +2245,19 @@ fun VinChordApp(
                                         },
                                         anchors = anchors,
                                         onSwipeDownDeltaPx = {
-                                            if (songBridgeController.isFlying || songBridgeController.isClosing) {
-                                                songBridgeController.cancelFlightOnly()
+                                            if (!showLyricsOverlay) {
+                                                if (songBridgeController.isFlying || songBridgeController.isClosing) {
+                                                    songBridgeController.cancelFlightOnly()
+                                                }
+                                                transition.dragBy(it)
+                                                val p = transition.progress.value
+                                                songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
                                             }
-                                            transition.dragBy(it)
-                                            val p = transition.progress.value
-                                            songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
                                         },
                                         onSwipeDownEnded = { vy ->
-                                            transition.release(vy, settings.reducedMotion)
+                                            if (!showLyricsOverlay) {
+                                                transition.release(vy, settings.reducedMotion)
+                                            }
                                         },
                                         onMinimizePlayer = { minimizePlayer() },
                                         onTogglePlayPause = { container.playbackController.togglePlayPause() },
@@ -2192,7 +2365,10 @@ fun VinChordApp(
                             SleeveFlightBridgeOverlay(
                                 controller = songBridgeController,
                                 anchors = anchors,
-                                isPlaying = playbackState.playWhenReady
+                                isPlaying = playbackState.playWhenReady,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                spin = discSpin
                             )
 
                             // Build 241 Continuous Square Sleeve Dock (derivedStateOf prevents 120Hz root recomposition!)
@@ -2213,32 +2389,47 @@ fun VinChordApp(
                                     artworkUri = activeDockTrack.displaySleeveUri,
                                     collapseProgress = { ((0.88f - transition.progress.value) / 0.88f).coerceIn(0f, 1f) },
                                     anchors = anchors,
-                                    isPlaying = playbackState.playWhenReady
+                                    isPlaying = playbackState.playWhenReady,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    spin = discSpin
                                 )
                             }
 
-                            // Full-Screen Lyrics overlay: expands out of & retracts directly back into Player's live lyrics box
+                            // Full-Screen Lyrics overlay in portrait: vertical bottom-to-top PushPop slide
                             if (isLyricsVisible) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            alpha = (lyricsProgress.value * 0.55f).coerceIn(0f, 0.55f)
+                                            alpha = (lyricsProgress.value * 0.44f).coerceIn(0f, 0.44f)
                                         }
                                         .background(Color.Black)
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        }
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            val lp = lyricsProgress.value.coerceIn(0f, 1f)
-                                            val s = lerp(0.96f, 1f, lp)
-                                            scaleX = s
-                                            scaleY = s
-                                            translationY = (1f - lp) * size.height * 0.30f
-                                            alpha = (lp * lp * 0.2f + lp * 0.8f).coerceIn(0f, 1f)
-                                            shape = Motion.roundedCornerShape(lerp(24f, 0f, lp))
-                                            clip = true
+                                            val p = lyricsProgress.value.coerceIn(0f, 1f)
+                                            translationY = size.height * (1f - p)
+                                            alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
+                                            shadowElevation = if (p > 0.01f && p < 0.99f) 28.dp.toPx() else 0f
+                                        }
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
                                         }
                                 ) {
                                     BackHandler(enabled = showLyricsOverlay) {
@@ -2254,6 +2445,14 @@ fun VinChordApp(
                                         isSearchingCandidates = isSearchingLyrics,
                                         intensity = settings.animationIntensity,
                                         reducedMotion = settings.reducedMotion,
+                                        lyricsDisplayMode = settings.lyricsDisplayMode,
+                                        onLyricsDisplayModeChanged = { scope.launch { container.preferencesRepository.setLyricsDisplayMode(it) } },
+                                        lyricsAnimationStyle = settings.lyricsAnimationStyle,
+                                        lyricsColorMode = settings.lyricsColorMode,
+                                        lyricsColorPalette = settings.lyricsColorPalette,
+                                        lyricsAlignment = settings.lyricsAlignment,
+                                        lyricsBackgroundStyle = settings.lyricsBackgroundStyle,
+                                        lyricsBlurInactive = settings.lyricsBlurInactive,
                                         onClose = { closeLyrics() },
                                         onPrevious = { container.playbackController.previous() },
                                         onTogglePlayPause = { container.playbackController.togglePlayPause() },
@@ -2398,16 +2597,13 @@ fun VinChordApp(
                         }
 
                         if (!isPlayerVisible && !showSettingsOverlay && !showProfileOverlay && !showLyricsOverlay) {
-                            UpdateAvailableBanner(
+                            UpdateAvailableDialog(
                                 updateState = updateUiState,
                                 dismissedVersionCode = dismissedUpdateBannerCode,
                                 onDownload = { manifest -> container.updateManager.startDownload(manifest) },
                                 onInstall = { container.updateManager.launchInstall(context) },
                                 onDismiss = { code -> dismissedUpdateBannerCode = code },
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .statusBarsPadding()
-                                    .zIndex(850f)
+                                onCancelDownload = { container.updateManager.cancelDownload() }
                             )
                         }
 
@@ -2454,14 +2650,11 @@ fun VinChordApp(
                                 .background(MaterialTheme.colorScheme.background)
                                 .statusBarsPadding()
                         ) {
-                            IconButton(
+                            VinylBackButton(
                                 onClick = { closeProfileOverlay() },
-                                modifier = Modifier
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate back from Profile")
-                            }
+                                contentDescription = "Navigate back from Profile",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                             ProfileScreen(
                                 settings = settings,
                                 stats = stats,
@@ -2545,8 +2738,9 @@ fun VinChordApp(
                         SettingsScreen(
                             settings = settings,
                             updateManager = container.updateManager,
-                            onBack = { showSettingsOverlay = false },
+                            onBack = { closeSettingsOverlay() },
                             onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
+                                                onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                             onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
                             onHomeCategoriesChanged = { scope.launch { container.preferencesRepository.setHomeCategories(it) } },
                             onNavBarTabsChanged = { scope.launch { container.preferencesRepository.setNavBarTabs(it) } },
@@ -2559,6 +2753,8 @@ fun VinChordApp(
                             onLyricsFontChanged = { scope.launch { container.preferencesRepository.setLyricsFont(it) } },
                             onAllFontsChanged = { scope.launch { container.preferencesRepository.setAllFonts(it) } },
                             onPauseBehaviorChanged = { scope.launch { container.preferencesRepository.setPauseBehavior(it) } },
+                            onPlayerStageThemeChanged = { scope.launch { container.preferencesRepository.setPlayerStageTheme(it) } },
+                            onDiscMaterialChanged = { scope.launch { container.preferencesRepository.setDiscMaterial(it) } },
                             onManualScrubChanged = { scope.launch { container.preferencesRepository.setManualVinylScrubbing(it) } },
                             onReducedMotionChanged = { scope.launch { container.preferencesRepository.setReducedMotion(it) } },
                                                 onParallaxDepthChanged = { scope.launch { container.preferencesRepository.setParallaxDepthEnabled(it) } },
@@ -2571,6 +2767,13 @@ fun VinChordApp(
                                                 onPreferredTranslationLanguageChanged = { scope.launch { container.preferencesRepository.setPreferredTranslationLanguage(it) } },
                                                 onAutoTranslateLyricsChanged = { scope.launch { container.preferencesRepository.setAutoTranslateLyrics(it) } },
                                                 onAutoRomanizeLyricsChanged = { scope.launch { container.preferencesRepository.setAutoRomanizeLyrics(it) } },
+                                                onLyricsDisplayModeChanged = { scope.launch { container.preferencesRepository.setLyricsDisplayMode(it) } },
+                                                onLyricsAnimationStyleChanged = { scope.launch { container.preferencesRepository.setLyricsAnimationStyle(it) } },
+                                                onLyricsColorModeChanged = { scope.launch { container.preferencesRepository.setLyricsColorMode(it) } },
+                                                onLyricsColorPaletteChanged = { scope.launch { container.preferencesRepository.setLyricsColorPalette(it) } },
+                                                onLyricsAlignmentChanged = { scope.launch { container.preferencesRepository.setLyricsAlignment(it) } },
+                                                onLyricsBackgroundStyleChanged = { scope.launch { container.preferencesRepository.setLyricsBackgroundStyle(it) } },
+                                                onLyricsBlurInactiveChanged = { scope.launch { container.preferencesRepository.setLyricsBlurInactive(it) } },
                                                 onSaveAiTranslationConfig = { cfg ->
                                                     scope.launch {
                                                         container.preferencesRepository.setAiTranslationConfig(
@@ -2741,7 +2944,7 @@ fun VinChordApp(
                                     )
                                 }
                                 if (activeNotice.canRetry) {
-                                    TextButton(onClick = { container.playbackController.retryCurrentTrack() }) {
+                                    TextButton(onClick = { container.playbackController.retryCurrentTrack() }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = "Retry",
@@ -2753,7 +2956,7 @@ fun VinChordApp(
                                 }
                                 IconButton(
                                     onClick = { container.playbackController.dismissNotice() },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -2843,6 +3046,10 @@ fun VinChordApp(
                         reducedMotion = settings.reducedMotion,
                         hasCachedTrack = hasCachedTrack,
                         miniDiscBounds = anchors.mini,
+                        hasCachedTrackProvider = {
+                            effectiveMiniPlaybackState.currentTrack != null || settings.lastTrackId > 0L
+                        },
+                        miniDiscBoundsProvider = { anchors.resolveMiniRect() },
                         onFinished = { showRegularSplash = false }
                     )
                 }
@@ -2944,7 +3151,7 @@ fun VinChordApp(
                 pendingEmbedLrcPrompt?.let { (targetTrack, rawLrc) ->
                     val ext = targetTrack.filePath.substringAfterLast('.', "").lowercase()
                     val canEmbed = ext in setOf("flac", "mp3", "m4a", "mp4", "aac", "alac")
-                    androidx.compose.material3.AlertDialog(
+                    FrostedAlertDialog(
                         onDismissRequest = { pendingEmbedLrcPrompt = null },
                         title = { androidx.compose.material3.Text("Embed .lrc into song?") },
                         text = {
@@ -2957,7 +3164,7 @@ fun VinChordApp(
                             )
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { pendingEmbedLrcPrompt = null }) {
+                            androidx.compose.material3.TextButton(onClick = { pendingEmbedLrcPrompt = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                 androidx.compose.material3.Text(if (canEmbed) "VinChord Only" else "Close")
                             }
                         },
@@ -3000,7 +3207,7 @@ fun VinChordApp(
                                                 }
                                             }
                                         }
-                                    }
+                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     androidx.compose.material3.Text("Embed into File")
                                 }
@@ -3046,7 +3253,7 @@ fun VinChordApp(
                         }
                     }
 
-                    androidx.compose.material3.AlertDialog(
+                    FrostedAlertDialog(
                         onDismissRequest = { showDownloadLyricsDialog = false },
                         title = { androidx.compose.material3.Text("Save or Embed Lyrics") },
                         text = {
@@ -3092,7 +3299,7 @@ fun VinChordApp(
                                                     showDownloadLyricsDialog = false
                                                     pendingEmbedLrcPrompt = targetTrack to rawToEmbed.trim()
                                                 },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text("Embed into Song (.${ext.uppercase()})")
                                             }
@@ -3101,7 +3308,7 @@ fun VinChordApp(
                                         if (hasSynced) {
                                             androidx.compose.material3.OutlinedButton(
                                                 onClick = { saveLyricsFormat(LyricsExportFormat.TTML) },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text(
                                                     if (isWordSynced) "Save TTML (.ttml) · Word-Synced" else "Save TTML (.ttml)"
@@ -3109,7 +3316,7 @@ fun VinChordApp(
                                             }
                                             androidx.compose.material3.OutlinedButton(
                                                 onClick = { saveLyricsFormat(LyricsExportFormat.ENHANCED_LRC) },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text(
                                                     if (isWordSynced) "Save Enhanced LRC (.lrc) · Word-Synced" else "Save Enhanced LRC (.lrc)"
@@ -3119,7 +3326,7 @@ fun VinChordApp(
 
                                         androidx.compose.material3.OutlinedButton(
                                             onClick = { saveLyricsFormat(LyricsExportFormat.STANDARD_LRC) },
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             androidx.compose.material3.Text("Save Standard LRC (.lrc)")
                                         }
@@ -3128,7 +3335,7 @@ fun VinChordApp(
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { showDownloadLyricsDialog = false }) {
+                            androidx.compose.material3.TextButton(onClick = { showDownloadLyricsDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                 androidx.compose.material3.Text("Close")
                             }
                         }
@@ -3227,21 +3434,31 @@ private fun MiniPlayerDockSlot(
     modifier: Modifier = Modifier,
     content: @Composable (compactBetweenOrbs: Boolean, dockModifier: Modifier) -> Unit
 ) {
-    val collapse = navHideProgressState.value.coerceIn(0f, 1f)
-    val miniHPad = when {
-        isFlipCover -> 12.dp
-        useNavRail -> 16.dp
-        else -> lerp(16f, 82f, collapse).dp
+    val compactBetweenOrbs by remember(navHideProgressState) {
+        derivedStateOf { navHideProgressState.value > 0.45f }
     }
-    val miniBottomPad = when {
-        isFlipCover -> 4.dp
-        useNavRail -> 4.dp
-        else -> lerp(66f, 0f, collapse).dp
+    val slotModifier = modifier.layout { measurable, constraints ->
+        val collapse = navHideProgressState.value.coerceIn(0f, 1f)
+        val hPadPx = when {
+            isFlipCover -> 12.dp.roundToPx()
+            useNavRail -> 16.dp.roundToPx()
+            else -> lerp(16f, 82f, collapse).dp.roundToPx()
+        }
+        val bPadPx = when {
+            isFlipCover -> 4.dp.roundToPx()
+            useNavRail -> 4.dp.roundToPx()
+            else -> lerp(66f, 0f, collapse).dp.roundToPx()
+        }
+        val maxW = (constraints.maxWidth - hPadPx * 2).coerceAtLeast(0)
+        val minW = (constraints.minWidth - hPadPx * 2).coerceIn(0, maxW)
+        val maxH = (constraints.maxHeight - bPadPx).coerceAtLeast(0)
+        val minH = (constraints.minHeight - bPadPx).coerceIn(0, maxH)
+        val placeable = measurable.measure(
+            constraints.copy(minWidth = minW, maxWidth = maxW, minHeight = minH, maxHeight = maxH)
+        )
+        layout(placeable.width + hPadPx * 2, placeable.height + bPadPx) {
+            placeable.placeRelative(hPadPx, 0)
+        }
     }
-    content(
-        collapse > 0.45f,
-        modifier
-            .padding(horizontal = miniHPad)
-            .padding(bottom = miniBottomPad)
-    )
+    content(compactBetweenOrbs, slotModifier)
 }

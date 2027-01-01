@@ -81,6 +81,7 @@ data class DspConfig(
         swapChannels = swapChannels,
         crossfeedEnabled = crossfeedEnabled,
         crossfeedStrength = crossfeedStrength.coerceIn(0f, 0.7f),
+        pipeline64Bit = pipeline64Bit,
         ditherOnQuantization = ditherMode != DitherMode.OFF,
         ditherMode = ditherMode,
         djLowGain = djLowGain,
@@ -124,6 +125,7 @@ class VinChordDspAudioProcessor : BaseAudioProcessor() {
     @Volatile private var automationProgressVal: Float = 0f
 
     fun updateConfig(newConfig: DspConfig) {
+        if (newConfig == pendingConfig) return
         pendingConfig = newConfig
         configVersion += 1L
     }
@@ -414,7 +416,10 @@ class VinChordDspAudioProcessor : BaseAudioProcessor() {
             if (absPeak <= LIMITER_KNEE) return absPeak
             val excess = absPeak - LIMITER_KNEE
             val headroom = 1.0f - LIMITER_KNEE
-            return LIMITER_KNEE + headroom * tanh((excess / headroom).toDouble()).toFloat()
+            val limited = LIMITER_KNEE + headroom * tanh((excess / headroom).toDouble()).toFloat()
+            // tanh() can round to exactly 1.0f for very hot inputs; retain a strict
+            // sub-full-scale ceiling so downstream integer conversion never clips.
+            return minOf(limited, java.lang.Math.nextDown(1.0f))
         }
     }
 }

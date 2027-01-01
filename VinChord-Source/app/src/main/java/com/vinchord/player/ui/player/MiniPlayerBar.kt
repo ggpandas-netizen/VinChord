@@ -1,4 +1,5 @@
 package com.vinchord.player.ui.player
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.vinchord.player.data.local.DiscMaterial
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.data.local.PlayerStageTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SkipNext
@@ -43,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -57,11 +63,18 @@ import coil3.compose.AsyncImage
 import com.vinchord.player.playback.PlaybackUiState
 import com.vinchord.player.ui.components.MorphingPlayPauseButton
 import com.vinchord.player.ui.components.QuietGlassMode
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.rememberVinylArtRequest
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberUpdatedState
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.formatDurationMs
@@ -90,14 +103,32 @@ fun MiniPlayerBar(
     onSeekTo: (Long) -> Unit,
     compactBetweenOrbs: Boolean = false,
     landingPulseTrigger: Int = 0,
+    stageTheme: PlayerStageTheme = PlayerStageTheme.VINYL_SLEEVE,
+    discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
     modifier: Modifier = Modifier
 ) {
     val track = playbackState.currentTrack ?: return
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
-    val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
+    val motionPrefs = LocalMotionPrefs.current
+    val reducedMotion = motionPrefs.reduced
+    val lowPower = motionPrefs.lowPower || reducedMotion || LocalPowerRenderPolicy.current.isLowBatteryMode
     val density = LocalDensity.current
     val tracker = remember { VelocityTracker() }
+    val latestDurationMs by rememberUpdatedState(playbackState.durationMs)
+    val latestPositionMs by rememberUpdatedState(playbackState.positionMs)
+    val latestClockTickFlow by rememberUpdatedState(clockTickFlow)
+    val latestHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+    val latestOnExpandDrag by rememberUpdatedState(onExpandDrag)
+    val latestOnExpandDragEnd by rememberUpdatedState(onExpandDragEnd)
+    val clickInteraction = remember { MutableInteractionSource() }
+    val isPressed by clickInteraction.collectIsPressedAsState()
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (isPressed && !lowPower) 0.985f else 1f,
+        animationSpec = if (lowPower) Motion.reduced() else Motion.interactive(),
+        label = "miniPressScale"
+    )
 
     var gestureLock by remember { mutableStateOf(MiniGestureLock.NONE) }
     var totalDragX by remember { mutableFloatStateOf(0f) }
@@ -138,14 +169,15 @@ fun MiniPlayerBar(
             .graphicsLayer {
                 val sy = landingScaleY.value
                 val dy = landingShiftDp.value
-                if (sy != 1f || dy != 0f) {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleY = sy
-                    scaleX = 1f + (1f - sy) * 0.35f
+                val ps = pressScaleState.value
+                if (sy != 1f || dy != 0f || ps != 1f) {
+                    transformOrigin = if (sy != 1f || dy != 0f) TransformOrigin(0.5f, 1f) else TransformOrigin.Center
+                    scaleY = sy * ps
+                    scaleX = (1f + (1f - sy) * 0.35f) * ps
                     translationY = dy.dp.toPx()
                 }
             }
-            .pointerInput(track.id, playbackState.durationMs) {
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
@@ -153,18 +185,18 @@ fun MiniPlayerBar(
                         totalDragX = 0f
                         totalDragY = 0f
                         previewSeekMs = -1L
-                        lastHapticBucket = (clockTickFlow?.value?.positionMs ?: playbackState.positionMs) / 2_500L
+                        lastHapticBucket = (latestClockTickFlow?.value?.positionMs ?: latestPositionMs) / 2_500L
                     },
                     onDragEnd = {
                         when (gestureLock) {
                             MiniGestureLock.HORIZONTAL_SCRUB -> {
                                 if (previewSeekMs >= 0L) {
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSeekTo(previewSeekMs)
+                                    if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnSeekTo(previewSeekMs)
                                 }
                             }
                             MiniGestureLock.VERTICAL_EXPAND -> {
-                                onExpandDragEnd(tracker.calculateVelocity().y)
+                                latestOnExpandDragEnd(tracker.calculateVelocity().y)
                             }
                             MiniGestureLock.NONE -> Unit
                         }
@@ -173,7 +205,7 @@ fun MiniPlayerBar(
                     },
                     onDragCancel = {
                         if (gestureLock == MiniGestureLock.VERTICAL_EXPAND) {
-                            onExpandDragEnd(0f)
+                            latestOnExpandDragEnd(0f)
                         }
                         gestureLock = MiniGestureLock.NONE
                         previewSeekMs = -1L
@@ -184,37 +216,37 @@ fun MiniPlayerBar(
                         totalDragY += dragAmount.y
 
                         if (gestureLock == MiniGestureLock.NONE) {
-                            if (abs(totalDragX) > horizontalThresholdPx && abs(totalDragX) > abs(totalDragY) * 1.85f) {
+                            if (abs(totalDragX) > horizontalThresholdPx && abs(totalDragX) > abs(totalDragY) * 1.35f) {
                                 gestureLock = MiniGestureLock.HORIZONTAL_SCRUB
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (totalDragY < -verticalStartThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.6f) {
+                                if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (totalDragY < -verticalStartThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.25f) {
                                 gestureLock = MiniGestureLock.VERTICAL_EXPAND
                             }
                         }
 
                         if (gestureLock == MiniGestureLock.HORIZONTAL_SCRUB) {
                             change.consume()
-                            val safeDur = playbackState.durationMs.coerceAtLeast(1L)
+                            val safeDur = latestDurationMs.coerceAtLeast(1L)
                             val deltaMs = (totalDragX * 140f).toLong()
-                            val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                            val livePos = latestClockTickFlow?.value?.positionMs ?: latestPositionMs
                             val target = (livePos + deltaMs).coerceIn(0L, safeDur)
                             previewSeekMs = target
                             spin.addAngle(dragAmount.x * 0.65f)
                             val bucket = target / 2_500L
                             if (bucket != lastHapticBucket) {
                                 lastHapticBucket = bucket
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         } else if (gestureLock == MiniGestureLock.VERTICAL_EXPAND) {
                             change.consume()
-                            onExpandDrag(dragAmount.y)
+                            latestOnExpandDrag(dragAmount.y)
                         }
                     }
                 )
             }
             .clip(RoundedCornerShape(MINI_CAPSULE_CORNER_DP))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = clickInteraction,
                 indication = null
             ) { onExpand() }
     ) {
@@ -224,18 +256,31 @@ fun MiniPlayerBar(
                 .padding(start = 10.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Compact rounded-square sleeve socket (38dp, 11dp radius) nested cleanly inside the full-capsule pill
+            // Stage-aware 38dp MiniPlayer artwork socket (spinning vinyl disc / optical CD case / rounded-square sleeve)
+            val socketShape = when (stageTheme) {
+                PlayerStageTheme.OPEN_PLATTER -> CircleShape
+                PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(3.dp)
+                PlayerStageTheme.VINYL_SLEEVE,
+                PlayerStageTheme.LIQUID_GLASS -> sleeveShape
+            }
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(sleeveShape)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    .border(
-                        width = 0.75.dp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                        shape = sleeveShape
+                    .clip(socketShape)
+                    .then(
+                        if (stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
+                            Modifier
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                .border(
+                                    width = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                    shape = socketShape
+                                )
+                        } else {
+                            Modifier
+                        }
                     )
-                    .onGloballyPositioned { anchors.miniCoords = it },
+                    .onGloballyPositioned { anchors.updateMini(it) },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -244,20 +289,45 @@ fun MiniPlayerBar(
                         .graphicsLayer { alpha = if (discVisible()) 1f else 0f },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (track.displaySleeveUri.isNotBlank()) {
-                        AsyncImage(
-                            model = sleeveReq,
-                            contentDescription = track.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = LocalVinylDynamicAccent.current,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    when (stageTheme) {
+                        PlayerStageTheme.OPEN_PLATTER -> {
+                            VinylDiscCanvas(
+                                labelArtworkUri = track.displayLabelUri.ifBlank { track.displaySleeveUri },
+                                rotationProvider = { spin.angle },
+                                discMaterial = discMaterial,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        PlayerStageTheme.OPTICAL_DECK -> {
+                            OpticalJewelCaseSurface(
+                                artworkUri = track.displaySleeveUri,
+                                rotationProvider = { spin.opticalAngle },
+                                discMaterial = discMaterial,
+                                reducedMotion = reducedMotion,
+                                cornerRadiusDp = 3f,
+                                isMini = true,
+                                playWhenReady = playbackState.playWhenReady,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        PlayerStageTheme.VINYL_SLEEVE,
+                        PlayerStageTheme.LIQUID_GLASS -> {
+                            if (track.displaySleeveUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = sleeveReq,
+                                    contentDescription = track.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    tint = LocalVinylDynamicAccent.current,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -300,12 +370,25 @@ fun MiniPlayerBar(
                 accentColor = miniAccent,
                 onClick = onTogglePlayPause,
                 buttonSize = 38.dp,
-                iconSize = 18.dp
+                iconSize = 18.dp,
+                reducedMotion = reducedMotion,
+                useUnifiedGlassShade = false
             )
 
             if (!compactBetweenOrbs) {
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(22.dp))
+                val isDarkMiniSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val skipTint = if (LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM) {
+                    miniAccent.readableAccentOnGlass(isDarkSurface = isDarkMiniSurface)
+                } else {
+                    miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
+                }
+                IconButton(onClick = onNext, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = skipTint,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }

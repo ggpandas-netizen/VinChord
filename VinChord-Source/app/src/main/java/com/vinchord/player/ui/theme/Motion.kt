@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -53,7 +56,17 @@ val LocalMotionPrefs = staticCompositionLocalOf { MotionPrefs() }
 @Composable
 fun <T> motionSpec(spec: SpringSpec<T>): SpringSpec<T> {
     val prefs = LocalMotionPrefs.current
-    return if (prefs.reduced || prefs.lowPower) Motion.reduced() else spec
+    if (prefs.reduced || prefs.lowPower) return Motion.reduced()
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    if (abs(intensity - 1f) < 0.02f) return spec
+    val baseBounce = (1f - spec.dampingRatio).coerceIn(0f, 0.8f)
+    val scaledDamping = (1f - baseBounce * intensity).coerceIn(0.25f, 1f)
+    val scaledStiffness = (spec.stiffness * (0.75f + 0.25f * intensity)).coerceAtLeast(80f)
+    return androidx.compose.animation.core.spring(
+        dampingRatio = scaledDamping,
+        stiffness = scaledStiffness,
+        visibilityThreshold = spec.visibilityThreshold
+    )
 }
 
 /**
@@ -99,7 +112,7 @@ object Motion {
     fun <T> bouncy(): SpringSpec<T> = spring(duration = 0.45f, bounce = 0.25f)
 
     /** Press release spring with subtle life. */
-    fun <T> pressRelease(): SpringSpec<T> = spring(duration = 0.32f, bounce = 0.18f)
+    fun <T> pressRelease(): SpringSpec<T> = spring(duration = 0.30f, bounce = 0.24f)
 
     /** Reduced-motion / low-power replacement (critically damped, brisk). */
     fun <T> reduced(): SpringSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
@@ -108,7 +121,14 @@ object Motion {
     fun <T> popSpring(): SpringSpec<T> = snappy()
     fun <T> cardPressSpring(): SpringSpec<T> = interactive()
     fun <T> miniSettle(): SpringSpec<T> = bouncy()
-    fun <T> lyricsScroll(): SpringSpec<T> = smooth()
+    /** Silky critically-damped glide tuned for synced lyrics auto-scroll & manual resume. */
+    fun <T> lyricsScroll(): SpringSpec<T> = spring(duration = 0.62f, bounce = 0.00f)
+
+    /** Subtle, tactile micro-bounce for navigation, header, and player action icons. */
+    fun <T> iconBounce(): SpringSpec<T> = spring(duration = 0.32f, bounce = 0.30f)
+
+    /** Fast critically-damped press dip for tactile icon buttons. */
+    fun <T> iconPress(): SpringSpec<T> = spring(duration = 0.12f, bounce = 0.00f)
     fun <T> lyricsBreath(): SpringSpec<T> = spring(duration = 0.35f, bounce = 0.10f)
     fun <T> viewModeSpring(): SpringSpec<T> = spring(duration = 0.42f, bounce = 0.08f)
     fun <T> selectionPopSpring(): SpringSpec<T> = bouncy()
@@ -120,8 +140,8 @@ object Motion {
         return sign(distance) * (1f - 1f / (absDist * constant / dimension + 1f)) * dimension
     }
 
-    /** Pre-allocated 0..34dp RoundedCornerShapes for zero-GC-allocation 120Hz graphicsLayer morphs. */
-    private val cachedCornerShapes = Array(35) { RoundedCornerShape(it.dp) }
+    /** Pre-allocated 0..120dp RoundedCornerShapes for zero-GC-allocation 120Hz graphicsLayer morphs. */
+    private val cachedCornerShapes = Array(121) { RoundedCornerShape(it.dp) }
 
     fun roundedCornerShape(dp: Float): RoundedCornerShape =
         cachedCornerShapes[dp.roundToInt().coerceIn(0, cachedCornerShapes.lastIndex)]
@@ -145,13 +165,15 @@ fun Modifier.vinylPress(
     val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
+    var pressJob by remember { mutableStateOf<Job?>(null) }
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
     val vc = LocalViewConfiguration.current
     val onClickState by rememberUpdatedState(onClick)
     val onLongState by rememberUpdatedState(onLongClick)
     val deferMs = if (inScrollContainer) 90L else 0L
-    val target = if (lowPower) 1f else pressedScale.coerceIn(0.90f, 0.995f)
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val target = if (lowPower) 1f else (1f - (1f - pressedScale) * intensity).coerceIn(0.90f, 0.995f)
 
     this
         .graphicsLayer {
@@ -195,8 +217,9 @@ fun Modifier.vinylPress(
                         // Crisp tap completed inside the defer window: show brief tactile bounce
                         up?.consume()
                         if (target != 1f) {
-                            scope.launch {
-                                scale.animateTo(target, Motion.interactive())
+                            pressJob?.cancel()
+                            pressJob = scope.launch {
+                                scale.animateTo(target, Motion.iconPress())
                                 scale.animateTo(1f, Motion.pressRelease())
                             }
                         }
@@ -206,7 +229,8 @@ fun Modifier.vinylPress(
                 }
 
                 if (target != 1f) {
-                    scope.launch { scale.animateTo(target, Motion.interactive()) }
+                    pressJob?.cancel()
+                    pressJob = scope.launch { scale.animateTo(target, Motion.iconPress()) }
                 }
 
                 var longFired = false
@@ -230,8 +254,9 @@ fun Modifier.vinylPress(
                 } finally {
                     val heldMs = (System.nanoTime() - pressedAtNanos) / 1_000_000L
                     if (target != 1f) {
-                        scope.launch {
-                            if (heldMs < 70L) delay(70L - heldMs)
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            if (heldMs < 48L) delay(48L - heldMs)
                             scale.animateTo(1f, Motion.pressRelease())
                         }
                     }
@@ -294,7 +319,8 @@ fun Modifier.vinylSpringCardPress(
     if (lowPower) return@composed this
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val deferMs = if (inScrollContainer) 85L else 0L
+    var pressJob by remember { mutableStateOf<Job?>(null) }
+    val deferMs = if (inScrollContainer) 75L else 0L
     this
         .graphicsLayer {
             val s = scale.value
@@ -315,20 +341,89 @@ fun Modifier.vinylSpringCardPress(
                     }
                     if (finished && up == null) return@awaitEachGesture
                     if (finished) {
-                        scope.launch {
-                            scale.animateTo(pressedScale, animationSpec = Motion.interactive())
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            scale.animateTo(pressedScale, animationSpec = Motion.iconPress())
                             scale.animateTo(1f, animationSpec = Motion.pressRelease())
                         }
                         return@awaitEachGesture
                     }
                 }
-                scope.launch {
-                    scale.animateTo(pressedScale, animationSpec = Motion.interactive())
+                pressJob?.cancel()
+                pressJob = scope.launch {
+                    scale.animateTo(pressedScale, animationSpec = Motion.iconPress())
                 }
                 try {
                     waitForUpOrCancellation()
                 } finally {
-                    scope.launch {
+                    pressJob?.cancel()
+                    pressJob = scope.launch {
+                        scale.animateTo(1f, animationSpec = Motion.pressRelease())
+                    }
+                }
+            }
+        }
+}
+
+/**
+ * Non-consuming, GPU-only springy bouncy touch response for any interactive button,
+ * icon button, chip, or pill across the app. Cancels in-flight press springs cleanly
+ * so rapid taps never stall or race.
+ */
+fun Modifier.vinylBouncyTouch(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.93f,
+    inScrollContainer: Boolean = false
+): Modifier = if (!enabled) this else composed {
+    val prefs = LocalMotionPrefs.current
+    val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
+    if (lowPower) return@composed this
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val target = (1f - (1f - pressedScale) * intensity).coerceIn(0.88f, 0.985f)
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    var pressJob by remember { mutableStateOf<Job?>(null) }
+    val deferMs = if (inScrollContainer) 65L else 0L
+    this
+        .graphicsLayer {
+            val s = scale.value
+            if (s != 1f) {
+                scaleX = s
+                scaleY = s
+            }
+        }
+        .pointerInput(target, deferMs) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                val downNanos = System.nanoTime()
+                if (deferMs > 0L) {
+                    var up: PointerInputChange? = null
+                    var finished = false
+                    withTimeoutOrNull(deferMs) {
+                        up = waitForUpOrCancellation()
+                        finished = true
+                    }
+                    if (finished && up == null) return@awaitEachGesture
+                    if (finished) {
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            scale.animateTo(target, animationSpec = Motion.iconPress())
+                            scale.animateTo(1f, animationSpec = Motion.pressRelease())
+                        }
+                        return@awaitEachGesture
+                    }
+                }
+                pressJob?.cancel()
+                pressJob = scope.launch {
+                    scale.animateTo(target, animationSpec = Motion.iconPress())
+                }
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    val heldMs = (System.nanoTime() - downNanos) / 1_000_000L
+                    pressJob?.cancel()
+                    pressJob = scope.launch {
+                        if (heldMs < 42L) delay(42L - heldMs)
                         scale.animateTo(1f, animationSpec = Motion.pressRelease())
                     }
                 }
@@ -350,14 +445,15 @@ fun Modifier.vinylViewWaveIn(
     val prefs = LocalMotionPrefs.current
     val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
     if (reducedMotion || lowPower || index > 8) return@composed this
-    val scale = remember(modeKey) { Animatable(0.94f) }
-    val alpha = remember(modeKey) { Animatable(0f) }
-    val tiltX = remember(modeKey) { Animatable(if (isCrate) -9f else 0f) }
+    // Start visibly settled (0.90f alpha, 0.975f scale) so recycled grid/list cards never flash blank/empty
+    val scale = remember(modeKey) { Animatable(0.975f) }
+    val alpha = remember(modeKey) { Animatable(0.90f) }
+    val tiltX = remember(modeKey) { Animatable(if (isCrate) -6f else 0f) }
     LaunchedEffect(modeKey) {
-        val staggerMs = (index.coerceAtMost(8)) * 32L
+        val staggerMs = (index.coerceAtMost(6)) * 14L
         if (staggerMs > 0L) delay(staggerMs)
         launch { scale.animateTo(1f, animationSpec = Motion.viewModeSpring()) }
-        launch { alpha.animateTo(1f, animationSpec = tween(durationMillis = 180, easing = Motion.appleEase)) }
+        launch { alpha.animateTo(1f, animationSpec = tween(durationMillis = 130, easing = Motion.appleEase)) }
         if (isCrate) {
             launch { tiltX.animateTo(0f, animationSpec = Motion.viewModeSpring()) }
         }
@@ -420,6 +516,79 @@ fun Modifier.vinylSelectionRipple(
         val dy = rippleShiftDp.value
         if (dy != 0f) {
             translationY = dy.dp.toPx()
+        }
+    }
+}
+
+
+/**
+ * GPU-only subtle spring/bounce animation for navigation (Home, Library, Settings),
+ * header, and player icons:
+ * - Dips gently while pressed and springs back cleanly on release.
+ * - Fires a subtle single-impulse scale + micro-lift pop whenever [selected] flips true.
+ * - Runs 100% in graphicsLayer (zero per-frame recompositions) and respects reduced/low-power mode.
+ */
+fun Modifier.tactileIconBounce(
+    selected: Boolean = false,
+    pressed: Boolean = false,
+    pressScale: Float = 0.88f,
+    selectBumpScale: Float = 1.12f,
+    tiltDegrees: Float = 0f
+): Modifier = composed {
+    val prefs = LocalMotionPrefs.current
+    val lowPower = prefs.reduced || prefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+    if (lowPower) return@composed this
+
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val scale = remember { Animatable(1f) }
+    val liftPx = remember { Animatable(0f) }
+    val rot = remember { Animatable(0f) }
+    val prevSelected = remember { booleanArrayOf(selected) }
+
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            val dipped = (1f - (1f - pressScale) * intensity).coerceIn(0.82f, 0.98f)
+            scale.animateTo(dipped, Motion.iconPress())
+        } else {
+            scale.animateTo(1f, Motion.iconBounce())
+        }
+    }
+
+    LaunchedEffect(selected) {
+        val wasSelected = prevSelected[0]
+        prevSelected[0] = selected
+        if (selected && !wasSelected) {
+            val peak = (1f + (selectBumpScale - 1f) * intensity).coerceIn(1.04f, 1.20f)
+            launch {
+                scale.animateTo(peak, Motion.iconPress())
+                scale.animateTo(1f, Motion.iconBounce())
+            }
+            launch {
+                liftPx.animateTo(-4.5f * intensity, Motion.iconPress())
+                liftPx.animateTo(0f, Motion.iconBounce())
+            }
+            if (tiltDegrees != 0f) {
+                launch {
+                    rot.animateTo(tiltDegrees * intensity, Motion.iconPress())
+                    rot.animateTo(0f, Motion.iconBounce())
+                }
+            }
+        }
+    }
+
+    this.graphicsLayer {
+        val s = scale.value
+        if (s != 1f) {
+            scaleX = s
+            scaleY = s
+        }
+        val y = liftPx.value
+        if (y != 0f) {
+            translationY = y
+        }
+        val r = rot.value
+        if (r != 0f) {
+            rotationZ = r
         }
     }
 }

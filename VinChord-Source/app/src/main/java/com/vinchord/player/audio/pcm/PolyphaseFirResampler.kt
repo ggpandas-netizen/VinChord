@@ -44,11 +44,13 @@ class PolyphaseFirResampler(
     private var workBuf = DoubleArray(0)
     private var frameScratch = DoubleArray(0)
 
-    private var phaseAcc: Double = 0.0
+    // Input-position remainder in units of 1 / configuredOutRate. Integer phase
+    // accounting avoids block-size-dependent floating-point drift at phase boundaries.
+    private var phaseNumerator: Long = 0L
     private var ditherRng: Long = 0x5DEECE66DL
 
     fun reset() {
-        phaseAcc = 0.0
+        phaseNumerator = 0L
         history.fill(0.0)
     }
 
@@ -77,7 +79,7 @@ class PolyphaseFirResampler(
         if (frameScratch.size != srcChannels) {
             frameScratch = DoubleArray(srcChannels)
         }
-        phaseAcc = 0.0
+        phaseNumerator = 0L
     }
 
     private fun buildKaiserPolyphaseTable(cutoff: Double) {
@@ -158,7 +160,6 @@ class PolyphaseFirResampler(
             workBuf[histLen + i] = readNormalizedDouble(sBuf, srcFmt)
         }
 
-        val step = inRate.toDouble() / outRate.toDouble()
         val maxOutFrames = dst.buffer.capacityBytes / dst.format.bytesPerFrame
         val dBuf = dst.buffer.byteBuffer
         dBuf.clear()
@@ -175,13 +176,18 @@ class PolyphaseFirResampler(
         }
 
         var outFrames = 0
-        var pos = phaseAcc
-        val limitPos = inFrames.toDouble()
+        // Keep the source position as an exact rational number:
+        // pos = posNumerator / outRate. This makes output phase independent
+        // of how the caller divides the same input stream into blocks.
+        val outRateLong = outRate.toLong()
+        val blockLimitNumerator = inFrames.toLong() * outRateLong
+        var posNumerator = phaseNumerator
 
-        while (pos < limitPos && outFrames < maxOutFrames) {
-            val baseIdx = floor(pos).toInt()
-            val frac = (pos - baseIdx).coerceIn(0.0, 0.999999)
-            val phaseIdx = (frac * numPhases).toInt().coerceIn(0, numPhases - 1)
+        while (posNumerator < blockLimitNumerator && outFrames < maxOutFrames) {
+            val baseIdx = (posNumerator / outRateLong).toInt()
+            val phaseRemainder = posNumerator % outRateLong
+            val phaseIdx = ((phaseRemainder * numPhases) / outRateLong)
+                .toInt().coerceIn(0, numPhases - 1)
             val rowOff = phaseIdx * taps
 
             // Convolve filter centered at (taps - halfTaps + baseIdx)
@@ -205,13 +211,12 @@ class PolyphaseFirResampler(
                 writeNormalizedDouble(dBuf, dstFmt, finalVal)
             }
 
-            pos += step
+            posNumerator += inRate.toLong()
             outFrames++
         }
 
-        // Preserve fractional phase & tail history for the next block
-        phaseAcc = pos - limitPos
-        if (phaseAcc < 0.0) phaseAcc = 0.0
+        // Preserve the exact fractional source position for the next block.
+        phaseNumerator = (posNumerator - blockLimitNumerator).coerceAtLeast(0L)
         val tailStart = inFrames * srcCh
         System.arraycopy(workBuf, tailStart, history, 0, histLen)
 

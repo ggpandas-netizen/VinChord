@@ -1,6 +1,14 @@
 package com.vinchord.player.ui.player
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import kotlinx.coroutines.flow.StateFlow
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.playback.PlaybackClockTick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
@@ -12,6 +20,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -75,7 +84,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.vinchord.player.ui.components.FluidCursorOutlinedTextField
 import com.vinchord.player.data.local.HoldSkipAction
 import com.vinchord.player.ui.components.HoldFillSkipButton
 import com.vinchord.player.ui.components.VinChordSlider
@@ -93,6 +102,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -107,8 +117,10 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.data.local.VinChordSettings
+import com.vinchord.player.data.local.LyricsBackgroundStyle
 import com.vinchord.player.library.OnlineMetadataCandidate
 import com.vinchord.player.audio.driver.AudioDriverProfile
+import com.vinchord.player.cast.CastUiState
 import com.vinchord.player.audio.driver.AudioOutputDriver
 import com.vinchord.player.playback.AudioOutputStatus
 import com.vinchord.player.playback.BitPerfectStatus
@@ -152,6 +164,7 @@ import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
 import com.vinchord.player.ui.theme.formatDurationMs
 import coil3.compose.AsyncImage
 import com.vinchord.player.ui.components.VinylArtBucket
@@ -174,6 +187,7 @@ import com.vinchord.player.ui.lyrics.SingleLineLiveLyricTicker
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import com.vinchord.player.ui.components.LinerCurtainHost
+import com.vinchord.player.ui.components.PushPopOverlayLayer
 import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import com.vinchord.player.ui.eq.EqStudioDialog
 import androidx.compose.ui.geometry.Offset
@@ -272,7 +286,15 @@ fun PlayerScreen(
     onSmartDjReorderQueue: () -> Unit = {},
     parsedLyrics: ParsedLyrics = ParsedLyrics(syncType = LyricsSyncType.NONE, lines = emptyList()),
     onAdjustSyncOffset: (Long) -> Unit = {},
-    onSaveDriverProfile: (AudioDriverProfile) -> Unit = {}
+    onSaveDriverProfile: (AudioDriverProfile) -> Unit = {},
+    castState: CastUiState = CastUiState(),
+    onStartCastDiscovery: () -> Unit = {},
+    onStopCastDiscovery: () -> Unit = {},
+    onSelectCastDevice: (String) -> Unit = {},
+    onDisconnectCast: () -> Unit = {},
+    onSetCastVolume: (Float) -> Unit = {},
+    onOpenAlbum: (String) -> Unit = {},
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -399,7 +421,12 @@ fun PlayerScreen(
     }
 
     val playerHazeState = remember { HazeState() }
-    CompositionLocalProvider(LocalQuietGlassHazeState provides playerHazeState) {
+    val playerLiquidBackdrop = rememberLayerBackdrop()
+    val isPlayerGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    CompositionLocalProvider(
+        LocalQuietGlassHazeState provides playerHazeState,
+        LocalLiquidGlassBackdrop provides playerLiquidBackdrop
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Surface(
             color = MaterialTheme.colorScheme.background,
@@ -407,6 +434,11 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = playerHazeState)
+                .then(
+                    if (isPlayerGlassmorphism && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Modifier.layerBackdrop(playerLiquidBackdrop)
+                    } else Modifier
+                )
         ) {
             val playerAdaptive = LocalVinylAdaptiveLayout.current
             val useAdaptivePlayerLayout = playerAdaptive.isFlipCover ||
@@ -449,6 +481,15 @@ fun PlayerScreen(
                             isScrubbing = isScrubbingSlider,
                             hasActiveTrack = track != null,
                             pauseBehavior = settings.pauseBehavior,
+                            stageTheme = settings.playerStageTheme,
+                            discMaterial = settings.discMaterial,
+                            playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                            manualVinylScrubbing = settings.manualVinylScrubbing,
+                            onVinylScrubDeltaMs = { deltaMs ->
+                                val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                            },
                             reducedMotion = settings.reducedMotion,
                             externalScrubRotationDeg = externalScrubDeg,
                             spin = spin,
@@ -474,14 +515,25 @@ fun PlayerScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                    track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                }
+                                .basicMarquee(iterations = Int.MAX_VALUE)
                         )
                         Text(
                             text = track?.artist.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                    track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                }
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         MinimalGlowProgressBar(
@@ -498,8 +550,9 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onPrevious) {
-                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp))
+                            val coverSkipTint = coverAccent.readableAccentOn(MaterialTheme.colorScheme.background)
+                            IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
+                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                             MorphingPlayPauseButton(
                                 isPlaying = playbackState.playWhenReady,
@@ -509,8 +562,8 @@ fun PlayerScreen(
                                 iconSize = 24.dp,
                                 reducedMotion = settings.reducedMotion
                             )
-                            IconButton(onClick = onNext) {
-                                Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp))
+                            IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
+                                Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                         }
                     }
@@ -555,6 +608,15 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -614,7 +676,13 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                        track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                    }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track?.artist.orEmpty(),
@@ -622,7 +690,13 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                        track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -643,7 +717,8 @@ fun PlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(if (playerAdaptive.isHorizontalFoldable) playerAdaptive.effectiveHingeGapDp else 24.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                            val flexSkipTint = flexAccent.readableAccentOn(MaterialTheme.colorScheme.background)
+                            IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                             MorphingPlayPauseButton(
                                 isPlaying = playbackState.playWhenReady,
                                 accentColor = flexAccent,
@@ -652,26 +727,26 @@ fun PlayerScreen(
                                 iconSize = 28.dp,
                                 reducedMotion = settings.reducedMotion
                             )
-                            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                            IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onToggleShuffle) {
+                            IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { showEqDialog = true }) {
+                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onCycleRepeat) {
+                            IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onOpenLyrics) {
+                            IconButton(onClick = onOpenLyrics, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.Lyrics, contentDescription = "Lyrics", tint = flexAccent)
                             }
                         }
@@ -738,6 +813,15 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                                    onVinylScrubDeltaMs = { deltaMs ->
+                                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                    },
                                     reducedMotion = settings.reducedMotion,
                                     externalScrubRotationDeg = externalScrubDeg,
                                     spin = spin,
@@ -789,8 +873,9 @@ fun PlayerScreen(
                                     Text("-${formatDurationMs((tpDurMs - tpActivePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Spacer(modifier = Modifier.height(14.dp))
+                                val tpSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                     MorphingPlayPauseButton(
                                         isPlaying = playbackState.playWhenReady,
                                         accentColor = tpAccent,
@@ -799,23 +884,23 @@ fun PlayerScreen(
                                         iconSize = 28.dp,
                                         reducedMotion = settings.reducedMotion
                                     )
-                                    IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                                    IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = onToggleShuffle) {
+                                    IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = { showEqDialog = true }) {
+                                    IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = onCycleRepeat) {
+                                    IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = { showTimerDialog = true }) {
+                                    IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -840,6 +925,15 @@ fun PlayerScreen(
                                     isScrubbing = isScrubbingSlider,
                                     hasActiveTrack = track != null,
                                     pauseBehavior = settings.pauseBehavior,
+                                    stageTheme = settings.playerStageTheme,
+                                    discMaterial = settings.discMaterial,
+                                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                                    onVinylScrubDeltaMs = { deltaMs ->
+                                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                    },
                                     reducedMotion = settings.reducedMotion,
                                     externalScrubRotationDeg = externalScrubDeg,
                                     spin = spin,
@@ -871,10 +965,11 @@ fun PlayerScreen(
                                 modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(10.dp))
+                            val tpCompactSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                                 MorphingPlayPauseButton(isPlaying = playbackState.playWhenReady, accentColor = tpAccent, onClick = onTogglePlayPause, buttonSize = 62.dp, iconSize = 26.dp, reducedMotion = settings.reducedMotion)
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                             }
                         }
                     }
@@ -920,7 +1015,12 @@ fun PlayerScreen(
                                                 textColor = if (isCur) tpAccent else baseText,
                                                 mutedWordColor = baseText.copy(alpha = 0.34f),
                                                 fontSizeSp = if (isCur) 22f else 19f,
-                                                lineHeightSp = if (isCur) 30f else 26f
+                                                lineHeightSp = if (isCur) 30f else 26f,
+                                                animationStyle = settings.lyricsAnimationStyle,
+                                                colorMode = settings.lyricsColorMode,
+                                                colorPalette = settings.lyricsColorPalette,
+                                                lyricsAlignment = settings.lyricsAlignment,
+                                                blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
                                         }
                                     }
@@ -999,7 +1099,12 @@ fun PlayerScreen(
                                                 textColor = if (isCur) tpAccent else baseText,
                                                 mutedWordColor = baseText.copy(alpha = 0.34f),
                                                 fontSizeSp = if (isCur) 20f else 18f,
-                                                lineHeightSp = if (isCur) 28f else 25f
+                                                lineHeightSp = if (isCur) 28f else 25f,
+                                                animationStyle = settings.lyricsAnimationStyle,
+                                                colorMode = settings.lyricsColorMode,
+                                                colorPalette = settings.lyricsColorPalette,
+                                                lyricsAlignment = settings.lyricsAlignment,
+                                                blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                             )
                                         }
                                     }
@@ -1089,6 +1194,15 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -1117,7 +1231,13 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                        track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                    }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track?.artist.orEmpty(),
@@ -1125,7 +1245,13 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                        track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             MinimalGlowProgressBar(
@@ -1141,8 +1267,9 @@ fun PlayerScreen(
                                 Text("-${formatDurationMs((utDurMs - utActivePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(modifier = Modifier.height(12.dp))
+                            val utSkipTint = utAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                                 MorphingPlayPauseButton(
                                     isPlaying = playbackState.playWhenReady,
                                     accentColor = utAccent,
@@ -1151,23 +1278,23 @@ fun PlayerScreen(
                                     iconSize = 28.dp,
                                     reducedMotion = settings.reducedMotion
                                 )
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                                IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onToggleShuffle) {
+                                IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showEqDialog = true }) {
+                                IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onCycleRepeat) {
+                                IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showTimerDialog = true }) {
+                                IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1200,6 +1327,7 @@ fun PlayerScreen(
                         } else {
                             val utBaseText = MaterialTheme.colorScheme.onBackground
                             LazyColumn(
+                                flingBehavior = rememberAppleFling(),
                                 state = utLyricsListState,
                                 contentPadding = PaddingValues(vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1220,7 +1348,12 @@ fun PlayerScreen(
                                         textColor = if (isCur) utAccent else utBaseText,
                                         mutedWordColor = utBaseText.copy(alpha = 0.34f),
                                         fontSizeSp = if (isCur) 22f else 19f,
-                                        lineHeightSp = if (isCur) 30f else 26f
+                                        lineHeightSp = if (isCur) 30f else 26f,
+                                        animationStyle = settings.lyricsAnimationStyle,
+                                        colorMode = settings.lyricsColorMode,
+                                        colorPalette = settings.lyricsColorPalette,
+                                        lyricsAlignment = settings.lyricsAlignment,
+                                        blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                     )
                                 }
                             }
@@ -1251,6 +1384,7 @@ fun PlayerScreen(
                             }
                         } else {
                             LazyColumn(
+                                flingBehavior = rememberAppleFling(),
                                 contentPadding = PaddingValues(vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -1330,6 +1464,15 @@ fun PlayerScreen(
                                 isScrubbing = isScrubbingSlider,
                                 hasActiveTrack = track != null,
                                 pauseBehavior = settings.pauseBehavior,
+                                stageTheme = settings.playerStageTheme,
+                                discMaterial = settings.discMaterial,
+                                playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                                manualVinylScrubbing = settings.manualVinylScrubbing,
+                                onVinylScrubDeltaMs = { deltaMs ->
+                                    val dur = playbackState.durationMs.coerceAtLeast(0L)
+                                    val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                                    if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                                },
                                 reducedMotion = settings.reducedMotion,
                                 externalScrubRotationDeg = externalScrubDeg,
                                 spin = spin,
@@ -1352,7 +1495,11 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(0.92f).basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track.album.isNotBlank()) { onOpenAlbum(track.album) }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track.artist,
@@ -1360,7 +1507,12 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(0.92f).basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track.artist.isNotBlank()) { onOpenArtist(track.artist) }
+                                    .padding(vertical = 2.dp)
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             if (!currentBadges.isEmpty) {
@@ -1403,8 +1555,9 @@ fun PlayerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = onPrevious) {
-                                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(30.dp))
+                                val dualSkipTint = dualAccent.readableAccentOn(MaterialTheme.colorScheme.background)
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
+                                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                                 MorphingPlayPauseButton(
                                     isPlaying = playbackState.playWhenReady,
@@ -1414,8 +1567,8 @@ fun PlayerScreen(
                                     iconSize = 28.dp,
                                     reducedMotion = settings.reducedMotion
                                 )
-                                IconButton(onClick = onNext) {
-                                    Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(30.dp))
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
+                                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1424,27 +1577,27 @@ fun PlayerScreen(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { onToggleFavourite(track) }) {
+                                IconButton(onClick = { onToggleFavourite(track) }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(
                                         if (track.isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                         contentDescription = "Favourite",
                                         tint = if (track.isFavourite) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = onToggleShuffle) {
+                                IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showEqDialog = true }) {
+                                IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onCycleRepeat) {
+                                IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(
                                         if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                                         contentDescription = "Repeat",
                                         tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { showTimerDialog = true }) {
+                                IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1518,21 +1671,216 @@ fun PlayerScreen(
                             rightPane = LandscapeRightPane.CONTROLS
                         }
 
-                        LinerCurtainHost(
-                            targetState = rightPane,
-                            directionProvider = { from, to ->
-                                if (from == LandscapeRightPane.CONTROLS && to != LandscapeRightPane.CONTROLS) 1 else -1
-                            },
-                            reducedMotion = settings.reducedMotion,
-                            isHierarchical = true,
-                            label = "landscapePlayerRightPane",
+                        // Smooth PushPopOverlayLayer for Landscape Lyrics & Up Next (zero text bleed, zero scrim seam)
+                        var lastOverlayPane by remember { mutableStateOf(LandscapeRightPane.LYRICS) }
+                        if (rightPane != LandscapeRightPane.CONTROLS) {
+                            lastOverlayPane = rightPane
+                        }
+                        val overlayProgress = remember { Animatable(if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f) }
+                        LaunchedEffect(rightPane, settings.reducedMotion) {
+                            val target = if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f
+                            overlayProgress.animateTo(
+                                targetValue = target,
+                                animationSpec = if (settings.reducedMotion) Motion.reduced<Float>() else Motion.sheet<Float>()
+                            )
+                        }
+                        val showOverlayPane by remember {
+                            derivedStateOf { rightPane != LandscapeRightPane.CONTROLS || overlayProgress.value > 0.005f }
+                        }
+
+                        Box(
                             modifier = Modifier
                                 .weight(0.52f)
                                 .fillMaxHeight()
                                 .padding(end = 8.dp)
-                        ) { pane ->
-                            when (pane) {
-                                LandscapeRightPane.LYRICS -> {
+                                .clipToBounds()
+                        ) {
+                            // Base layer: Playback Controls with smooth -30% parallax push when Lyrics/Up Next slides in
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = overlayProgress.value.coerceIn(0f, 1f)
+                                        translationX = -size.width * 0.30f * p
+                                        alpha = 1f - (p * 0.22f)
+                                    }
+                            ) {
+
+                                    // Flush, borderless Playback Controls (Lyrics button pulled down to bottom action row; 3-dot menu eliminated!)
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = track?.title ?: "No record loaded",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = track?.artist ?: "",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (track != null && (!currentBadges.isEmpty || audioOutputStatus.spatialFormat.isSpatialOrSurround)) {
+                                                AudioQualityBadgeRow(badges = currentBadges, compact = true, spatialFormat = audioOutputStatus.spatialFormat, spatialActive = audioOutputStatus.spatialBypassActive, onClick = { showAudioInfoDialog = true })
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { rightPane = LandscapeRightPane.UP_NEXT }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.QueueMusic,
+                                                    contentDescription = "Up Next",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = "Up Next",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (currentLyricLine.isNotBlank() || parsedLyrics.lines.isNotEmpty()) {
+                                                SingleLineLiveLyricTicker(
+                                                    parsedLyrics = parsedLyrics,
+                                                    currentLyricLine = currentLyricLine,
+                                                    trackId = track?.id ?: -1L,
+                                                    positionMs = playbackState.positionMs,
+                                                    isPlaying = playbackState.isPlaying,
+                                                    playbackSpeed = playbackState.playbackSpeed,
+                                                    accentColor = LocalVinylDynamicAccent.current,
+                                                    textColor = MaterialTheme.colorScheme.onBackground,
+                                                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                                    fontSizeSp = 13f,
+                                                    reducedMotion = settings.reducedMotion,
+                                                    modifier = Modifier.clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null,
+                                                        enabled = track != null
+                                                    ) { rightPane = LandscapeRightPane.LYRICS }
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        val durMs = playbackState.durationMs.coerceAtLeast(1L)
+                                        val activePosMs = if (isScrubbingSlider) (sliderDragFraction * durMs).toLong() else playbackState.positionMs
+                                        val frac = (activePosMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                                        MinimalGlowProgressBar(
+                                            progress = frac,
+                                            activeColor = MaterialTheme.colorScheme.onBackground,
+                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            onValueChange = { f -> sliderDragFraction = f; externalScrubDeg = f * 720f },
+                                            onValueChangeFinished = { if (sliderDragFraction >= 0f) onSeekTo((sliderDragFraction * durMs).toLong()); sliderDragFraction = -1f },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(formatDurationMs(activePosMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("-${formatDurationMs((durMs - activePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        val landAccent = LocalVinylDynamicAccent.current
+                                        val landSkipTint = landAccent.readableAccentOn(MaterialTheme.colorScheme.background)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
+                                            MorphingPlayPauseButton(
+                                                isPlaying = playbackState.playWhenReady,
+                                                accentColor = landAccent,
+                                                onClick = onTogglePlayPause,
+                                                buttonSize = 52.dp,
+                                                iconSize = 24.dp,
+                                                reducedMotion = settings.reducedMotion
+                                            )
+                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                                                Icon(
+                                                    imageVector = if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                    contentDescription = "Favourite",
+                                                    tint = if (track?.isFavourite == true) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            IconButton(onClick = onToggleShuffle, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                                                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                            }
+                                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                                                Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                            }
+                                            IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                                                Icon(
+                                                    imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                                    contentDescription = "Repeat",
+                                                    tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                                                Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { rightPane = LandscapeRightPane.LYRICS },
+                                                enabled = track != null,
+                                                modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Lyrics,
+                                                    contentDescription = "Lyrics",
+                                                    tint = if (hasLyrics) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+
+                            // Foreground PushPopOverlayLayer: opaque backdrop prevents text overlap & dark rectangle seams
+                            if (showOverlayPane) {
+                                PushPopOverlayLayer(
+                                    progressProvider = { overlayProgress.value },
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.background)
+                                    ) {
+                                        if (lastOverlayPane == LandscapeRightPane.LYRICS) {
+
                                     // Borderless, flush Live Synced Lyrics using the exact Portrait Lyrics Engine
                                     Column(
                                         modifier = Modifier
@@ -1599,6 +1947,7 @@ fun PlayerScreen(
                                                 val dynamicAccent = LocalVinylDynamicAccent.current
                                                 val baseTextColor = MaterialTheme.colorScheme.onBackground
                                                 LazyColumn(
+                                                    flingBehavior = rememberAppleFling(),
                                                     state = landLyricsListState,
                                                     contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
                                                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1633,7 +1982,12 @@ fun PlayerScreen(
                                                             textColor = if (isCurrent) dynamicAccent else baseTextColor,
                                                             mutedWordColor = baseTextColor.copy(alpha = 0.34f),
                                                             fontSizeSp = if (isCurrent) 20f else 18f,
-                                                            lineHeightSp = if (isCurrent) 27f else 25f
+                                                            lineHeightSp = if (isCurrent) 27f else 25f,
+                                                            animationStyle = settings.lyricsAnimationStyle,
+                                                            colorMode = settings.lyricsColorMode,
+                                                            colorPalette = settings.lyricsColorPalette,
+                                                            lyricsAlignment = settings.lyricsAlignment,
+                                                            blurInactive = settings.lyricsBlurInactive && settings.lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
                                                         )
                                                     }
                                                 }
@@ -1666,9 +2020,8 @@ fun PlayerScreen(
                                             }
                                         }
                                     }
-                                }
+                                        } else {
 
-                                LandscapeRightPane.UP_NEXT -> {
                                     // Borderless, flush Up Next queue directly on backdrop (zero box/card!)
                                     Column(
                                         modifier = Modifier
@@ -1713,6 +2066,7 @@ fun PlayerScreen(
                                             }
                                         } else {
                                             LazyColumn(
+                                                flingBehavior = rememberAppleFling(),
                                                 contentPadding = PaddingValues(bottom = 20.dp),
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                                 modifier = Modifier.fillMaxSize()
@@ -1758,165 +2112,6 @@ fun PlayerScreen(
                                             }
                                         }
                                     }
-                                }
-
-                                LandscapeRightPane.CONTROLS -> {
-                                    // Flush, borderless Playback Controls (Lyrics button pulled down to bottom action row; 3-dot menu eliminated!)
-                                    Column(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Text(
-                                            text = track?.title ?: "No record loaded",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE),
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Text(
-                                            text = track?.artist ?: "",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (track != null && (!currentBadges.isEmpty || audioOutputStatus.spatialFormat.isSpatialOrSurround)) {
-                                                AudioQualityBadgeRow(badges = currentBadges, compact = true, spatialFormat = audioOutputStatus.spatialFormat, spatialActive = audioOutputStatus.spatialBypassActive, onClick = { showAudioInfoDialog = true })
-                                            }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .clickable { rightPane = LandscapeRightPane.UP_NEXT }
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.QueueMusic,
-                                                    contentDescription = "Up Next",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Text(
-                                                    text = "Up Next",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(22.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (currentLyricLine.isNotBlank() || parsedLyrics.lines.isNotEmpty()) {
-                                                SingleLineLiveLyricTicker(
-                                                    parsedLyrics = parsedLyrics,
-                                                    currentLyricLine = currentLyricLine,
-                                                    trackId = track?.id ?: -1L,
-                                                    positionMs = playbackState.positionMs,
-                                                    isPlaying = playbackState.isPlaying,
-                                                    playbackSpeed = playbackState.playbackSpeed,
-                                                    accentColor = LocalVinylDynamicAccent.current,
-                                                    textColor = MaterialTheme.colorScheme.onBackground,
-                                                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                                    fontSizeSp = 13f,
-                                                    reducedMotion = settings.reducedMotion,
-                                                    modifier = Modifier.clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = null,
-                                                        enabled = track != null
-                                                    ) { rightPane = LandscapeRightPane.LYRICS }
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        val durMs = playbackState.durationMs.coerceAtLeast(1L)
-                                        val activePosMs = if (isScrubbingSlider) (sliderDragFraction * durMs).toLong() else playbackState.positionMs
-                                        val frac = (activePosMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
-                                        MinimalGlowProgressBar(
-                                            progress = frac,
-                                            activeColor = MaterialTheme.colorScheme.onBackground,
-                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            onValueChange = { f -> sliderDragFraction = f; externalScrubDeg = f * 720f },
-                                            onValueChangeFinished = { if (sliderDragFraction >= 0f) onSeekTo((sliderDragFraction * durMs).toLong()); sliderDragFraction = -1f },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(formatDurationMs(activePosMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("-${formatDurationMs((durMs - activePosMs).coerceAtLeast(0L))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        val landAccent = LocalVinylDynamicAccent.current
-                                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp)) }
-                                            MorphingPlayPauseButton(
-                                                isPlaying = playbackState.playWhenReady,
-                                                accentColor = landAccent,
-                                                onClick = onTogglePlayPause,
-                                                buttonSize = 52.dp,
-                                                iconSize = 24.dp,
-                                                reducedMotion = settings.reducedMotion
-                                            )
-                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp)) }
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.size(36.dp)) {
-                                                Icon(
-                                                    imageVector = if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                    contentDescription = "Favourite",
-                                                    tint = if (track?.isFavourite == true) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-                                            IconButton(onClick = onToggleShuffle, modifier = Modifier.size(36.dp)) {
-                                                Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                                            }
-                                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.size(36.dp)) {
-                                                Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                                            }
-                                            IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp)) {
-                                                Icon(
-                                                    imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                                                    contentDescription = "Repeat",
-                                                    tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-                                            IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.size(36.dp)) {
-                                                Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                                            }
-                                            IconButton(
-                                                onClick = { rightPane = LandscapeRightPane.LYRICS },
-                                                enabled = track != null,
-                                                modifier = Modifier.size(36.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Lyrics,
-                                                    contentDescription = "Lyrics",
-                                                    tint = if (hasLyrics) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
                                         }
                                     }
                                 }
@@ -1982,6 +2177,7 @@ fun PlayerScreen(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 LazyColumn(
+                                    flingBehavior = rememberAppleFling(),
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -2096,6 +2292,15 @@ fun PlayerScreen(
                     isScrubbing = isScrubbingSlider,
                     hasActiveTrack = track != null,
                     pauseBehavior = settings.pauseBehavior,
+                    stageTheme = settings.playerStageTheme,
+                    discMaterial = settings.discMaterial,
+                    playbackProgress = ((clockTickFlow?.value?.positionMs ?: playbackState.positionMs).toFloat() / playbackState.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f),
+                    manualVinylScrubbing = settings.manualVinylScrubbing,
+                    onVinylScrubDeltaMs = { deltaMs ->
+                        val dur = playbackState.durationMs.coerceAtLeast(0L)
+                        val livePos = clockTickFlow?.value?.positionMs ?: playbackState.positionMs
+                        if (dur > 0L) onSeekTo((livePos + deltaMs).coerceIn(0L, dur))
+                    },
                     reducedMotion = settings.reducedMotion,
                     externalScrubRotationDeg = externalScrubDeg,
                     spin = spin,
@@ -2123,10 +2328,14 @@ fun PlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = track != null && track.album.isNotBlank()) {
+                            track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                        }
                         .basicMarquee(iterations = Int.MAX_VALUE)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 val artistLine = buildString {
                     append(track?.artist ?: "Pick a song to spin")
@@ -2143,13 +2352,18 @@ fun PlayerScreen(
                     maxLines = 1,
                     modifier = Modifier
                         .fillMaxWidth(0.90f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                            track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                        }
+                        .padding(vertical = 2.dp)
                         .basicMarquee(iterations = Int.MAX_VALUE)
                 )
 
                 // Equal spacing between Song Title, Artist, and custom VinChord Audio Quality Badge.
                 // Tapping the badge displays full Audio Information.
                 if (track != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     if (!currentBadges.isEmpty || audioOutputStatus.spatialFormat.isSpatialOrSurround) {
                         AudioQualityBadgeRow(
                             badges = currentBadges,
@@ -2189,7 +2403,7 @@ fun PlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(62.dp)
+                        .height(92.dp)
                         .onGloballyPositioned { coords ->
                             if (coords.isAttached) onLyricsBoxPositioned(coords.boundsInRoot())
                         }
@@ -2197,7 +2411,7 @@ fun PlayerScreen(
                         .clickable(enabled = track != null) { onOpenLyrics() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                         LiveClockScope(clockTickFlow = clockTickFlow, baseState = playbackState) { clockState ->
                             SingleLineLiveLyricTicker(
                                 parsedLyrics = parsedLyrics,
@@ -2290,6 +2504,13 @@ fun PlayerScreen(
                     onCycleAbRepeat = onCycleAbRepeat,
                     onOpenRating = { if (track != null) showRatingDialog = true },
                     onOpenTrackStudio = { if (track != null) showMetadataDialog = true },
+                    castState = castState,
+                    onStartCastDiscovery = onStartCastDiscovery,
+                    onStopCastDiscovery = onStopCastDiscovery,
+                    onSelectCastDevice = onSelectCastDevice,
+                    onDisconnectCast = onDisconnectCast,
+                    onSetCastVolume = onSetCastVolume,
+                    liquidGlass = settings.playerStageTheme == com.vinchord.player.data.local.PlayerStageTheme.LIQUID_GLASS,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
@@ -2385,10 +2606,12 @@ fun PlayerScreen(
                         }
                     }
 
+                    val isLiquidGlassStage = settings.playerStageTheme == com.vinchord.player.data.local.PlayerStageTheme.LIQUID_GLASS
                     HoldFillSkipButton(
                         icon = Icons.Default.SkipPrevious,
                         contentDescription = "Previous track",
                         fillLeftToRight = false,
+                        liquidGlass = isLiquidGlassStage,
                         onTap = onPrevious,
                         onHoldStart = { triggerHoldStep(isForward = false) },
                         onHoldRepeat = {
@@ -2418,6 +2641,7 @@ fun PlayerScreen(
                         icon = Icons.Default.SkipNext,
                         contentDescription = "Next track",
                         fillLeftToRight = true,
+                        liquidGlass = isLiquidGlassStage,
                         onTap = onNext,
                         onHoldStart = { triggerHoldStep(isForward = true) },
                         onHoldRepeat = {
@@ -2711,7 +2935,7 @@ fun PlayerScreen(
                                     onClick = {
                                         showInfoCard = false
                                         onOpenAudioSettings()
-                                    }
+                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(Icons.Default.Settings, contentDescription = "Audio Settings")
                                 }
@@ -2882,7 +3106,7 @@ fun PlayerScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showTimerDialog = false }) { Text("Done") }
+                TextButton(onClick = { showTimerDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Done") }
             }
         }
     }
@@ -2895,17 +3119,17 @@ fun PlayerScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(onClick = { onPickCustomSleeve(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onPickCustomSleeve(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Choose Outer Sleeve Image")
             }
-            OutlinedButton(onClick = { onPickCustomLabel(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onPickCustomLabel(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Choose Vinyl Centre Label Image")
             }
-            TextButton(onClick = { onRestoreArtwork(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { onRestoreArtwork(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Restore Original Embedded Artwork")
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showArtworkDialog = false }) { Text("Done") }
+                TextButton(onClick = { showArtworkDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Done") }
             }
         }
     }
@@ -2936,7 +3160,7 @@ fun PlayerScreen(
                             onSetRating(track, star)
                             showRatingDialog = false
                         },
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp).vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = if (filled) Icons.Default.Star else Icons.Default.StarBorder,
@@ -2955,13 +3179,13 @@ fun PlayerScreen(
                     TextButton(onClick = {
                         onSetRating(track, 0)
                         showRatingDialog = false
-                    }) {
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Clear Rating")
                     }
                 } else {
                     Spacer(Modifier.width(1.dp))
                 }
-                TextButton(onClick = { showRatingDialog = false }) {
+                TextButton(onClick = { showRatingDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                     Text("Close")
                 }
             }
@@ -3014,10 +3238,9 @@ fun EqualizerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Enable Audio Effects")
-                    Switch(
+                    ToggleSquashSwitch(
                         checked = state.enabled,
-                        onCheckedChange = onEnabled,
-                        colors = vinylSwitchColors()
+                        onCheckedChange = onEnabled
                     )
                 }
 
@@ -3061,7 +3284,7 @@ fun EqualizerDialog(
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
         }
     }
 }
@@ -3089,7 +3312,7 @@ fun AudioInfoDialog(track: TrackEntity, onDismiss: () -> Unit) {
             )
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
         }
     }
 }
@@ -3113,7 +3336,7 @@ fun MetadataEditorDialog(
     var candidates by remember { mutableStateOf<List<OnlineMetadataCandidate>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    FrostedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Metadata & Credits") },
         text = {
@@ -3121,15 +3344,15 @@ fun MetadataEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Primary Artist") }, singleLine = true)
-                OutlinedTextField(value = featured, onValueChange = { featured = it }, label = { Text("Featured Artists") }, singleLine = true)
-                OutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true)
-                OutlinedTextField(value = singer, onValueChange = { singer = it }, label = { Text("Singer / Vocalist") }, singleLine = true)
-                OutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true)
-                OutlinedTextField(value = musicDirector, onValueChange = { musicDirector = it }, label = { Text("Music Director") }, singleLine = true)
-                OutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true)
-                OutlinedTextField(value = producer, onValueChange = { producer = it }, label = { Text("Producer") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = artist, onValueChange = { artist = it }, label = { Text("Primary Artist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = featured, onValueChange = { featured = it }, label = { Text("Featured Artists") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = album, onValueChange = { album = it }, label = { Text("Album") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = singer, onValueChange = { singer = it }, label = { Text("Singer / Vocalist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = composer, onValueChange = { composer = it }, label = { Text("Composer") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = musicDirector, onValueChange = { musicDirector = it }, label = { Text("Music Director") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = lyricist, onValueChange = { lyricist = it }, label = { Text("Lyricist") }, singleLine = true)
+                FluidCursorOutlinedTextField(value = producer, onValueChange = { producer = it }, label = { Text("Producer") }, singleLine = true)
 
                 OutlinedButton(
                     onClick = {
@@ -3140,7 +3363,7 @@ fun MetadataEditorDialog(
                         }
                     },
                     enabled = !searching,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text(if (searching) "Searching MusicBrainz..." else "Lookup on MusicBrainz (Optional)")
                 }
@@ -3181,13 +3404,13 @@ fun MetadataEditorDialog(
                             metadataSource = TrackEntity.METADATA_USER_EDITED
                         )
                     )
-                }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     )
 }

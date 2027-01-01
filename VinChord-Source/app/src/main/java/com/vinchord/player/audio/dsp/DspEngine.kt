@@ -49,6 +49,7 @@ data class AudioEngineConfig(
     val balance: Float = 0f,
     val monoDownmix: Boolean = false,
     val swapChannels: Boolean = false,
+    val pipeline64Bit: Boolean = true,
     val ditherOnQuantization: Boolean = true,
     val ditherMode: DitherMode = DitherMode.TPDF,
     val djLowGain: Float = 1.0f,
@@ -736,8 +737,14 @@ class VinChordAudioEngine {
         }
 
         f64Buf.clear()
-        for (i in 0 until totalSamples) {
-            f64Buf.putDouble(scratchFloat64[i])
+        if (currentConfig.pipeline64Bit) {
+            for (i in 0 until totalSamples) {
+                f64Buf.putDouble(scratchFloat64[i])
+            }
+        } else {
+            for (i in 0 until totalSamples) {
+                f64Buf.putDouble(scratchFloat64[i].toFloat().toDouble())
+            }
         }
         float64Block.setValidFrames(frames)
         PcmConverter.convertBlock(

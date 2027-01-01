@@ -113,6 +113,7 @@ class AudioOutputMonitor(context: Context) {
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            SpatialCapabilityProbe.invalidateCache()
             if (addedDevices.any { isUsbOutputDevice(it) }) {
                 _usbDeviceChangeTick.value += 1L
             }
@@ -120,6 +121,7 @@ class AudioOutputMonitor(context: Context) {
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            SpatialCapabilityProbe.invalidateCache()
             val usbRemoved = removedDevices.any { isUsbOutputDevice(it) }
             if (usbRemoved) {
                 _usbDeviceChangeTick.value += 1L
@@ -304,6 +306,59 @@ class AudioOutputMonitor(context: Context) {
         currentSpatialAudioEnabled = enabledInSettings
         currentSpatialCapability = capability
         currentSpatialBypassActive = bypassActive
+        refreshAndApply(disconnectReason = null)
+    }
+
+    /**
+     * Atomically applies all service-collector telemetry/policy/profile/settings updates
+     * with a single [refreshAndApply] pass instead of 5 sequential AudioManager IPC bursts.
+     */
+    fun updateServiceBatch(
+        policyDecision: AudioOutputPolicyDecision,
+        spatialFormat: SpatialFormatKind,
+        spatialEnabledInSettings: Boolean,
+        spatialCapability: SpatialCapabilitySnapshot,
+        spatialBypassActive: Boolean,
+        extraDspActive: Boolean,
+        extraDspLabel: String,
+        activeProfileLabel: String,
+        replayGainDb: Float?,
+        limiterEngagedCount: Long,
+        dspEngineSummary: String,
+        driver: AudioOutputDriver,
+        profile: AudioDriverProfile,
+        globalFollowTrack: Boolean,
+        mode: AudioOutputMode,
+        resamplingPolicy: ResamplingPolicy,
+        eqEnabled: Boolean,
+        playbackSpeed: Float
+    ) {
+        currentPolicyDecision = policyDecision
+        currentSpatialFormat = spatialFormat
+        currentSpatialAudioEnabled = spatialEnabledInSettings
+        currentSpatialCapability = spatialCapability
+        currentSpatialBypassActive = spatialBypassActive
+        currentExtraDspActive = extraDspActive
+        currentExtraDspLabel = extraDspLabel
+        currentProfileLabel = activeProfileLabel
+        currentReplayGainDb = replayGainDb
+        limiterHits = limiterEngagedCount
+        currentDspEngineSummary = dspEngineSummary
+        val apiChanged = driver != currentDriver
+        currentDriver = driver
+        currentDriverProfile = profile
+        currentGlobalFollowTrack = globalFollowTrack
+        if (apiChanged && (driver == AudioOutputDriver.AAUDIO || driver == AudioOutputDriver.OPENSL_ES)) {
+            val reqApi = if (driver == AudioOutputDriver.AAUDIO) NativeAudioEngine.API_AAUDIO else NativeAudioEngine.API_OPENSL_ES
+            val probe = NativeAudioEngine.probe(reqApi)
+            if (probe.loaded) {
+                nativeProbeSummary = "${probe.engineVersion} · ${probe.backendApi} ${probe.nativeSampleRateHz} Hz (burst ${probe.framesPerBurst})"
+            }
+        }
+        currentMode = mode
+        currentResampling = resamplingPolicy
+        currentEqEnabled = eqEnabled
+        currentPlaybackSpeed = playbackSpeed
         refreshAndApply(disconnectReason = null)
     }
 

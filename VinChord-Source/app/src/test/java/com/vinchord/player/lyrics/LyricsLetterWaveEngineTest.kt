@@ -277,4 +277,29 @@ class LyricsLetterWaveEngineTest {
         assertEquals(0f, LyricsLetterWaveEngine.evaluateInterludeDotFill(0.50f, 2), 1e-4f)
         assertEquals(1f, LyricsLetterWaveEngine.evaluateInterludeDotFill(1.0f, 2), 1e-4f)
     }
+
+    @Test
+    fun wordSweepX_staysIsolatedToWordBoundsAndTracksLinearMidpoint() {
+        val feather = 10f
+        // Before start: fully behind left edge - feather (zero bleed)
+        assertEquals(90f, LyricsLetterWaveEngine.evaluateWordSweepX(999.0, 1000L, 2000L, 100f, 200f, feather), 1e-3f)
+        // Exact midpoint: center of word
+        assertEquals(150f, LyricsLetterWaveEngine.evaluateWordSweepX(1500.0, 1000L, 2000L, 100f, 200f, feather), 1e-3f)
+        // At/after end: right edge + feather (100% lit)
+        assertEquals(210f, LyricsLetterWaveEngine.evaluateWordSweepX(2000.0, 1000L, 2000L, 100f, 200f, feather), 1e-3f)
+    }
+
+    @Test
+    fun melismaIntensity_rejectsOrdinaryLongWordsAndPaddedLineEndings_scalesGenuinelyHeldNotes() {
+        // 9-letter word "innocence" in 1150ms (~128 ms/char) is normal singing pace, NOT melisma
+        assertEquals(0f, LyricsLetterWaveEngine.evaluateMelismaIntensity(1000L, 2150L, visibleCharCount = 9, isLineEnding = true), 1e-4f)
+        // 4-letter line-ending word padded to 1200ms should NOT trigger melisma
+        assertEquals(0f, LyricsLetterWaveEngine.evaluateMelismaIntensity(1000L, 2200L, visibleCharCount = 4, isLineEnding = true), 1e-4f)
+        // 4-letter word genuinely held for 1600ms at line end gets moderate proportional emphasis
+        val moderate = LyricsLetterWaveEngine.evaluateMelismaIntensity(1000L, 2600L, visibleCharCount = 4, isLineEnding = true)
+        assertTrue("Expected moderate emphasis, got $moderate", moderate in 0.25f..0.85f)
+        // 4-letter word belted for 2600ms gets stronger emphasis than a 1600ms hold
+        val strong = LyricsLetterWaveEngine.evaluateMelismaIntensity(1000L, 3600L, visibleCharCount = 4, isLineEnding = true)
+        assertTrue("Expected strong ($strong) > moderate ($moderate)", strong > moderate && strong <= 1f)
+    }
 }

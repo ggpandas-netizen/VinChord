@@ -221,9 +221,10 @@ object AutoMixEnvelope {
         val safeInit = if (abs(initialRatio - 1.0f) <= MAX_TEMPO_SHIFT_RATIO) initialRatio else 1.0f
         if (abs(safeInit - 1.0f) < 0.002f) return 1.0f
         val t = tRaw.coerceIn(0f, 1f)
-        if (t <= 0.55f) return safeInit
-        val u = ((t - 0.55f) / 0.45f).coerceIn(0f, 1f)
-        val smooth = (0.5 * (1.0 - cos(PI * u))).toFloat()
+        // Glide continuously across the whole transition. Holding the initial ratio for
+        // 55% of the fade contradicts the monotonic convergence contract and causes a
+        // perceptible late tempo correction.
+        val smooth = (0.5 * (1.0 - cos(PI * t))).toFloat()
         return safeInit + (1.0f - safeInit) * smooth
     }
 }

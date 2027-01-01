@@ -2,10 +2,17 @@ package com.vinchord.player.update
 
 import android.content.Context
 import com.vinchord.player.BuildConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,45 +20,122 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Single coordinator for all VinChord OTA update operations:
- *  - App-launch checks (non-blocking, 6-hour cooldown, once per session)
+ *  - App-launch checks (non-blocking, synchronized with disk hydration, once per session)
+ *  - Foreground-resume checks (debounced, retries errors/cached state, 30-minute cooldown)
  *  - Background WorkManager checks (shared logic, deduplicated notifications)
  *  - Manual checks and Stable/Beta channel switching
  *  - App-private resumable APK download, 5-point security verification, and installer handoff
  */
-class UpdateManager(
-    context: Context,
-    private val prefsStore: UpdatePreferencesStore = UpdatePreferencesStore(context),
-    private val repository: GitHubUpdateRepository = GitHubUpdateRepository(
-        userAgent = "VinChord-Android/${BuildConfig.VERSION_NAME}"
-    ),
-    private val verifier: ApkSecurityVerifier = ApkSecurityVerifier(context),
-    private val downloader: UpdateDownloader = UpdateDownloader(context, verifier),
-    private val changelogStore: UpdateChangelogStore = UpdateChangelogStore(context)
+class UpdateManager private constructor(
+    private val appContext: Context?,
+    private val prefsStore: UpdatePreferencesGateway,
+    private val repository: GitHubUpdateRepository,
+    private val verifier: ApkSecurityVerifier?,
+    private val downloader: UpdateDownloader?,
+    private val changelogStore: UpdateChangelogStore?,
+    private val installedVersionCode: Int,
+    private val installedVersionName: String,
+    private val installedPackageName: String,
+    private val isDebugBuild: Boolean,
+    private val scope: CoroutineScope,
+    private val clockMs: () -> Long,
+    private val launchRetryDelayMs: Long
 ) {
-    private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    companion object {
+        private const val LAUNCH_RETRY_DELAY_MS = 8_000L
+        private const val FOREGROUND_RESUME_DEBOUNCE_MS = 15_000L
+    }
+
+    constructor(
+        context: Context,
+        prefsStore: UpdatePreferencesStore = UpdatePreferencesStore(context),
+        repository: GitHubUpdateRepository = GitHubUpdateRepository(
+            userAgent = "VinChord-Android/${BuildConfig.VERSION_NAME}"
+        ),
+        verifier: ApkSecurityVerifier = ApkSecurityVerifier(context),
+        downloader: UpdateDownloader = UpdateDownloader(context, verifier),
+        changelogStore: UpdateChangelogStore = UpdateChangelogStore(context)
+    ) : this(
+        appContext = context.applicationContext,
+        prefsStore = prefsStore,
+        repository = repository,
+        verifier = verifier,
+        downloader = downloader,
+        changelogStore = changelogStore,
+        installedVersionCode = BuildConfig.VERSION_CODE,
+        installedVersionName = BuildConfig.VERSION_NAME,
+        installedPackageName = context.applicationContext.packageName,
+        isDebugBuild = BuildConfig.DEBUG,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        clockMs = { System.currentTimeMillis() },
+        launchRetryDelayMs = LAUNCH_RETRY_DELAY_MS
+    )
+
+    internal constructor(
+        prefsStore: UpdatePreferencesGateway,
+        repository: GitHubUpdateRepository,
+        installedVersionCode: Int,
+        installedVersionName: String = "1.0.0-test",
+        installedPackageName: String = UpdateVersionLogic.PRODUCTION_APPLICATION_ID,
+        isDebugBuild: Boolean = false,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        clockMs: () -> Long = { System.currentTimeMillis() },
+        launchRetryDelayMs: Long = 0L
+    ) : this(
+        appContext = null,
+        prefsStore = prefsStore,
+        repository = repository,
+        verifier = null,
+        downloader = null,
+        changelogStore = null,
+        installedVersionCode = installedVersionCode,
+        installedVersionName = installedVersionName,
+        installedPackageName = installedPackageName,
+        isDebugBuild = isDebugBuild,
+        scope = scope,
+        clockMs = clockMs,
+        launchRetryDelayMs = launchRetryDelayMs
+    )
+
     private val checkMutex = Mutex()
+    private val inFlightMutex = Mutex()
+    private var inFlightCheck: Deferred<UpdateCheckResult>? = null
+    private var inFlightChannel: UpdateChannel? = null
+    private var inFlightForce: Boolean = false
+    private val hydrationCompleted = CompletableDeferred<Unit>()
     private val checkedThisSession = AtomicBoolean(false)
+    private val lastAutoAttemptMs = AtomicLong(0L)
     @Volatile
     private var downloadJob: Job? = null
 
     private val _uiState = MutableStateFlow(
         UpdateUiState(
-            installedVersionName = BuildConfig.VERSION_NAME,
-            installedVersionCode = BuildConfig.VERSION_CODE,
-            isDebugBuild = BuildConfig.DEBUG
+            installedVersionName = installedVersionName,
+            installedVersionCode = installedVersionCode,
+            isDebugBuild = isDebugBuild
         )
     )
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
 
     init {
         scope.launch {
-            hydrateFromDisk()
+            try {
+                hydrateFromDisk()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Best-effort hydration: never block subsequent update checks
+                // if DataStore or local disk state fails to load.
+            } finally {
+                hydrationCompleted.complete(Unit)
+            }
         }
     }
 
@@ -61,30 +145,33 @@ class UpdateManager(
             ?.let { UpdateManifest.fromJson(it) }
 
         val hydratedCheck = when {
-            BuildConfig.DEBUG || appContext.packageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID ->
+            isDebugBuild || installedPackageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID ->
                 UpdateCheckResult.DebugBuildBlocked
-            cachedManifest != null -> UpdateVersionLogic.evaluateCandidates(
-                candidates = listOf(cachedManifest),
-                selectedChannel = prefs.channel,
-                installedVersionCode = BuildConfig.VERSION_CODE,
-                installedPackageName = appContext.packageName,
-                isDebugBuild = BuildConfig.DEBUG,
-                checkedAtMs = prefs.lastSuccessfulCheckMs
-            ).let { res ->
-                if (res is UpdateCheckResult.UpdateAvailable) res.copy(fromCache = true) else res
-            }
+            cachedManifest != null && UpdateVersionLogic.isEligibleChannel(prefs.channel, cachedManifest.channel) ->
+                UpdateVersionLogic.evaluateCandidates(
+                    candidates = listOf(cachedManifest),
+                    selectedChannel = prefs.channel,
+                    installedVersionCode = installedVersionCode,
+                    installedPackageName = installedPackageName,
+                    isDebugBuild = isDebugBuild,
+                    checkedAtMs = prefs.lastSuccessfulCheckMs
+                ).let { res ->
+                    if (res is UpdateCheckResult.UpdateAvailable) res.copy(fromCache = true) else res
+                }
+            cachedManifest != null -> UpdateCheckResult.Idle
             prefs.lastSuccessfulCheckMs > 0L -> UpdateCheckResult.UpToDate(prefs.lastSuccessfulCheckMs)
             else -> UpdateCheckResult.Idle
         }
 
         // Restore verified downloaded APK state if still present and valid on disk
         var restoredDownload: UpdateDownloadState = UpdateDownloadState.Idle
-        if (prefs.downloadedApkPath.isNotBlank() && cachedManifest != null &&
+        if (verifier != null && downloader != null &&
+            prefs.downloadedApkPath.isNotBlank() && cachedManifest != null &&
             prefs.downloadedApkVersionCode == cachedManifest.versionCode
         ) {
             val file = File(prefs.downloadedApkPath)
             if (file.exists() && file.length() == cachedManifest.apkSizeBytes) {
-                val verification = verifier.verify(file, cachedManifest, BuildConfig.VERSION_CODE)
+                val verification = verifier.verify(file, cachedManifest, installedVersionCode)
                 if (verification.valid) {
                     restoredDownload = UpdateDownloadState.ReadyToInstall(
                         filePath = file.absolutePath,
@@ -100,7 +187,7 @@ class UpdateManager(
             }
         }
 
-        val mergedChangelog = changelogStore.loadMergedHistory(BuildConfig.VERSION_CODE)
+        val mergedChangelog = changelogStore?.loadMergedHistory(installedVersionCode).orEmpty()
         _uiState.update {
             it.copy(
                 selectedChannel = prefs.channel,
@@ -113,12 +200,47 @@ class UpdateManager(
     }
 
     /**
-     * Non-blocking background update check executed quietly on every app launch.
-     * Deduplicated once per launch session; failures stay silent so playback is never interrupted.
+     * Non-blocking update check executed quietly on app launch.
+     * Automatically retries once after 8 seconds if cold-start hits a transient network error.
      */
     fun checkOnAppLaunch() {
         if (!checkedThisSession.compareAndSet(false, true)) return
+        lastAutoAttemptMs.set(clockMs())
         scope.launch {
+            val outcome = checkForUpdates(force = true, fromBackground = false)
+            if (outcome is UpdateCheckResult.Error && outcome.retryable) {
+                if (launchRetryDelayMs > 0L) {
+                    delay(launchRetryDelayMs)
+                }
+                lastAutoAttemptMs.set(clockMs())
+                checkForUpdates(force = true, fromBackground = false)
+            }
+        }
+    }
+
+    /**
+     * Called when VinChord returns to the foreground (ON_RESUME).
+     * Re-checks quietly whenever the previous check failed, was only hydrated from disk cache,
+     * or at least 30 minutes have elapsed since the last successful check.
+     */
+    fun checkOnForegroundResume() {
+        scope.launch {
+            hydrationCompleted.await()
+            val nowMs = clockMs()
+            val prevAttempt = lastAutoAttemptMs.get()
+            if (nowMs - prevAttempt < FOREGROUND_RESUME_DEBOUNCE_MS) return@launch
+
+            val state = _uiState.value
+            if (state.checkResult is UpdateCheckResult.Checking) return@launch
+
+            val needsRetry = state.checkResult is UpdateCheckResult.Error ||
+                state.checkResult is UpdateCheckResult.Idle ||
+                (state.checkResult is UpdateCheckResult.UpdateAvailable && state.checkResult.fromCache)
+            val cooldownElapsed = !UpdateVersionLogic.isWithinCooldown(state.lastSuccessfulCheckMs, nowMs)
+
+            if (!needsRetry && !cooldownElapsed) return@launch
+            if (!lastAutoAttemptMs.compareAndSet(prevAttempt, nowMs)) return@launch
+
             checkForUpdates(force = true, fromBackground = false)
         }
     }
@@ -126,28 +248,75 @@ class UpdateManager(
     /**
      * Shared update-check entry point used by app launch, manual UI button,
      * channel switching, and WorkManager background worker.
+     *
+     * Waits for initial disk hydration to finish so stale cached state can never overwrite
+     * a newer network result, and coalesces overlapping checks for the same channel.
      */
     suspend fun checkForUpdates(
         force: Boolean,
         fromBackground: Boolean = false
-    ): UpdateCheckResult = checkMutex.withLock {
-        val prefs = prefsStore.read()
-        val nowMs = System.currentTimeMillis()
+    ): UpdateCheckResult {
+        hydrationCompleted.await()
+        val targetChannel = prefsStore.read().channel
 
-        if (BuildConfig.DEBUG || appContext.packageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
+        val deferred = inFlightMutex.withLock {
+            val existing = inFlightCheck
+            val canJoin = existing != null &&
+                existing.isActive &&
+                inFlightChannel == targetChannel &&
+                (!force || inFlightForce)
+            if (canJoin) {
+                existing!!
+            } else {
+                lateinit var created: Deferred<UpdateCheckResult>
+                created = scope.async(start = CoroutineStart.LAZY) {
+                    try {
+                        checkMutex.withLock {
+                            executeUpdateCheck(force = force, fromBackground = fromBackground)
+                        }
+                    } finally {
+                        withContext(NonCancellable) {
+                            inFlightMutex.withLock {
+                                if (inFlightCheck === created) {
+                                    inFlightCheck = null
+                                    inFlightChannel = null
+                                    inFlightForce = false
+                                }
+                            }
+                        }
+                    }
+                }
+                inFlightCheck = created
+                inFlightChannel = targetChannel
+                inFlightForce = force
+                created
+            }
+        }
+
+        return deferred.await()
+    }
+
+    private suspend fun executeUpdateCheck(
+        force: Boolean,
+        fromBackground: Boolean
+    ): UpdateCheckResult {
+        val prefs = prefsStore.read()
+        val nowMs = clockMs()
+
+        if (isDebugBuild || installedPackageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
             _uiState.update {
                 it.copy(
                     selectedChannel = prefs.channel,
                     checkResult = UpdateCheckResult.DebugBuildBlocked
                 )
             }
-            return@withLock UpdateCheckResult.DebugBuildBlocked
+            return UpdateCheckResult.DebugBuildBlocked
         }
 
         if (!force && UpdateVersionLogic.isWithinCooldown(prefs.lastSuccessfulCheckMs, nowMs)) {
             val current = _uiState.value.checkResult
             if (current !is UpdateCheckResult.Idle && current !is UpdateCheckResult.Error) {
-                return@withLock current
+                return current
             }
         }
 
@@ -161,41 +330,45 @@ class UpdateManager(
 
         val result = repository.fetchLatestForChannel(
             selectedChannel = prefs.channel,
-            installedVersionCode = BuildConfig.VERSION_CODE,
-            installedPackageName = appContext.packageName,
-            isDebugBuild = BuildConfig.DEBUG,
+            installedVersionCode = installedVersionCode,
+            installedPackageName = installedPackageName,
+            isDebugBuild = isDebugBuild,
             nowMs = nowMs
         )
 
         when (result) {
             is UpdateCheckResult.UpdateAvailable -> {
                 prefsStore.recordSuccessfulCheck(nowMs, result.manifest)
-                changelogStore.recordFromManifest(result.manifest)
-                if (fromBackground && result.manifest.versionCode > prefs.lastNotifiedVersionCode) {
+                changelogStore?.recordFromManifest(result.manifest)
+                if (fromBackground && appContext != null &&
+                    result.manifest.versionCode > prefs.lastNotifiedVersionCode
+                ) {
                     UpdateNotificationHelper.notifyUpdateAvailable(appContext, result.manifest)
                     prefsStore.recordNotifiedVersion(result.manifest.versionCode)
                 }
                 // Check if this exact update was already downloaded and verified
-                val existingFile = downloader.targetApkFile(result.manifest)
                 var nextDownload = _uiState.value.downloadState
-                if (existingFile.exists() && existingFile.length() == result.manifest.apkSizeBytes) {
-                    val verify = verifier.verify(existingFile, result.manifest, BuildConfig.VERSION_CODE)
-                    if (verify.valid) {
-                        nextDownload = UpdateDownloadState.ReadyToInstall(
-                            filePath = existingFile.absolutePath,
-                            manifest = result.manifest,
-                            verification = verify
-                        )
-                        prefsStore.recordDownloadedApk(
-                            path = existingFile.absolutePath,
-                            versionCode = result.manifest.versionCode,
-                            sha256 = result.manifest.apkSha256
-                        )
+                if (downloader != null && verifier != null) {
+                    val existingFile = downloader.targetApkFile(result.manifest)
+                    if (existingFile.exists() && existingFile.length() == result.manifest.apkSizeBytes) {
+                        val verify = verifier.verify(existingFile, result.manifest, installedVersionCode)
+                        if (verify.valid) {
+                            nextDownload = UpdateDownloadState.ReadyToInstall(
+                                filePath = existingFile.absolutePath,
+                                manifest = result.manifest,
+                                verification = verify
+                            )
+                            prefsStore.recordDownloadedApk(
+                                path = existingFile.absolutePath,
+                                versionCode = result.manifest.versionCode,
+                                sha256 = result.manifest.apkSha256
+                            )
+                        }
+                    } else if (nextDownload is UpdateDownloadState.ReadyToInstall &&
+                        nextDownload.manifest.versionCode != result.manifest.versionCode
+                    ) {
+                        nextDownload = UpdateDownloadState.Idle
                     }
-                } else if (nextDownload is UpdateDownloadState.ReadyToInstall &&
-                    nextDownload.manifest.versionCode != result.manifest.versionCode
-                ) {
-                    nextDownload = UpdateDownloadState.Idle
                 }
                 _uiState.update {
                     it.copy(
@@ -211,9 +384,10 @@ class UpdateManager(
             is UpdateCheckResult.UnsupportedMinVersion -> {
                 prefsStore.recordSuccessfulCheck(nowMs, null)
                 if (result is UpdateCheckResult.UpToDate && result.currentManifest != null) {
-                    changelogStore.recordFromManifest(result.currentManifest)
+                    changelogStore?.recordFromManifest(result.currentManifest)
                 }
-                val refreshedChangelog = changelogStore.loadMergedHistory(BuildConfig.VERSION_CODE)
+                val refreshedChangelog = changelogStore?.loadMergedHistory(installedVersionCode)
+                    ?: _uiState.value.changelogEntries
                 _uiState.update {
                     it.copy(
                         selectedChannel = prefs.channel,
@@ -232,7 +406,7 @@ class UpdateManager(
                 }
             }
         }
-        result
+        return result
     }
 
     fun triggerManualCheck() {
@@ -242,9 +416,10 @@ class UpdateManager(
     }
 
     fun selectChannel(channel: UpdateChannel) {
-        if (_uiState.value.selectedChannel == channel) return
-        cancelDownload()
         scope.launch {
+            hydrationCompleted.await()
+            if (_uiState.value.selectedChannel == channel) return@launch
+            cancelDownload()
             prefsStore.setChannel(channel)
             _uiState.update {
                 it.copy(
@@ -258,10 +433,11 @@ class UpdateManager(
     }
 
     fun startDownload(manifest: UpdateManifest) {
-        if (BuildConfig.DEBUG || appContext.packageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
+        if (isDebugBuild || installedPackageName != UpdateVersionLogic.PRODUCTION_APPLICATION_ID) {
             _uiState.update { it.copy(checkResult = UpdateCheckResult.DebugBuildBlocked) }
             return
         }
+        val activeDownloader = downloader ?: return
         if (downloadJob?.isActive == true) return
         // Immediately reflect Connecting/Downloading state synchronously on tap (0ms UI latency)
         _uiState.update {
@@ -275,9 +451,9 @@ class UpdateManager(
             )
         }
         downloadJob = scope.launch {
-            val result = downloader.downloadAndVerify(
+            val result = activeDownloader.downloadAndVerify(
                 manifest = manifest,
-                installedVersionCode = BuildConfig.VERSION_CODE
+                installedVersionCode = installedVersionCode
             ) { state ->
                 _uiState.update { it.copy(downloadState = state) }
             }
@@ -287,7 +463,7 @@ class UpdateManager(
                     versionCode = manifest.versionCode,
                     sha256 = manifest.apkSha256
                 )
-                UpdateNotificationHelper.notifyDownloadVerifiedReady(appContext, manifest)
+                appContext?.let { UpdateNotificationHelper.notifyDownloadVerifiedReady(it, manifest) }
             }
         }
     }
@@ -305,7 +481,7 @@ class UpdateManager(
     fun deleteDownloadedUpdate() {
         cancelDownload()
         scope.launch {
-            downloader.deleteDownloadedApks()
+            downloader?.deleteDownloadedApks()
             prefsStore.clearDownloadedApk()
             _uiState.update {
                 it.copy(

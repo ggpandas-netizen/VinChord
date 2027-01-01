@@ -1,6 +1,17 @@
 package com.vinchord.player.ui.home
 
 import com.vinchord.player.ui.components.prefetchVinylArt
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.QuietGlassSurface
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
+import com.vinchord.player.ui.components.liquidGlassRimOverlay
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Shadow
 
 import androidx.compose.runtime.snapshotFlow
 
@@ -121,6 +132,8 @@ import com.vinchord.player.ui.components.VinylUnifiedPageHeader
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOn
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.vinylViewWaveIn
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.components.rememberAppleFling
@@ -137,6 +150,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -157,15 +171,40 @@ import com.vinchord.player.ui.theme.vinylSpringCardPress
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import androidx.compose.ui.graphics.graphicsLayer
 
-private val HeroPaletteCache = LruCache<String, Color>(32)
+private val HeroDualPaletteCache = LruCache<String, Pair<Color, Color>>(32)
 
-private suspend fun extractHeroWashColor(
+private fun tuneWashColor(rgb: Int, minSat: Float, maxSat: Float, minVal: Float, maxVal: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(rgb, hsv)
+    hsv[1] = hsv[1].coerceIn(minSat, maxSat)
+    hsv[2] = hsv[2].coerceIn(minVal, maxVal)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun deriveCompanionWash(primary: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb(
+            (primary.red * 255f).toInt(),
+            (primary.green * 255f).toInt(),
+            (primary.blue * 255f).toInt()
+        ),
+        hsv
+    )
+    hsv[0] = (hsv[0] + 22f) % 360f
+    hsv[1] = (hsv[1] * 0.85f).coerceIn(0.28f, 0.86f)
+    hsv[2] = (hsv[2] * 0.72f).coerceIn(0.24f, 0.68f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private suspend fun extractHeroDualWashColors(
     context: Context,
     artworkUri: String,
     fallback: Color
-): Color {
-    if (artworkUri.isBlank()) return fallback
-    HeroPaletteCache.get(artworkUri)?.let { return it }
+): Pair<Color, Color> {
+    val fallbackPair = fallback to deriveCompanionWash(fallback)
+    if (artworkUri.isBlank()) return fallbackPair
+    HeroDualPaletteCache.get(artworkUri)?.let { return it }
 
     val extracted = withContext(Dispatchers.IO) {
         runCatching {
@@ -176,27 +215,37 @@ private suspend fun extractHeroWashColor(
                 .build()
             val result = SingletonImageLoader.get(context).execute(req)
             val bmp = (result as? SuccessResult)?.image?.toBitmap()
-                ?: return@runCatching fallback
-            val palette = Palette.from(bmp).maximumColorCount(12).generate()
+                ?: return@runCatching fallbackPair
+            val palette = Palette.from(bmp).maximumColorCount(16).generate()
             val dom = palette.dominantSwatch
-            val rgb = when {
+            val primaryRgb = when {
+                palette.darkVibrantSwatch?.rgb != null -> palette.darkVibrantSwatch!!.rgb
                 dom != null && dom.hsl[1] >= 0.18f -> dom.rgb
-                palette.darkVibrantSwatch?.rgb != null -> palette.darkVibrantSwatch?.rgb ?: 0
-                palette.vibrantSwatch?.rgb != null -> palette.vibrantSwatch?.rgb ?: 0
+                palette.vibrantSwatch?.rgb != null -> palette.vibrantSwatch!!.rgb
                 dom != null -> dom.rgb
-                palette.mutedSwatch?.rgb != null -> palette.mutedSwatch?.rgb ?: 0
+                palette.mutedSwatch?.rgb != null -> palette.mutedSwatch!!.rgb
                 else -> null
             }
-            if (rgb != null) {
-                val hsv = FloatArray(3)
-                android.graphics.Color.colorToHSV(rgb, hsv)
-                hsv[1] = hsv[1].coerceIn(0.32f, 0.88f)
-                hsv[2] = hsv[2].coerceIn(0.42f, 0.82f)
-                Color(android.graphics.Color.HSVToColor(hsv))
-            } else fallback
-        }.getOrDefault(fallback)
+            val primary = if (primaryRgb != null) {
+                tuneWashColor(primaryRgb, 0.44f, 0.92f, 0.36f, 0.76f)
+            } else {
+                fallback
+            }
+            val secondaryRgb = listOfNotNull(
+                palette.vibrantSwatch?.rgb,
+                palette.darkMutedSwatch?.rgb,
+                palette.mutedSwatch?.rgb,
+                palette.lightVibrantSwatch?.rgb
+            ).firstOrNull { it != primaryRgb }
+            val secondary = if (secondaryRgb != null) {
+                tuneWashColor(secondaryRgb, 0.34f, 0.86f, 0.26f, 0.66f)
+            } else {
+                deriveCompanionWash(primary)
+            }
+            primary to secondary
+        }.getOrDefault(fallbackPair)
     }
-    HeroPaletteCache.put(artworkUri, extracted)
+    HeroDualPaletteCache.put(artworkUri, extracted)
     return extracted
 }
 
@@ -228,7 +277,8 @@ fun HomeScreen(
     playlistDao: PlaylistDao? = null,
     onHeroCarouselModeChanged: (HeroCarouselMode) -> Unit = {},
     onHeroPinnedPlaylistChanged: (Long) -> Unit = {},
-    onShowListeningJourneyBannersChanged: (Boolean) -> Unit = {}
+    onShowListeningJourneyBannersChanged: (Boolean) -> Unit = {},
+    bpmProvider: (Long) -> Double = { 0.0 }
 ) {
     val pinnedPlaylistTracks by remember(playlistDao, heroPinnedPlaylistId) {
         if (playlistDao != null && heroPinnedPlaylistId > 0L) {
@@ -536,7 +586,9 @@ fun HomeScreen(
                     onHoldTracks = { title, list ->
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onHoldTracks(title, list)
-                    }
+                    },
+                    recentEvents = listeningStats.recentEvents,
+                    bpmProvider = bpmProvider
                 )
             }
             }
@@ -578,7 +630,8 @@ private fun WideEditorialHeroCarousel(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerPolicy = LocalPowerRenderPolicy.current
-    val minSpinFrameStepNanos = 1_000_000_000L / powerPolicy.discSpinMaxFps.coerceIn(15, 60)
+    val minSpinFrameStepNanos = if (!powerPolicy.isLowBatteryMode) 0L else 1_000_000_000L / powerPolicy.discSpinMaxFps.coerceIn(15, 120)
+    val heroActionLabel = if (heroHeaderTitle.equals("Recently Played", ignoreCase = true)) "Play again" else "Play"
     val fontRoles = LocalVinylFontRoles.current
 
     val loopCount = if (heroVinyls.size > 1) heroVinyls.size * 400 else 1
@@ -606,18 +659,18 @@ private fun WideEditorialHeroCarousel(
     }
     val activeTrack = heroVinyls[activeRealIdx]
 
-    // Continuous RGB ambient lighting: smoothly morphs directly between cover colors
+    // Continuous dual-pane RGB ambient lighting: smoothly morphs primary & secondary cover tones
     val washColor = remember { ColorAnimatable(VinylAccent) }
+    val secondaryWashColor = remember { ColorAnimatable(deriveCompanionWash(VinylAccent)) }
     LaunchedEffect(activeTrack.displaySleeveUri) {
-        val extracted = extractHeroWashColor(
+        val (primaryExtracted, secondaryExtracted) = extractHeroDualWashColors(
             context = context,
             artworkUri = activeTrack.displaySleeveUri,
             fallback = VinylAccent
         )
-        washColor.animateTo(
-            targetValue = extracted,
-            animationSpec = tween(durationMillis = if (reducedMotion) 0 else 780, easing = FastOutSlowInEasing)
-        )
+        val spec = tween<Color>(durationMillis = if (reducedMotion) 0 else 780, easing = FastOutSlowInEasing)
+        launch { washColor.animateTo(targetValue = primaryExtracted, animationSpec = spec) }
+        launch { secondaryWashColor.animateTo(targetValue = secondaryExtracted, animationSpec = spec) }
     }
 
     // Smooth auto-carousel: respects Auto-Slide toggle and pauses during user drags.
@@ -706,32 +759,63 @@ private fun WideEditorialHeroCarousel(
             .then(
                 if (heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
                     Modifier.drawWithCache {
-                        val c = washColor.value
-                        // Taller, seamless palette wash that gently embraces the header and feathers completely to bgColor at bottom
+                        val c1 = washColor.value
+                        val c2 = secondaryWashColor.value
+                        val topAlpha = if (isDark) 0.68f else 0.26f
+                        val midPeakAlpha = if (isDark) 0.76f else 0.34f
+                        val panePrimaryAlpha = if (isDark) 0.46f else 0.22f
+                        val paneSecondaryAlpha = if (isDark) 0.38f else 0.18f
+                        val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+
+                        // Dual-pane vertical studio wash: rich atmospheric upper stage melting smoothly into deep background
                         val studioWash = Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.00f to c.copy(alpha = softMidAlpha * 0.90f),
-                                0.24f to c.copy(alpha = softMidAlpha * 0.92f),
-                                0.56f to c.copy(alpha = peakAlpha),
-                                0.80f to c.copy(alpha = softMidAlpha * 0.72f),
-                                0.94f to c.copy(alpha = softMidAlpha * 0.18f),
+                                0.00f to c1.copy(alpha = topAlpha),
+                                0.28f to c1.copy(alpha = midPeakAlpha * 0.92f),
+                                0.54f to c2.copy(alpha = midPeakAlpha * 0.76f),
+                                0.76f to c2.copy(alpha = topAlpha * 0.36f),
+                                0.91f to c2.copy(alpha = topAlpha * 0.10f),
                                 1.00f to Color.Transparent
                             ),
                             startY = 0f,
                             endY = size.height
                         )
-                        val ambientGlow = Brush.radialGradient(
+                        // Left/upper pane luminous glow pool
+                        val leftPaneGlow = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0.00f to c.copy(alpha = peakAlpha * 0.52f),
-                                0.52f to c.copy(alpha = softMidAlpha * 0.34f),
+                                0.00f to c1.copy(alpha = panePrimaryAlpha),
+                                0.50f to c1.copy(alpha = panePrimaryAlpha * 0.42f),
                                 1.00f to Color.Transparent
                             ),
-                            center = Offset(size.width * 0.32f, size.height * 0.58f),
-                            radius = (size.height * 0.72f).coerceAtLeast(1f)
+                            center = Offset(size.width * 0.22f, size.height * 0.28f),
+                            radius = maxDim * 0.78f
+                        )
+                        // Right/mid pane complementary atmospheric pool
+                        val rightPaneGlow = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to c2.copy(alpha = paneSecondaryAlpha),
+                                0.52f to c2.copy(alpha = paneSecondaryAlpha * 0.38f),
+                                1.00f to Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.84f, size.height * 0.44f),
+                            radius = maxDim * 0.74f
+                        )
+                        // Smooth lower-pane theatrical falloff directly into page background
+                        val bottomFeather = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                0.88f to bgColor.copy(alpha = 0.68f),
+                                1.00f to bgColor
+                            ),
+                            startY = 0f,
+                            endY = size.height
                         )
                         onDrawBehind {
                             drawRect(brush = studioWash)
-                            drawRect(brush = ambientGlow)
+                            drawRect(brush = leftPaneGlow)
+                            drawRect(brush = rightPaneGlow)
+                            drawRect(brush = bottomFeather)
                         }
                     }
                 } else {
@@ -739,9 +823,27 @@ private fun WideEditorialHeroCarousel(
                 }
             )
     ) {
+        val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
+        val heroBackdropHazeState = remember { HazeState() }
+        val heroLiquidBackdrop = rememberLayerBackdrop()
+
         // Blurred Album Art full-bleed backdrop (spans softly behind header + hero and dissolves into background)
         if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
-            Box(modifier = Modifier.matchParentSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM) {
+                            Modifier
+                                .hazeSource(state = heroBackdropHazeState)
+                                .then(
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        Modifier.layerBackdrop(heroLiquidBackdrop)
+                                    } else Modifier
+                                )
+                        } else Modifier
+                    )
+            ) {
                 Crossfade(
                     targetState = activeTrack.displaySleeveUri,
                     animationSpec = tween(durationMillis = if (reducedMotion) 0 else 600),
@@ -950,7 +1052,7 @@ private fun WideEditorialHeroCarousel(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = "Play again",
+                                            text = heroActionLabel,
                                             fontFamily = fontRoles.uiText,
                                             fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.sp else 13.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -1063,7 +1165,40 @@ private fun WideEditorialHeroCarousel(
                                     }
                                 }
 
-                                // Right: Balanced editorial hierarchy — bold title, quiet artist line, Poppins-safe "Play again" pill
+                                // Right: Adaptive high-contrast editorial hierarchy — always readable over any artwork wash
+                                val useLightHeroInk = when (heroCarouselStyle) {
+                                    HeroCarouselStyle.BLURRED_ART -> {
+                                        val compositeBackdrop = lerp(
+                                            washColor.value,
+                                            bgColor,
+                                            if (isDark) 0.40f else 0.28f
+                                        )
+                                        compositeBackdrop.luminance() < 0.46f
+                                    }
+                                    HeroCarouselStyle.AMBIENT_WASH -> {
+                                        val compositeBackdrop = lerp(bgColor, washColor.value, peakAlpha * 0.65f)
+                                        compositeBackdrop.luminance() < 0.44f
+                                    }
+                                    else -> isDark
+                                }
+                                val heroTitleColor = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART || heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
+                                    if (useLightHeroInk) Color(0xFFFDFBF7) else Color(0xFF141414)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                }
+                                val heroArtistColor = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART || heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
+                                    if (useLightHeroInk) Color(0xFFFDFBF7).copy(alpha = 0.86f) else Color(0xFF141414).copy(alpha = 0.78f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                val heroTextShadow = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
+                                    if (useLightHeroInk) {
+                                        Shadow(color = Color.Black.copy(alpha = 0.46f), offset = Offset(0f, 1.5f), blurRadius = 8f)
+                                    } else {
+                                        Shadow(color = Color.White.copy(alpha = 0.60f), offset = Offset(0f, 1f), blurRadius = 6f)
+                                    }
+                                } else null
+
                                 Column(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.Start,
@@ -1073,12 +1208,15 @@ private fun WideEditorialHeroCarousel(
                                 ) {
                                     Text(
                                         text = track.title,
-                                        fontFamily = fontRoles.songTitle,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = if (fontRoles.songTitle == PoppinsFontFamily) 18.sp else 19.5.sp,
-                                        lineHeight = if (fontRoles.songTitle == PoppinsFontFamily) 22.sp else 23.5.sp,
-                                        letterSpacing = if (fontRoles.songTitle == PoppinsFontFamily) (-0.25).sp else 0.sp,
-                                        color = MaterialTheme.colorScheme.onBackground,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = fontRoles.songTitle,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (fontRoles.songTitle == PoppinsFontFamily) 18.sp else 19.5.sp,
+                                            lineHeight = if (fontRoles.songTitle == PoppinsFontFamily) 22.sp else 23.5.sp,
+                                            letterSpacing = if (fontRoles.songTitle == PoppinsFontFamily) (-0.25).sp else 0.sp,
+                                            shadow = heroTextShadow
+                                        ),
+                                        color = heroTitleColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1086,41 +1224,86 @@ private fun WideEditorialHeroCarousel(
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Text(
                                             text = track.artist,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) FontWeight.Medium else FontWeight.Normal,
+                                                shadow = heroTextShadow
+                                            ),
+                                            color = heroArtistColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    val pillBg = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
-                                    val pillFg = if (isDark) Color(0xFF121212) else Color.White
-                                    Surface(
-                                        onClick = { onPlayIndex(realIdx) },
-                                        shape = RoundedCornerShape(50),
-                                        color = pillBg,
-                                        contentColor = pillFg
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                    val heroGlassStyle = LocalGlassSurfaceStyle.current
+                                    val pillShape = RoundedCornerShape(50)
+                                    if (heroGlassStyle == GlassSurfaceStyle.GLASSMORPHISM) {
+                                        val glassAccentFg = washColor.value.readableAccentOnGlass(
+                                            isDarkSurface = isDark || useLightHeroInk,
+                                            minContrast = 4.8f
+                                        )
+                                        QuietGlassSurface(
+                                            shape = pillShape,
+                                            hazeState = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) heroBackdropHazeState else null,
+                                            liquidBackdrop = if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) heroLiquidBackdrop else null,
+                                            shadowElevation = 4.dp,
+                                            borderWidth = 0.85.dp,
+                                            contentColor = glassAccentFg,
+                                            modifier = Modifier.clickable { onPlayIndex(realIdx) }
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.PlayArrow,
-                                                contentDescription = null,
-                                                tint = washColor.value,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Text(
-                                                text = "Play again",
-                                                fontFamily = fontRoles.uiText,
-                                                fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = glassAccentFg,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = heroActionLabel,
+                                                    fontFamily = fontRoles.uiText,
+                                                    fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
+                                                    color = glassAccentFg,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        val pillBg = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF141414)
+                                        val pillFg = if (isDark) Color(0xFF121212) else Color.White
+                                        val safeIconAccent = washColor.value.readableAccentOn(pillBg, minContrast = 3.8f)
+                                        Surface(
+                                            onClick = { onPlayIndex(realIdx) },
+                                            shape = pillShape,
+                                            color = pillBg,
+                                            contentColor = pillFg
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = safeIconAccent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = heroActionLabel,
+                                                    fontFamily = fontRoles.uiText,
+                                                    fontSize = if (fontRoles.uiText == PoppinsFontFamily) 12.2.sp else 13.2.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = if (fontRoles.uiText == PoppinsFontFamily) (-0.2).sp else 0.sp,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1350,6 +1533,7 @@ private fun HomeTrackRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1438,6 +1622,7 @@ private fun HomeAlbumRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1516,6 +1701,7 @@ private fun HomePlaylistRowSection(
     Column(modifier = Modifier.padding(bottom = 22.dp)) {
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
+            flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1664,13 +1850,10 @@ private fun HomeCategoryFullView(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+                    VinylBackButton(
+                        onClick = onBack,
+                        modifier = Modifier.padding(start = 6.dp, end = 10.dp)
+                    )
                     Text(
                         text = category.title,
                         fontFamily = LocalVinylFontRoles.current.title,
@@ -1768,6 +1951,7 @@ private fun HomeCategoryFullView(
                     )
                 } else if (targetAlbumMode == 1) {
                     LazyColumn(
+                        flingBehavior = rememberAppleFling(),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
@@ -1833,6 +2017,7 @@ private fun HomeCategoryFullView(
                     }
                 } else {
                 LazyVerticalGrid(
+                    flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1927,6 +2112,7 @@ private fun HomeCategoryFullView(
                 }
                 LazyColumn(
                     state = fullListState,
+                    flingBehavior = rememberAppleFling(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 165.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()

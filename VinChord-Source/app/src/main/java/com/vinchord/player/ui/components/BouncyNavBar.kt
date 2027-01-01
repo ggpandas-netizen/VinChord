@@ -60,7 +60,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.readableAccentOnGlass
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import com.vinchord.player.ui.theme.LocalMotionPrefs
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
+import com.vinchord.player.ui.theme.tactileIconBounce
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -89,7 +96,8 @@ fun BouncyFloatingNavBar(
 ) {
     if (items.isEmpty()) return
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val targetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val rawTargetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val targetAccent = rawTargetAccent.readableAccentOnGlass(isDarkSurface = isDark)
     val activeAccent by animateColorAsState(
         targetValue = targetAccent,
         animationSpec = Motion.smooth(),
@@ -151,20 +159,28 @@ fun BouncyFloatingNavBar(
                 val latestActiveMainPos by rememberUpdatedState(activeMainPos)
                 val latestOnSelect by rememberUpdatedState(onSelect)
                 val latestHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+                val motionPrefs = LocalMotionPrefs.current
+                val reducedNav = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+                val latestReducedNav by rememberUpdatedState(reducedNav)
+                val velocityTracker = remember { VelocityTracker() }
 
-                LaunchedEffect(activeMainPos) {
+                LaunchedEffect(activeMainPos, reducedNav) {
                     if (!isDragging) {
                         dragPreviewIndex = activeMainPos
-                        sliderPos.animateTo(
-                            targetValue = activeMainPos.toFloat(),
-                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 280f)
-                        )
+                        if (reducedNav) {
+                            sliderPos.snapTo(activeMainPos.toFloat())
+                        } else {
+                            sliderPos.animateTo(
+                                targetValue = activeMainPos.toFloat(),
+                                animationSpec = Motion.snappy()
+                            )
+                        }
                     }
                 }
 
                 val sliderAlphaState = animateFloatAsState(
                     targetValue = if (isSettingsSelected && !isDragging) 0f else 1f,
-                    animationSpec = Motion.smooth(),
+                    animationSpec = if (reducedNav) Motion.reduced() else Motion.smooth(),
                     label = "glassSliderAlpha"
                 )
 
@@ -172,6 +188,7 @@ fun BouncyFloatingNavBar(
                     Modifier.pointerInput(tabCount) {
                         detectHorizontalDragGestures(
                             onDragStart = {
+                                velocityTracker.resetTracking()
                                 isDragging = true
                                 dragPreviewIndex = sliderPos.value.roundToInt().coerceIn(0, tabCount - 1)
                             },
@@ -180,18 +197,22 @@ fun BouncyFloatingNavBar(
                                 scope.launch {
                                     sliderPos.animateTo(
                                         latestActiveMainPos.toFloat(),
-                                        spring(dampingRatio = 0.80f, stiffness = 280f)
+                                        if (latestReducedNav) Motion.reduced() else Motion.snappy()
                                     )
                                 }
                             },
                             onDragEnd = {
-                                val targetIdx = sliderPos.value.roundToInt().coerceIn(0, tabCount - 1)
+                                val sw = latestSlotW.coerceAtLeast(1f)
+                                val velSlotsPerSec = (velocityTracker.calculateVelocity().x / sw).coerceIn(-6f, 6f)
+                                val projected = sliderPos.value + velSlotsPerSec * 0.10f
+                                val targetIdx = projected.roundToInt().coerceIn(0, tabCount - 1)
                                 isDragging = false
                                 dragPreviewIndex = targetIdx
                                 scope.launch {
                                     sliderPos.animateTo(
-                                        targetIdx.toFloat(),
-                                        spring(dampingRatio = 0.80f, stiffness = 280f)
+                                        targetValue = targetIdx.toFloat(),
+                                        animationSpec = if (latestReducedNav) Motion.reduced() else Motion.snappy(),
+                                        initialVelocity = velSlotsPerSec
                                     )
                                 }
                                 val entries = latestMainEntries
@@ -204,10 +225,18 @@ fun BouncyFloatingNavBar(
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val sw = latestSlotW.coerceAtLeast(1f)
-                                val nextVal = (sliderPos.value + dragAmount / sw)
-                                    .coerceIn(0f, (tabCount - 1).toFloat())
-                                scope.launch { sliderPos.snapTo(nextVal) }
+                                val maxSlot = (tabCount - 1).toFloat()
+                                val rawNext = sliderPos.value + dragAmount / sw
+                                val nextVal = when {
+                                    rawNext < 0f -> -Motion.rubberBand(-rawNext, 0.32f, 0.45f)
+                                    rawNext > maxSlot -> maxSlot + Motion.rubberBand(rawNext - maxSlot, 0.32f, 0.45f)
+                                    else -> rawNext
+                                }
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    sliderPos.snapTo(nextVal)
+                                }
                                 val crossed = nextVal.roundToInt().coerceIn(0, tabCount - 1)
                                 if (crossed != dragPreviewIndex) {
                                     dragPreviewIndex = crossed
@@ -266,12 +295,14 @@ fun BouncyFloatingNavBar(
                                 animationSpec = tween(durationMillis = 180),
                                 label = "navTint_${item.id}"
                             )
+                            val tabInteraction = remember { MutableInteractionSource() }
+                            val tabPressed by tabInteraction.collectIsPressedAsState()
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = tabInteraction,
                                         indication = null,
                                         onClick = { onSelect(origIdx) }
                                     ),
@@ -285,7 +316,12 @@ fun BouncyFloatingNavBar(
                                         imageVector = item.icon,
                                         contentDescription = item.label,
                                         tint = iconTint,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .tactileIconBounce(
+                                                selected = selected,
+                                                pressed = tabPressed
+                                            )
                                     )
                                     Text(
                                         text = item.label,
@@ -314,6 +350,8 @@ fun BouncyFloatingNavBar(
                 animationSpec = Motion.smooth(),
                 label = "settingsOrbTint"
             )
+            val settingsOrbInteraction = remember { MutableInteractionSource() }
+            val settingsOrbPressed by settingsOrbInteraction.collectIsPressedAsState()
             QuietGlassSurface(
                 shape = CircleShape,
                 shadowElevation = 6.dp,
@@ -322,7 +360,7 @@ fun BouncyFloatingNavBar(
                 modifier = Modifier
                     .size(58.dp)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = settingsOrbInteraction,
                         indication = null,
                         onClick = { onSelect(settingsOriginalIndex) }
                     )
@@ -341,7 +379,13 @@ fun BouncyFloatingNavBar(
                         imageVector = settingsItem.icon,
                         contentDescription = settingsItem.label,
                         tint = orbTint,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(22.dp)
+                            .tactileIconBounce(
+                                selected = isSettingsSelected,
+                                pressed = settingsOrbPressed,
+                                tiltDegrees = 18f
+                            )
                     )
                 }
             }
@@ -361,7 +405,7 @@ fun FloatingNavOrb(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val activeAccent = LocalVinylDynamicAccent.current
+    val activeAccent = LocalVinylDynamicAccent.current.readableAccentOnGlass(isDarkSurface = isDark)
     val glowAlphaState = animateFloatAsState(
         targetValue = if (highlighted) 1f else 0f,
         animationSpec = Motion.smooth(),
@@ -373,6 +417,16 @@ fun FloatingNavOrb(
         label = "orbTint_$contentDescription"
     )
 
+    val orbMotion = LocalMotionPrefs.current
+    val orbLowPower = orbMotion.reduced || orbMotion.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
+    val orbInteraction = remember { MutableInteractionSource() }
+    val orbPressed by orbInteraction.collectIsPressedAsState()
+    val orbScaleState = animateFloatAsState(
+        targetValue = if (orbPressed && !orbLowPower) 0.93f else 1f,
+        animationSpec = if (orbLowPower) Motion.reduced() else Motion.pressRelease(),
+        label = "orbPressScale_$contentDescription"
+    )
+
     QuietGlassSurface(
         shape = CircleShape,
         shadowElevation = 6.dp,
@@ -380,9 +434,16 @@ fun FloatingNavOrb(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(58.dp)
+            .graphicsLayer {
+                val s = orbScaleState.value
+                if (s != 1f) {
+                    scaleX = s
+                    scaleY = s
+                }
+            }
             .clip(CircleShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = orbInteraction,
                 indication = null,
                 onClick = onClick
             )
@@ -431,7 +492,8 @@ fun QuietGlassNavRail(
 ) {
     if (items.isEmpty()) return
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val targetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val rawTargetAccent = activeAccentColor ?: LocalVinylDynamicAccent.current
+    val targetAccent = rawTargetAccent.readableAccentOnGlass(isDarkSurface = isDark)
     val activeAccent by animateColorAsState(
         targetValue = targetAccent,
         animationSpec = Motion.smooth(),

@@ -16,18 +16,19 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 313
-        versionName = "1.0.0-beta.1"
+        versionCode = 358
+        versionName = "1.0.0-beta.46"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
+        // Open-source-only Apple public artist page portrait lookup (set false + delete OpenSourceAppleArtistPortraitProvider.kt for Play Store builds)
+        buildConfigField("Boolean", "ENABLE_OPEN_SOURCE_ARTIST_SCRAPE", "true")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
+        // Dual-ABI APKs (arm64-v8a + armeabi-v7a) are produced via splits.abi below
+        // with identical applicationId, versionCode, and versionName.
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_SUPPRESS_REGENERATION=ON", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
@@ -56,23 +57,14 @@ android {
                 !System.getenv("VINCHORD_KEYSTORE_PASSWORD").isNullOrBlank()
             val unsignedRelease = project.findProperty("vinchord.unsignedRelease") == "true" ||
                 System.getenv("VINCHORD_UNSIGNED_RELEASE") == "true"
-            val requireReleaseSigning = project.findProperty("vinchord.requireReleaseSigning") == "true" ||
-                System.getenv("VINCHORD_REQUIRE_RELEASE_SIGNING") == "true" ||
-                gradle.startParameter.taskNames.any {
-                    it.contains("bundleRelease", ignoreCase = true) ||
-                        it.contains("publishRelease", ignoreCase = true)
-                }
             signingConfig = when {
                 unsignedRelease -> null
                 hasPersistentKeystore -> signingConfigs.getByName("releaseKeystore")
-                requireReleaseSigning -> throw org.gradle.api.GradleException(
-                    "Release signing keystore is required for release artifacts. " +
-                        "Set VINCHORD_KEYSTORE_PATH and VINCHORD_KEYSTORE_PASSWORD."
+                else -> throw org.gradle.api.GradleException(
+                    "Release signing keystore is required for release builds. " +
+                        "Set VINCHORD_KEYSTORE_PATH and VINCHORD_KEYSTORE_PASSWORD, " +
+                        "or pass -Pvinchord.unsignedRelease=true for an unsigned local build."
                 )
-                else -> {
-                    logger.warn("VinChord: VINCHORD_KEYSTORE_PATH/PASSWORD not set; signing alpha APK with debug keystore.")
-                    signingConfigs.getByName("debug")
-                }
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -91,9 +83,19 @@ android {
     }
 
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 
@@ -164,6 +166,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
+    implementation("androidx.mediarouter:mediarouter:1.9.1")
     implementation("com.google.oboe:oboe:1.11.2")
     // MIT-licensed BeatWeave neural beat/downbeat & bar planning (NO GPL rubberband module)
     implementation("io.github.adrielggmotion.beatweave:analysis:0.10.0")

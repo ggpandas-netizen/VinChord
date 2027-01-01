@@ -64,3 +64,9 @@
 -keep class com.vinchord.player.update.UpdateCheckWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+
+# Keep Google Cast OptionsProvider constructor for reflection instantiation under R8 full mode
+-keep class com.vinchord.player.cast.VinChordCastOptionsProvider {
+    public <init>();
+}
+-dontwarn com.google.android.gms.cast.**

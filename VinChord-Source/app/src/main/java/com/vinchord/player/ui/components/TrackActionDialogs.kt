@@ -1,6 +1,8 @@
 package com.vinchord.player.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,10 +69,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.data.local.TrackEntity
 import androidx.compose.runtime.CompositionLocalProvider
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import com.vinchord.player.ui.theme.LocalMotionPrefs
+import com.vinchord.player.ui.theme.RefreshRateManager
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import coil3.compose.AsyncImage
 
@@ -84,12 +90,14 @@ import coil3.compose.AsyncImage
 fun FrostedGlassDialog(
     onDismissRequest: () -> Unit,
     alignment: Alignment = Alignment.Center,
+    anchorBounds: Rect? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val scrimColor = if (isDark) Color.Black.copy(alpha = 0.44f) else Color.Black.copy(alpha = 0.22f)
     val host = LocalFrostedOverlayHost.current
     val callerHazeState = LocalQuietGlassHazeState.current
+    val callerLiquidBackdrop = LocalLiquidGlassBackdrop.current
     val overlayId = remember { Any() }
 
     if (host != null) {
@@ -114,7 +122,7 @@ fun FrostedGlassDialog(
         LaunchedEffect(overlayId) {
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f)
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
             )
         }
 
@@ -122,9 +130,13 @@ fun FrostedGlassDialog(
         SideEffect {
             host.upsert(overlayId) {
                 val effectiveHaze = callerHazeState ?: LocalQuietGlassHazeState.current
+                val effectiveLiquidBackdrop = callerLiquidBackdrop ?: LocalLiquidGlassBackdrop.current
                 val p = progress.value
-                CompositionLocalProvider(LocalQuietGlassHazeState provides effectiveHaze) {
-                Box(
+                CompositionLocalProvider(
+                    LocalQuietGlassHazeState provides effectiveHaze,
+                    LocalLiquidGlassBackdrop provides effectiveLiquidBackdrop
+                ) {
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(scrimColor.copy(alpha = scrimColor.alpha * p.coerceIn(0f, 1f)))
@@ -136,16 +148,22 @@ fun FrostedGlassDialog(
                         .padding(horizontal = 18.dp, vertical = 28.dp),
                     contentAlignment = alignment
                 ) {
+                    val winW = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                    val winH = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                    val originX = anchorBounds?.let { (it.center.x / winW).coerceIn(0.10f, 0.90f) } ?: 0.5f
+                    val originY = anchorBounds?.let { (it.center.y / winH).coerceIn(0.10f, 0.90f) }
+                        ?: if (alignment == Alignment.BottomCenter) 0.92f else 0.5f
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer {
-                                val s = 0.94f + 0.06f * p
+                                val clampedP = p.coerceIn(0f, 1.08f)
+                                val s = 0.86f + 0.14f * clampedP
                                 scaleX = s
                                 scaleY = s
-                                translationY = (1f - p) * 10.dp.toPx()
+                                translationY = (1f - clampedP) * 12.dp.toPx()
                                 alpha = p.coerceIn(0f, 1f)
-                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                transformOrigin = TransformOrigin(originX, originY)
                             }
                     ) {
                     QuietGlassSurface(
@@ -183,6 +201,12 @@ fun FrostedGlassDialog(
             onDismissRequest = onDismissRequest,
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            val dialogView = androidx.compose.ui.platform.LocalView.current
+            LaunchedEffect(dialogView) {
+                (dialogView.parent as? DialogWindowProvider)?.window?.let { win ->
+                    RefreshRateManager.applyToWindow(win)
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -194,12 +218,14 @@ fun FrostedGlassDialog(
                     .padding(horizontal = 18.dp, vertical = 24.dp),
                 contentAlignment = alignment
             ) {
-                Surface(
+                QuietGlassSurface(
                     shape = RoundedCornerShape(26.dp),
-                    color = glassFill,
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    border = BorderStroke(0.85.dp, glassBorder),
+                    tintColor = glassFill,
+                    fallbackColor = glassFill,
+                    borderColor = glassBorder,
+                    borderWidth = 0.85.dp,
                     shadowElevation = 16.dp,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(
@@ -216,6 +242,50 @@ fun FrostedGlassDialog(
                         content = content
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Drop-in replacement for Material3 AlertDialog that renders inside [FrostedGlassDialog]
+ * so every modal prompt across VinChord honors Frosted Glass and kyant0 Liquid Glass textures.
+ */
+@Composable
+fun FrostedAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null
+) {
+    FrostedGlassDialog(onDismissRequest = onDismissRequest) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (title != null) {
+                androidx.compose.material3.ProvideTextStyle(
+                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                ) {
+                    title()
+                }
+            }
+            if (text != null) {
+                androidx.compose.material3.ProvideTextStyle(
+                    MaterialTheme.typography.bodyMedium
+                ) {
+                    text()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dismissButton?.invoke()
+                confirmButton()
             }
         }
     }
@@ -402,7 +472,7 @@ fun AddToPlaylistDialog(
 
         if (creatingNew && onCreatePlaylistAndAdd != null) {
             Spacer(modifier = Modifier.height(4.dp))
-            OutlinedTextField(
+            FluidCursorOutlinedTextField(
                 value = newName,
                 onValueChange = { newName = it },
                 label = { Text("Playlist name") },
@@ -414,7 +484,7 @@ fun AddToPlaylistDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { creatingNew = false }) { Text("Back") }
+                TextButton(onClick = { creatingNew = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Back") }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
@@ -424,7 +494,7 @@ fun AddToPlaylistDialog(
                             onDismiss()
                         }
                     },
-                    enabled = newName.isNotBlank()
+                    enabled = newName.isNotBlank(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Create & Add")
                 }
@@ -434,7 +504,7 @@ fun AddToPlaylistDialog(
                 OutlinedButton(
                     onClick = { creatingNew = true },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -482,7 +552,7 @@ fun AddToPlaylistDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
             }
         }
     }
@@ -519,25 +589,24 @@ fun TrackDeleteConfirmDialog(
                 onDismiss()
             },
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
         ) {
             Text("Remove from Library Only")
         }
-        Button(
-            onClick = {
+        HoldToConfirmButton(
+            idleLabel = "Hold to Delete Permanently",
+            holdingLabel = "Keep holding…",
+            confirmedLabel = "Deleting…",
+            onConfirmed = {
                 onDeletePermanently(tracks)
                 onDismiss()
-            },
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Delete Permanently from Device")
-        }
+            }
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     }
 }
