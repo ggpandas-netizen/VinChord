@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.RevampSourceOption
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
@@ -855,6 +856,26 @@ fun CloudLibraryView(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (!isShowingAlbumDetail) {
+            val cloudSourceOptions = if (openedTitle == null && openedArtistName == null) {
+                listOf(
+                    RevampSourceOption(
+                        id = "local",
+                        label = "Local Storage",
+                        icon = Icons.Default.Folder,
+                        isSelected = false,
+                        onSelect = onBackToLibraryRoot
+                    ),
+                    RevampSourceOption(
+                        id = "cloud",
+                        label = "Cloud",
+                        icon = Icons.Default.Cloud,
+                        isSelected = true,
+                        onSelect = {}
+                    )
+                )
+            } else {
+                emptyList()
+            }
             RevampSectionTopChrome(
                 title = dynamicCloudTitle,
                 onBack = {
@@ -880,11 +901,7 @@ fun CloudLibraryView(
                         openedServerId = null
                     }
                 },
-                onTitlePillClick = { showCloudSortDropdown = true },
-                onTitleAnchorPositioned = { cloudSortAnchorBounds = it },
-                layoutIcon = if (cloudAlbumListMode) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
-                layoutContentDescription = "Switch Cloud layout",
-                onLayoutClick = { cloudAlbumListMode = !cloudAlbumListMode },
+                sourceOptions = cloudSourceOptions,
                 showSearch = activeServer.type != CloudProviderType.WEBDAV,
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
@@ -900,10 +917,11 @@ fun CloudLibraryView(
                 hasTracks = currentVisibleTracks.isNotEmpty(),
                 onPlayAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks, 0) },
                 onShuffleAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks.shuffled(), 0) },
-                showFolderButton = true,
-                folderContentDescription = "Cloud server and rescan options",
-                onFolderClick = { showCloudFolderMenu = true },
-                onFolderAnchorPositioned = { cloudFolderAnchorBounds = it }
+                showMoreButton = true,
+                moreContentDescription = "Cloud view, sort, and server options",
+                onMoreClick = { showCloudSortDropdown = true },
+                onMoreLongClick = { cloudAlbumListMode = !cloudAlbumListMode },
+                onMoreAnchorPositioned = { cloudSortAnchorBounds = it }
             )
 
             // Folder icon menu: Refresh library + Manage cloud servers (no standalone rescan outside!)
@@ -979,6 +997,26 @@ fun CloudLibraryView(
                         }
                     )
                 }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                )
+                QuietGlassMenuRow(
+                    label = "Rescan / Refresh Server",
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        showCloudSortDropdown = false
+                        onTriggerCloudRefresh()
+                    }
+                )
+                QuietGlassMenuRow(
+                    label = "Manage Cloud Servers",
+                    icon = Icons.Default.Tune,
+                    onClick = {
+                        showCloudSortDropdown = false
+                        onOpenCloudSettings()
+                    }
+                )
             }
         }
 

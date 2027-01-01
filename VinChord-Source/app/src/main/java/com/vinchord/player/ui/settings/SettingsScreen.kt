@@ -188,6 +188,11 @@ import com.vinchord.player.playback.BitPerfectStatus
 import com.vinchord.player.playback.ReplayGainMode
 import com.vinchord.player.playback.ResamplingPolicy
 import com.vinchord.player.ui.components.PushPopPageHost
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -504,6 +509,21 @@ fun SettingsScreen(
                 val railStartInset = LocalVinylRailStartInset.current
                 Box(modifier = Modifier.fillMaxSize().padding(start = railStartInset)) {
                     val settingsAdaptive = LocalVinylAdaptiveLayout.current
+                    val settingsStatusTop = if (!isEmbeddedTab) {
+                        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    } else {
+                        0.dp
+                    }
+                    val resolvedSettingsTitle = if (page == SettingsPage.AUDIO_ROUTE_DETAIL) {
+                        when (selectedDriverRoute) {
+                            AudioRouteKind.USB_DAC -> "USB DAC"
+                            AudioRouteKind.WIRED_HEADSET -> "Wired Headphones"
+                            AudioRouteKind.BLUETOOTH -> "Bluetooth"
+                            else -> "Built-in Speaker"
+                        }
+                    } else {
+                        page.title
+                    }
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -522,85 +542,15 @@ fun SettingsScreen(
                                     else -> Modifier.fillMaxSize()
                                 }
                             )
-                            .then(if (!isEmbeddedTab) Modifier.statusBarsPadding() else Modifier)
                             .verticalScroll(pageScrollState)
                             .padding(
                                 start = 20.dp,
                                 end = 20.dp,
-                                top = 12.dp,
+                                top = settingsStatusTop + 62.dp,
                                 bottom = if (settingsAdaptive.useNavRail) 124.dp else 175.dp
                             ),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Header — unified alignment with Home & Library (expanding frosted search pill in Settings HUB)
-                        if (page == SettingsPage.HUB && isEmbeddedTab) {
-                            VinylUnifiedPageHeader(
-                                title = page.title,
-                                profileName = settings.profileName,
-                                profileAvatarUri = settings.profileAvatarUri,
-                                onOpenProfile = onOpenProfile,
-                                showSearch = true,
-                                searchExpanded = searchExpanded,
-                                searchQuery = searchQuery,
-                                searchPlaceholder = "Search settings, USB, lyrics...",
-                                onExpandSearch = { searchExpanded = true },
-                                onCollapseSearch = {
-                                    searchExpanded = false
-                                    searchQuery = ""
-                                },
-                                onQueryChange = { searchQuery = it }
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(VinylPageHeaderSpec.RowHeight),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                VinylBackButton(
-                                    onClick = {
-                                        if (page != SettingsPage.HUB) {
-                                            currentPage = page.parent ?: SettingsPage.HUB
-                                        } else {
-                                            onBack()
-                                        }
-                                    },
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    if (page.parent != null && page.parent != SettingsPage.HUB) {
-                                        Text(
-                                            text = page.parent.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = if (page == SettingsPage.AUDIO_ROUTE_DETAIL) {
-                                            when (selectedDriverRoute) {
-                                                AudioRouteKind.USB_DAC -> "USB DAC"
-                                                AudioRouteKind.WIRED_HEADSET -> "Wired Headphones"
-                                                AudioRouteKind.BLUETOOTH -> "Bluetooth"
-                                                else -> "Built-in Speaker"
-                                            }
-                                        } else {
-                                            page.title
-                                        },
-                                        fontFamily = LocalVinylFontRoles.current.title,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 24.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
 
                         when (page) {
                             SettingsPage.HUB -> {
@@ -3448,6 +3398,34 @@ fun SettingsScreen(
                                 .heightIn(max = 340.dp)
                         )
                     }
+
+                    // Pure floating transparent Settings title pill over full-screen scroll
+                    RevampSectionTopChrome(
+                        title = resolvedSettingsTitle,
+                        onBack = {
+                            if (page != SettingsPage.HUB) {
+                                currentPage = page.parent ?: SettingsPage.HUB
+                            } else {
+                                onBack()
+                            }
+                        },
+                        showSearch = page == SettingsPage.HUB,
+                        searchExpanded = searchExpanded,
+                        searchQuery = searchQuery,
+                        searchPlaceholder = "Search settings, USB, lyrics...",
+                        onExpandSearch = { searchExpanded = true },
+                        onCollapseSearch = {
+                            searchExpanded = false
+                            searchQuery = ""
+                        },
+                        onQueryChange = { searchQuery = it },
+                        showActionRow = false,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(4f)
+                            .then(if (!isEmbeddedTab) Modifier.statusBarsPadding() else Modifier)
+                            .padding(top = 8.dp)
+                    )
                 }
             }
         }

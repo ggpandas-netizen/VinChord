@@ -1,14 +1,20 @@
 package com.vinchord.player.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,22 +26,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
@@ -54,31 +67,44 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 
 /**
- * Phase 3 Revamp Unified 2-Row Floating Glass Header:
- * - Row 1: [<] Back orb · [Title ↑↓] centered pill + [Layout] switcher orb beside it · [🔍] Search orb
- *   (expands cleanly into an inline frosted/liquid glass search field when active).
- * - Row 2: [▶ Play] glass pill · [🔀 Shuffle] glass pill · [📁] Folder orb (plus optional extra action).
- *
- * Shared consistently across Local Storage, Albums, Artists, Playlists, and Cloud so every section
- * breathes with the exact same sleek floating glass geometry.
+ * Option displayed inside the bouncy spring-expanding centered source pill
+ * (e.g., Local Storage / Cloud).
  */
+data class RevampSourceOption(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val isSelected: Boolean,
+    val onSelect: () -> Unit
+)
+
+/**
+ * Pure floating transparent 2-row glass header (zero backdrop bar behind pills):
+ * - Row 1: [<] Back orb · Centered [Title ⌄] floating glass pill (bouncy spring-expanding when
+ *   [sourceOptions] is provided) · [🔍] Search orb (stretches smoothly across Row 1 while the
+ *   centered title pill fades out).
+ * - Row 2 (optional): [▶ Play] glass pill · [🔀 Shuffle] glass pill · [⋯] multi-function orb
+ *   (1-tap opens floating glass menu; long-press triggers quick-cycle layout).
+ *
+ * Designed to float directly over full-bleed scrollable content so songs, covers, and settings
+ * glide right underneath the glass pills.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RevampSectionTopChrome(
     title: String,
-    onTitlePillClick: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onTitlePillClick: (() -> Unit)? = null,
+    sourceOptions: List<RevampSourceOption> = emptyList(),
     onTitleAnchorPositioned: ((Rect) -> Unit)? = null,
-    layoutIcon: ImageVector? = null,
-    layoutContentDescription: String = "Switch layout",
-    onLayoutClick: (() -> Unit)? = null,
-    onLayoutAnchorPositioned: ((Rect) -> Unit)? = null,
     showSearch: Boolean = true,
     searchExpanded: Boolean = false,
     searchQuery: String = "",
@@ -90,11 +116,12 @@ fun RevampSectionTopChrome(
     hasTracks: Boolean = true,
     onPlayAll: () -> Unit = {},
     onShuffleAll: () -> Unit = {},
-    showFolderButton: Boolean = true,
-    folderHighlighted: Boolean = false,
-    folderContentDescription: String = "Folders and grid options",
-    onFolderClick: () -> Unit = {},
-    onFolderAnchorPositioned: ((Rect) -> Unit)? = null,
+    showMoreButton: Boolean = true,
+    moreHighlighted: Boolean = false,
+    moreContentDescription: String = "View, sort, and folder options",
+    onMoreClick: () -> Unit = {},
+    onMoreLongClick: (() -> Unit)? = null,
+    onMoreAnchorPositioned: ((Rect) -> Unit)? = null,
     extraRowActions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -102,9 +129,22 @@ fun RevampSectionTopChrome(
     val pillHeight = 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
+    var sourcePillExpanded by remember(title, sourceOptions.size) { mutableStateOf(false) }
+
+    val searchProgress by animateFloatAsState(
+        targetValue = if (searchExpanded && showSearch) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+        label = "revampSearchStretch"
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (sourcePillExpanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "revampSourceChevron"
+    )
 
     LaunchedEffect(searchExpanded) {
         if (searchExpanded) {
+            sourcePillExpanded = false
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -115,146 +155,98 @@ fun RevampSectionTopChrome(
             .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Row 1: [<] Back · [Title ↑↓] + [Layout] · [🔍] Search (or expanded inline glass search pill)
-        AnimatedContent(
-            targetState = searchExpanded && showSearch,
-            transitionSpec = { fadeIn(tween(170)) togetherWith fadeOut(tween(130)) },
-            label = "revampTopRowSearch"
-        ) { isSearching ->
-            if (isSearching) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(pillHeight),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuietGlassSurface(
-                        shape = CircleShape,
-                        shadowElevation = 5.dp,
-                        glassMode = QuietGlassMode.FROSTED_BLUR,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(pillHeight)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = searchPlaceholder,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = onQueryChange,
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    cursorBrush = SolidColor(accent),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester)
-                                )
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .vinylBouncyTouch(pressedScale = 0.86f)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) { onQueryChange("") }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+        // Row 1: Floating [<] Back · Centered [Title ⌄] pill · Stretching [🔍] Search pill
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(2f)
+        ) {
+            val totalWidth = maxWidth
+            val gap = 8.dp
+            val hasBack = onBack != null
+            val leftSpace = if (hasBack) pillHeight + gap else 0.dp
+            val rightSpace = if (showSearch) pillHeight + gap else 0.dp
+            // Keep title pill perfectly centered regardless of asymmetric side buttons
+            val symmetricSideInset = maxOf(leftSpace, rightSpace)
+            val titleMaxWidth = (totalWidth - symmetricSideInset * 2).coerceAtLeast(140.dp)
 
-                    VinylTopBarCircleButton(
-                        onClick = {
-                            keyboard?.hide()
-                            onCollapseSearch()
-                        },
-                        icon = Icons.Default.Close,
-                        contentDescription = "Close search",
+            // Left [<] Back orb (fades out gently as search stretches)
+            if (hasBack) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .graphicsLayer {
+                            alpha = (1f - searchProgress * 1.45f).coerceIn(0f, 1f)
+                            scaleX = 1f - searchProgress * 0.14f
+                            scaleY = 1f - searchProgress * 0.14f
+                        }
+                ) {
+                    VinylBackButton(
+                        onClick = { if (searchProgress < 0.25f) onBack?.invoke() },
                         size = pillHeight
                     )
                 }
-            } else {
-                Row(
+            }
+
+            // Centered [Title ⌄] floating glass pill with bouncy spring expansion
+            val canExpandSource = sourceOptions.isNotEmpty()
+            val canTapTitle = canExpandSource || onTitlePillClick != null
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(titleMaxWidth)
+                    .graphicsLayer {
+                        val fade = (1f - searchProgress * 1.65f).coerceIn(0f, 1f)
+                        alpha = fade
+                        scaleX = 0.94f + 0.06f * fade
+                        scaleY = 0.94f + 0.06f * fade
+                    }
+            ) {
+                val pillShape = if (sourcePillExpanded) RoundedCornerShape(22.dp) else CircleShape
+                QuietGlassSurface(
+                    shape = pillShape,
+                    shadowElevation = if (sourcePillExpanded) 10.dp else 5.dp,
+                    glassMode = QuietGlassMode.FROSTED_BLUR,
+                    contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(pillHeight),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (onBack != null) {
-                        VinylBackButton(
-                            onClick = onBack,
-                            size = pillHeight
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.62f,
+                                stiffness = 420f
+                            )
                         )
-                    }
-
-                    // Centered Title + Sort/Source pill (Local Storage ↑↓ / Albums ↑↓ / Artists ↑↓ / Playlists ↑↓ / Cloud ↑↓)
-                    QuietGlassSurface(
-                        shape = CircleShape,
-                        shadowElevation = 5.dp,
-                        glassMode = QuietGlassMode.FROSTED_BLUR,
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(pillHeight)
-                            .then(
-                                if (onTitleAnchorPositioned != null) {
-                                    Modifier.onGloballyPositioned { coords ->
-                                        onTitleAnchorPositioned(coords.boundsInRoot())
-                                    }
-                                } else Modifier
-                            )
-                            .vinylBouncyTouch(pressedScale = 0.96f)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onTitlePillClick
-                            )
-                    ) {
+                        .then(
+                            if (onTitleAnchorPositioned != null) {
+                                Modifier.onGloballyPositioned { coords ->
+                                    onTitleAnchorPositioned(coords.boundsInRoot())
+                                }
+                            } else Modifier
+                        )
+                        .clip(pillShape)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
+                                .height(pillHeight)
+                                .then(
+                                    if (canTapTitle) {
+                                        Modifier
+                                            .vinylBouncyTouch(pressedScale = 0.96f)
+                                            .clickable(
+                                                enabled = searchProgress < 0.2f,
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                if (canExpandSource) {
+                                                    sourcePillExpanded = !sourcePillExpanded
+                                                } else {
+                                                    onTitlePillClick?.invoke()
+                                                }
+                                            }
+                                    } else Modifier
+                                )
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
@@ -269,46 +261,216 @@ fun RevampSectionTopChrome(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = "Sort and source options",
-                                tint = accent,
-                                modifier = Modifier.size(17.dp)
+                            if (canExpandSource) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Switch source",
+                                    tint = accent,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer { rotationZ = chevronRotation }
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = sourcePillExpanded && canExpandSource,
+                            enter = fadeIn() + expandVertically(
+                                animationSpec = spring(dampingRatio = 0.64f, stiffness = 420f)
+                            ),
+                            exit = fadeOut() + shrinkVertically(
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f)
                             )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 6.dp)
+                            ) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                                )
+                                sourceOptions.forEach { option ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                sourcePillExpanded = false
+                                                option.onSelect()
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = option.icon,
+                                            contentDescription = null,
+                                            tint = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (option.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (option.isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right [🔍] Search orb that stretches smoothly across Row 1 when expanded
+            if (showSearch) {
+                val expandedBarWidth = (totalWidth - pillHeight - gap).coerceAtLeast(pillHeight)
+                val currentSearchWidth = pillHeight + (expandedBarWidth - pillHeight) * searchProgress
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .height(pillHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 5.dp,
+                        glassMode = QuietGlassMode.FROSTED_BLUR,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .width(currentSearchWidth)
+                            .height(pillHeight)
+                            .clip(CircleShape)
+                            .then(
+                                if (!searchExpanded) {
+                                    Modifier
+                                        .vinylBouncyTouch(pressedScale = 0.90f)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onExpandSearch
+                                        )
+                                } else Modifier
+                            )
+                    ) {
+                        if (searchProgress < 0.25f) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp)
+                                    .graphicsLayer { alpha = ((searchProgress - 0.22f) / 0.55f).coerceIn(0f, 1f) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = searchPlaceholder,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = onQueryChange,
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        cursorBrush = SolidColor(accent),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequester)
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .vinylBouncyTouch(pressedScale = 0.86f)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { onQueryChange("") }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Dedicated Layout / View-Mode switcher button right beside the Local Storage / Section pill
-                    if (layoutIcon != null && onLayoutClick != null) {
-                        VinylTopBarCircleButton(
-                            onClick = onLayoutClick,
-                            icon = layoutIcon,
-                            contentDescription = layoutContentDescription,
-                            size = pillHeight,
-                            modifier = Modifier.then(
-                                if (onLayoutAnchorPositioned != null) {
-                                    Modifier.onGloballyPositioned { coords ->
-                                        onLayoutAnchorPositioned(coords.boundsInRoot())
-                                    }
-                                } else Modifier
+                    if (searchProgress > 0.12f) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = ((searchProgress - 0.12f) / 0.5f).coerceIn(0f, 1f)
+                                scaleX = 0.75f + 0.25f * searchProgress
+                                scaleY = 0.75f + 0.25f * searchProgress
+                            }
+                        ) {
+                            VinylTopBarCircleButton(
+                                onClick = {
+                                    keyboard?.hide()
+                                    onCollapseSearch()
+                                },
+                                icon = Icons.Default.Close,
+                                contentDescription = "Close search",
+                                size = pillHeight
                             )
-                        )
-                    }
-
-                    if (showSearch) {
-                        VinylTopBarCircleButton(
-                            onClick = onExpandSearch,
-                            icon = Icons.Default.Search,
-                            contentDescription = "Search",
-                            size = pillHeight
-                        )
+                        }
                     }
                 }
             }
         }
 
-        // Row 2: [▶ Play] pill · [🔀 Shuffle] pill · [📁] Folder button
+        // Row 2: [▶ Play] pill · [🔀 Shuffle] pill · [⋯] Multi-function orb
         if (showActionRow && !searchExpanded) {
             Row(
                 modifier = Modifier
@@ -395,21 +557,37 @@ fun RevampSectionTopChrome(
                     }
                 }
 
-                if (showFolderButton) {
-                    VinylTopBarCircleButton(
-                        onClick = onFolderClick,
-                        icon = Icons.Default.Folder,
-                        contentDescription = folderContentDescription,
-                        highlighted = folderHighlighted,
-                        size = pillHeight,
-                        modifier = Modifier.then(
-                            if (onFolderAnchorPositioned != null) {
-                                Modifier.onGloballyPositioned { coords ->
-                                    onFolderAnchorPositioned(coords.boundsInRoot())
-                                }
-                            } else Modifier
+                if (showMoreButton) {
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 5.dp,
+                        glassMode = QuietGlassMode.FROSTED_BLUR,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(pillHeight)
+                            .then(
+                                if (onMoreAnchorPositioned != null) {
+                                    Modifier.onGloballyPositioned { coords ->
+                                        onMoreAnchorPositioned(coords.boundsInRoot())
+                                    }
+                                } else Modifier
+                            )
+                            .vinylBouncyTouch(pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onMoreClick,
+                                onLongClick = onMoreLongClick
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = moreContentDescription,
+                            tint = if (moreHighlighted) accent else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
                         )
-                    )
+                    }
                 }
 
                 extraRowActions?.invoke(this)

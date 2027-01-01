@@ -145,6 +145,11 @@ import com.vinchord.player.ui.components.TrackDeleteConfirmDialog
 import com.vinchord.player.ui.components.TrackHoldMenuDialog
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.RevampSourceOption
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.material.icons.filled.Cloud
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -1066,8 +1071,9 @@ fun LibraryScreen(
                                 }
                             }
 
-                            // Floating top bar (Back + Search) inset safely below status bar over the full-bleed hero
-                            VinylSubPageTopBar(
+                            // Floating transparent Artist Name pill + Back + stretching Search over full-bleed hero
+                            RevampSectionTopChrome(
+                                title = heroDisplayName,
                                 onBack = {
                                     if (artistShowAllSongs) {
                                         artistShowAllSongs = false
@@ -1087,6 +1093,7 @@ fun LibraryScreen(
                                     searchQuery = ""
                                 },
                                 onQueryChange = { searchQuery = it },
+                                showActionRow = false,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .statusBarsPadding()
@@ -1238,18 +1245,40 @@ fun LibraryScreen(
                             LibrarySection.FAVOURITES -> "Liked"
                             else -> localTitleDisplay
                         }
-                        val currentLayoutIcon = when (activeViewMode) {
-                            LibraryViewMode.LIST -> Icons.Default.ViewList
-                            LibraryViewMode.CARDS -> Icons.Default.ViewAgenda
-                            LibraryViewMode.GRID -> Icons.Default.GridView
-                            LibraryViewMode.GRID_3, LibraryViewMode.GRID_4 -> Icons.Default.Apps
-                        }
                         val nextLayoutMode = when (activeViewMode) {
                             LibraryViewMode.LIST -> LibraryViewMode.GRID
                             LibraryViewMode.GRID -> LibraryViewMode.GRID_3
                             LibraryViewMode.GRID_3 -> LibraryViewMode.GRID_4
                             LibraryViewMode.GRID_4 -> LibraryViewMode.CARDS
                             LibraryViewMode.CARDS -> LibraryViewMode.LIST
+                        }
+                        val sourcePickerOptions = if (filteredSubset == null && selectedSection == LibrarySection.ALL_SONGS) {
+                            listOf(
+                                RevampSourceOption(
+                                    id = "local",
+                                    label = "Local Storage",
+                                    icon = Icons.Default.Folder,
+                                    isSelected = activeRootCategory == LibraryRootCategory.LOCAL_STORAGE,
+                                    onSelect = {
+                                        if (selectedSection == LibrarySection.CLOUD) {
+                                            selectedSectionName = LibrarySection.ALL_SONGS.name
+                                        }
+                                        rootCategory = LibraryRootCategory.LOCAL_STORAGE
+                                    }
+                                ),
+                                RevampSourceOption(
+                                    id = "cloud",
+                                    label = "Cloud",
+                                    icon = Icons.Default.Cloud,
+                                    isSelected = activeRootCategory == LibraryRootCategory.CLOUD,
+                                    onSelect = {
+                                        selectedSectionName = LibrarySection.CLOUD.name
+                                        rootCategory = LibraryRootCategory.CLOUD
+                                    }
+                                )
+                            )
+                        } else {
+                            emptyList()
                         }
                         RevampSectionTopChrome(
                             title = sectionHeaderTitle,
@@ -1262,14 +1291,7 @@ fun LibraryScreen(
                                     rootCategory = null
                                 }
                             },
-                            onTitlePillClick = { showOverflowMenu = true },
-                            onTitleAnchorPositioned = { overflowAnchorBounds = it },
-                            layoutIcon = currentLayoutIcon,
-                            layoutContentDescription = "Switch layout view",
-                            onLayoutClick = {
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                pinch.jumpTo(nextLayoutMode, reducedMotion = reducedMotion)
-                            },
+                            sourceOptions = sourcePickerOptions,
                             showSearch = true,
                             searchExpanded = searchExpanded,
                             searchQuery = searchQuery,
@@ -1284,9 +1306,15 @@ fun LibraryScreen(
                             hasTracks = displayedTracks.isNotEmpty(),
                             onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
                             onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
-                            showFolderButton = true,
-                            folderHighlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty(),
-                            onFolderClick = { showFolderFilterSheet = true },
+                            showMoreButton = true,
+                            moreHighlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty(),
+                            moreContentDescription = "View mode, sort, and folders",
+                            onMoreClick = { showOverflowMenu = true },
+                            onMoreLongClick = {
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                pinch.jumpTo(nextLayoutMode, reducedMotion = reducedMotion)
+                            },
+                            onMoreAnchorPositioned = { overflowAnchorBounds = it },
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }
@@ -1336,9 +1364,22 @@ fun LibraryScreen(
                 expanded = showOverflowMenu,
                 anchorBounds = overflowAnchorBounds,
                 onDismissRequest = { showOverflowMenu = false },
-                menuWidth = 232.dp,
+                menuWidth = 236.dp,
                 alignEnd = true
             ) {
+                QuietGlassMenuRow(
+                    label = "Folders & Filters",
+                    icon = Icons.Default.Folder,
+                    selected = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty(),
+                    onClick = {
+                        showOverflowMenu = false
+                        showFolderFilterSheet = true
+                    }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                )
                 Text(
                     text = "VIEW MODE",
                     style = MaterialTheme.typography.labelSmall,
@@ -1509,46 +1550,25 @@ fun LibraryScreen(
                     .padding(start = railStartInset)
             )
         } else {
-        Column(
+        val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val isFloatingOverlayHeader = activeRootCategory == LibraryRootCategory.LOCAL_STORAGE && !isArtistHeroFullBleed
+        val floatingHeaderTopPadding = if (isFloatingOverlayHeader) {
+            val measuredDp = if (crateHeaderHeightPx > 0f) with(density) { crateHeaderHeightPx.toDp() } else 108.dp
+            statusBarTopDp + measuredDp.coerceAtLeast(104.dp)
+        } else if (activeRootCategory == null) {
+            statusBarTopDp + 88.dp
+        } else {
+            0.dp
+        }
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!isArtistHeroFullBleed) Modifier.statusBarsPadding() else Modifier)
                 .padding(start = railStartInset)
         ) {
-            // Pinned Library header: never scrolls away and never scales/shifts during pinch or view changes.
-            // Smoothly tucks away ONLY when a 3D Crate sleeve opens into full-screen Spotlight.
-            val spotCollapse = (1f - localSpotlightProgress * 1.15f).coerceIn(0f, 1f)
-            val visibleHeaderDp = if (crateHeaderHeightPx > 0f && localSpotlightProgress > 0.001f) {
-                with(density) { (crateHeaderHeightPx * spotCollapse).toDp() }
-            } else null
+            // Full-bleed songs/albums/artists viewport: scrolls right underneath the floating glass pills
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (visibleHeaderDp != null) Modifier.height(visibleHeaderDp) else Modifier)
-                    .clipToBounds()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { sz ->
-                            if (sz.height > 0 && localSpotlightProgress <= 0.001f) {
-                                crateHeaderHeightPx = sz.height.toFloat()
-                            }
-                        }
-                        .graphicsLayer {
-                            translationY = -localSpotlightProgress * 24.dp.toPx()
-                            alpha = (1f - localSpotlightProgress * 1.45f).coerceIn(0f, 1f)
-                        }
-                ) {
-                    libraryHeaderBlock(activeRootCategory)
-                }
-            }
-
-            // Pinch & view-mode morph apply STRICTLY to the songs/grid/list/crate viewport below the pinned header
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .graphicsLayer {
                         if (!reducedMotion) {
                             val s = pinch.previewScale
@@ -1744,6 +1764,7 @@ fun LibraryScreen(
                                 }.toSet()
                             }
                             LibraryCollectionGridOrListView(
+                                topContentPadding = floatingHeaderTopPadding,
                                 items = albumCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -1856,6 +1877,7 @@ fun LibraryScreen(
                                 }.toSet()
                             }
                             LibraryCollectionGridOrListView(
+                                topContentPadding = floatingHeaderTopPadding,
                                 items = artistCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -1964,6 +1986,7 @@ fun LibraryScreen(
                                 }.toSet()
                             }
                             LibraryCollectionGridOrListView(
+                                topContentPadding = floatingHeaderTopPadding,
                                 items = genresCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -2056,6 +2079,7 @@ fun LibraryScreen(
                                 }.toSet()
                             }
                             LibraryCollectionGridOrListView(
+                                topContentPadding = floatingHeaderTopPadding,
                                 items = folderCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -2184,7 +2208,7 @@ fun LibraryScreen(
                                                 state = gridState,
                                                 flingBehavior = rememberAppleFling(),
                                                 columns = GridCells.Fixed(colCount),
-                                                contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = 0.dp, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
+                                                contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = floatingHeaderTopPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(hGap),
                                                 verticalArrangement = Arrangement.spacedBy(vGap),
                                                 modifier = Modifier.fillMaxSize()
@@ -2433,7 +2457,7 @@ fun LibraryScreen(
                                                 contentPadding = PaddingValues(
                                                     start = 0.dp,
                                                     end = 0.dp,
-                                                    top = 0.dp,
+                                                    top = floatingHeaderTopPadding,
                                                     bottom = 165.dp
                                                 ),
                                                 modifier = Modifier.fillMaxSize()
@@ -2696,6 +2720,28 @@ fun LibraryScreen(
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Delete selected", tint = Color(0xFFC44536), modifier = Modifier.size(19.dp))
                         }
                     }
+                }
+            }
+
+            // Pure floating transparent header overlay (no background bar behind pills)
+            if (activeRootCategory != LibraryRootCategory.PLAYLISTS && activeRootCategory != LibraryRootCategory.CLOUD) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .zIndex(4f)
+                        .then(if (!isArtistHeroFullBleed) Modifier.statusBarsPadding() else Modifier)
+                        .onSizeChanged { sz ->
+                            if (sz.height > 0 && localSpotlightProgress <= 0.001f) {
+                                crateHeaderHeightPx = sz.height.toFloat()
+                            }
+                        }
+                        .graphicsLayer {
+                            translationY = -localSpotlightProgress * 24.dp.toPx()
+                            alpha = (1f - localSpotlightProgress * 1.45f).coerceIn(0f, 1f)
+                        }
+                ) {
+                    libraryHeaderBlock(activeRootCategory)
                 }
             }
         }
@@ -3127,6 +3173,7 @@ private fun LibraryCollectionGridOrListView(
     items: List<CrateRecordItem>,
     viewMode: LibraryViewMode,
     header: @Composable () -> Unit,
+    topContentPadding: Dp = 0.dp,
     useMonogramFallback: Boolean = false,
     multiSelectActive: Boolean = false,
     selectedItemIds: Set<String> = emptySet(),
@@ -3161,7 +3208,7 @@ private fun LibraryCollectionGridOrListView(
         LazyColumn(
             state = colListState,
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(top = 0.dp, bottom = 165.dp),
+            contentPadding = PaddingValues(top = topContentPadding, bottom = 165.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -3249,7 +3296,7 @@ private fun LibraryCollectionGridOrListView(
             state = colGridState,
             flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(colCount),
-            contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = 0.dp, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = topContentPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
             horizontalArrangement = Arrangement.spacedBy(hGap),
             verticalArrangement = Arrangement.spacedBy(vGap),
             modifier = Modifier.fillMaxSize()

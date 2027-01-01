@@ -195,43 +195,51 @@ fun GooeyMeltOrbStack(
     onSelect: (item: GooeyOrbItem, orbCenterInRoot: Offset) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    orbSize: Dp = 48.dp,
-    orbSpacing: Dp = 12.dp,
-    showLabels: Boolean = true
+    orbSize: Dp = 52.dp,
+    orbSpacing: Dp = 14.dp,
+    showLabels: Boolean = false
 ) {
+    val density = LocalDensity.current
     val motionPrefs = LocalMotionPrefs.current
-    val lowPower = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
     val surfaceStyle = LocalGlassSurfaceStyle.current
     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val density = LocalDensity.current
+    val lowPower = motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
 
-    val expandProgress = remember { Animatable(0f) }
+    val expandProgress = remember { Animatable(if (expanded) 1f else 0f) }
+    var isVisible by remember { mutableStateOf(expanded) }
+
     LaunchedEffect(expanded, motionPrefs.reduced) {
-        if (motionPrefs.reduced) {
-            expandProgress.animateTo(
-                targetValue = if (expanded) 1f else 0f,
-                animationSpec = tween(durationMillis = 160)
-            )
+        if (expanded) {
+            isVisible = true
+            if (motionPrefs.reduced) {
+                expandProgress.snapTo(1f)
+            } else {
+                expandProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.68f,
+                        stiffness = 380f
+                    )
+                )
+            }
         } else {
-            expandProgress.animateTo(
-                targetValue = if (expanded) 1f else 0f,
-                animationSpec = if (expanded) {
-                    spring(
-                        dampingRatio = 0.72f,
-                        stiffness = 340f
-                    )
-                } else {
-                    spring(
+            if (motionPrefs.reduced) {
+                expandProgress.snapTo(0f)
+            } else {
+                expandProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = 460f
+                        stiffness = 480f
                     )
-                }
-            )
+                )
+            }
+            isVisible = false
         }
     }
 
-    val progress = expandProgress.value
-    if (!expanded && progress <= 0.004f) return
+    // Zero per-frame composition reads: only mount while expanded or animating
+    if (!isVisible && !expanded) return
     if (anchorCenterInRoot == Offset.Unspecified || items.isEmpty()) return
 
     val clampedItems = remember(items) { items.take(5) }
@@ -280,29 +288,28 @@ fun GooeyMeltOrbStack(
             )
         }
 
-        // Compute per-orb staggered emergence positions
-        val orbCenters = Array(clampedItems.size) { idx ->
-            // Slight stagger so lower orbs peel out first, upper orbs stretch right behind them
-            val staggerStart = idx * 0.055f
-            val localT = ((progress - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
-            val y = localAnchor.y - stepPx * (idx + 1) * localT
-            Offset(localAnchor.x, y)
-        }
-
-        // Layer A: Gooey metaball liquid bridge (peaks while peeling/merging, fades softly as real glass orbs settle)
-        val enterRamp = (progress / 0.14f).coerceIn(0f, 1f)
-        val bridgeVisibility = if (surfaceStyle == GlassSurfaceStyle.MATERIAL) {
-            progress.coerceIn(0f, 1f)
-        } else {
-            // Ramp in smoothly from 0 as orbs emerge, stay liquid during peel/merge, then soften to 0.22f
-            // once detached so live Haze/Kyant0 glass refraction shines through each settled orb.
-            val meltEnvelope = (1f - ((progress - 0.72f) / 0.28f).coerceIn(0f, 1f))
-            enterRamp * max(meltEnvelope, 0.22f * progress.coerceIn(0f, 1f))
-        }
-
-        if (bridgeVisibility > 0.01f && !motionPrefs.reduced) {
+        // Layer A: Gooey metaball liquid bridge — reads expandProgress.value strictly in draw phase (0 recompositions)
+        if (!motionPrefs.reduced) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val smoothK = (orbRadiusPx * 0.92f * (1.15f - 0.35f * progress.coerceIn(0f, 1f)))
+                val p = expandProgress.value
+                if (p <= 0.004f) return@Canvas
+
+                val enterRamp = (p / 0.14f).coerceIn(0f, 1f)
+                val bridgeVisibility = if (surfaceStyle == GlassSurfaceStyle.MATERIAL) {
+                    p.coerceIn(0f, 1f)
+                } else {
+                    val meltEnvelope = (1f - ((p - 0.70f) / 0.30f).coerceIn(0f, 1f))
+                    enterRamp * max(meltEnvelope, 0.20f * p.coerceIn(0f, 1f))
+                }
+                if (bridgeVisibility <= 0.01f) return@Canvas
+
+                val orbCenters = Array(clampedItems.size) { idx ->
+                    val staggerStart = idx * 0.055f
+                    val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
+                    Offset(localAnchor.x, localAnchor.y - stepPx * (idx + 1) * localT)
+                }
+
+                val smoothK = (orbRadiusPx * 0.92f * (1.15f - 0.35f * p.coerceIn(0f, 1f)))
                     .coerceAtLeast(10f)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && gooeyShader != null && !lowPower) {
@@ -311,7 +318,7 @@ fun GooeyMeltOrbStack(
                         val name = "orb${slot + 1}"
                         if (slot < orbCenters.size) {
                             val c = orbCenters[slot]
-                            val rScale = (0.72f + 0.28f * progress.coerceIn(0f, 1f))
+                            val rScale = (0.72f + 0.28f * p.coerceIn(0f, 1f))
                             gooeyShader.setFloatUniform(name, c.x, c.y, orbRadiusPx * rScale, 1f)
                         } else {
                             gooeyShader.setFloatUniform(name, -1000f, -1000f, 0f, 0f)
@@ -323,7 +330,6 @@ fun GooeyMeltOrbStack(
                     gooeyShader.setFloatUniform("rimColor", rimColor.red, rimColor.green, rimColor.blue, rimColor.alpha)
                     gooeyShaderBrush?.let { drawRect(brush = it) }
                 } else {
-                    // API 29-32 & low-power analytic Bezier metaball bridge fallback
                     drawFallbackMetaballStack(
                         anchor = localAnchor,
                         orbs = orbCenters,
@@ -335,36 +341,46 @@ fun GooeyMeltOrbStack(
             }
         }
 
-        // Layer B: Live glass orbs + crisp unblurred icons + side labels
+        // Layer B: Pure floating glass icon orbs (no side label pills for a clean look & locked 60/120fps)
         val liquidBackdrop = LocalLiquidGlassBackdrop.current
         val pageBgColor = MaterialTheme.colorScheme.background
         val primaryAccent = MaterialTheme.colorScheme.primary
         val defaultIconTint = if (isDarkSurface) Color(0xFFF6F7FB) else Color(0xFF141312)
 
         clampedItems.forEachIndexed { idx, item ->
-            val center = orbCenters[idx]
-            val itemAlpha = ((progress - idx * 0.04f) / 0.42f).coerceIn(0f, 1f)
-            val orbScale = (0.68f + 0.32f * itemAlpha).coerceIn(0.68f, 1.04f)
-            val topLeftX = (center.x - orbRadiusPx).roundToInt()
-            val topLeftY = (center.y - orbRadiusPx).roundToInt()
             val interactionSource = remember(item.id) { MutableInteractionSource() }
             val press = rememberLiquidGlassPress(interactionSource)
+            val iconTint = if (item.isSelected) primaryAccent else defaultIconTint
+            val onOrbClick = {
+                val p = expandProgress.value
+                val staggerStart = idx * 0.055f
+                val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
+                val currentCenter = Offset(localAnchor.x, localAnchor.y - stepPx * (idx + 1) * localT)
+                onSelect(item, currentCenter + overlayRootOffset)
+            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // Deferred placement (offset lambda) + GPU graphicsLayer = zero recompositions per spring frame
+            Box(
                 modifier = Modifier
-                    .offset { IntOffset(topLeftX, topLeftY) }
+                    .offset {
+                        val p = expandProgress.value
+                        val staggerStart = idx * 0.055f
+                        val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
+                        val cy = localAnchor.y - stepPx * (idx + 1) * localT
+                        IntOffset(
+                            (localAnchor.x - orbRadiusPx).roundToInt(),
+                            (cy - orbRadiusPx).roundToInt()
+                        )
+                    }
                     .graphicsLayer {
+                        val p = expandProgress.value
+                        val itemAlpha = ((p - idx * 0.04f) / 0.42f).coerceIn(0f, 1f)
+                        val orbScale = (0.68f + 0.32f * itemAlpha).coerceIn(0.68f, 1.04f)
                         alpha = itemAlpha
                         scaleX = orbScale
                         scaleY = orbScale
                     }
             ) {
-                val iconTint = if (item.isSelected) primaryAccent else defaultIconTint
-                val onOrbClick = {
-                    onSelect(item, center + overlayRootOffset)
-                }
-
                 if (surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
                     liquidBackdrop != null &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -420,38 +436,6 @@ fun GooeyMeltOrbStack(
                             tint = iconTint,
                             modifier = Modifier.size(21.dp)
                         )
-                    }
-                }
-
-                if (showLabels) {
-                    val labelAlpha = ((progress - 0.35f - idx * 0.04f) / 0.45f).coerceIn(0f, 1f)
-                    if (labelAlpha > 0.02f) {
-                        QuietGlassSurface(
-                            shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 4.dp,
-                            borderWidth = 0.7.dp,
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .padding(start = 10.dp)
-                                .graphicsLayer {
-                                    alpha = labelAlpha
-                                    translationX = (1f - labelAlpha) * -12f
-                                }
-                                .vinylBouncyTouch(pressedScale = 0.94f)
-                                .clickable(
-                                    interactionSource = remember(item.id) { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onOrbClick
-                                )
-                        ) {
-                            Text(
-                                text = item.label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (item.isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (item.isSelected) primaryAccent else defaultIconTint,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -521,13 +505,8 @@ private fun DrawScope.drawFallbackMetaballStack(
 /**
  * Live radial Distortion Wave page transition host (Effect #10).
  *
- * When [targetState] changes, the incoming page is revealed live inside an expanding circular
- * wavefront originating from [waveOriginInRoot] (typically the tapped nav orb's center).
- * - On Android 13+ (API 33+): an AGSL [RuntimeShader] attached via [RenderEffect] warps pixels
- *   radially across the moving ring with subtle RGB chromatic aberration and a pearlescent crest,
- *   then clears `renderEffect = null` immediately upon completion for zero idle GPU cost.
- * - On Android 10–12 (API 29–32): falls back cleanly to a circular reveal + iridescent ring glow.
- * - Rapid taps while a wave is mid-flight cleanly supersede the outgoing state with zero stuck layers.
+ * Deferred GPU-only animation: reads [waveProgress] strictly inside [graphicsLayer] and
+ * [drawWithContent] so neither the outgoing nor incoming page recomposes per frame.
  */
 @Composable
 fun <T> DistortionWaveTransitionHost(
@@ -573,8 +552,8 @@ fun <T> DistortionWaveTransitionHost(
         }
     }
 
-    val progress = waveProgress.value
-    val isTransitioning = outgoingState != null && progress < 0.999f
+    // Only flips on transition start & end — zero per-frame recompositions during the wave!
+    val isTransitioning = outgoingState != null
 
     val localOrigin = remember(activeOriginInRoot, hostRootOffset, hostSize) {
         val raw = activeOriginInRoot?.let { it - hostRootOffset }
@@ -584,7 +563,6 @@ fun <T> DistortionWaveTransitionHost(
                 raw.y.coerceIn(0f, hostSize.height.toFloat())
             )
         } else {
-            // Default origin: bottom-left dock orb area
             Offset(hostSize.width * 0.14f, hostSize.height * 0.90f)
         }
     }
@@ -599,8 +577,6 @@ fun <T> DistortionWaveTransitionHost(
         max(max(dTL, dTR), max(dBL, dBR)) + 64f
     }
 
-    val currentRadius = maxRadius * progress
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -609,19 +585,21 @@ fun <T> DistortionWaveTransitionHost(
                 hostRootOffset = coords.positionInRoot()
             }
             .graphicsLayer {
+                val p = waveProgress.value
                 if (isTransitioning &&
+                    p < 0.999f &&
                     !lowPower &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     distortionShader != null &&
                     hostSize.width > 0 &&
                     hostSize.height > 0
                 ) {
-                    // Fade distortion cleanly to 0 at start and end of wave
-                    val envelope = sin(progress.coerceIn(0f, 1f) * PI).toFloat()
+                    val currentRadius = maxRadius * p
+                    val envelope = sin(p.coerceIn(0f, 1f) * PI).toFloat()
                     val bandWidth = (hostSize.width * 0.16f).coerceIn(72f, 220f)
-                    val amplitude = (28f * envelope).coerceAtLeast(0f)
-                    val chromatic = (9f * envelope).coerceAtLeast(0f)
-                    val crest = (0.24f * envelope).coerceAtLeast(0f)
+                    val amplitude = (26f * envelope).coerceAtLeast(0f)
+                    val chromatic = (8f * envelope).coerceAtLeast(0f)
+                    val crest = (0.22f * envelope).coerceAtLeast(0f)
 
                     distortionShader.setFloatUniform("resolution", hostSize.width.toFloat(), hostSize.height.toFloat())
                     distortionShader.setFloatUniform("origin", localOrigin.x, localOrigin.y)
@@ -639,8 +617,6 @@ fun <T> DistortionWaveTransitionHost(
                 }
             }
     ) {
-        // Render outgoing & incoming layers with stable key(state) so displayedState retains
-        // scroll positions and internal rememberSaveable state when outgoingState unmounts.
         val prev = outgoingState
         val activeStates = if (isTransitioning && prev != null && prev != displayedState) {
             listOf(prev, displayedState)
@@ -656,10 +632,11 @@ fun <T> DistortionWaveTransitionHost(
                         .fillMaxSize()
                         .then(
                             if (isIncoming && motionPrefs.reduced) {
-                                Modifier.graphicsLayer { alpha = progress.coerceIn(0f, 1f) }
+                                Modifier.graphicsLayer { alpha = waveProgress.value.coerceIn(0f, 1f) }
                             } else if (isIncoming) {
                                 Modifier.drawWithContent {
-                                    val r = currentRadius.coerceAtLeast(1f)
+                                    val p = waveProgress.value
+                                    val r = (maxRadius * p).coerceAtLeast(1f)
                                     revealPath.reset()
                                     revealPath.addOval(
                                         Rect(
@@ -673,9 +650,8 @@ fun <T> DistortionWaveTransitionHost(
                                         this@drawWithContent.drawContent()
                                     }
 
-                                    // Subtle iridescent wavefront ring (API 29-32 & low-power fallback)
                                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lowPower) {
-                                        val ringAlpha = (sin(progress.coerceIn(0f, 1f) * PI).toFloat() * 0.42f)
+                                        val ringAlpha = (sin(p.coerceIn(0f, 1f) * PI).toFloat() * 0.42f)
                                         if (ringAlpha > 0.01f) {
                                             drawCircle(
                                                 brush = Brush.radialGradient(
