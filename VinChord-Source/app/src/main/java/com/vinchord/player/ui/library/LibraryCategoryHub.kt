@@ -12,6 +12,9 @@ import android.content.Context
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.vinchord.player.ui.theme.tactileIconBounce
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import com.vinchord.player.ui.components.FluidCursorBasicTextField
@@ -456,6 +459,8 @@ fun LocalFolderPlaylistActionBar(
     onOpenSort: () -> Unit = {},
     onLookUpdated: (String) -> Unit,
     onSortAnchorBounds: (Rect) -> Unit = {},
+    showBioButton: Boolean = false,
+    onOpenBio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
@@ -466,6 +471,13 @@ fun LocalFolderPlaylistActionBar(
     } else {
         accent.readableAccentOn(MaterialTheme.colorScheme.background)
     }
+
+    val playInteraction = remember { MutableInteractionSource() }
+    val shuffleInteraction = remember { MutableInteractionSource() }
+    val bioInteraction = remember { MutableInteractionSource() }
+    val playPressed by playInteraction.collectIsPressedAsState()
+    val shufflePressed by shuffleInteraction.collectIsPressedAsState()
+    val bioPressed by bioInteraction.collectIsPressedAsState()
 
     Row(
         modifier = modifier
@@ -483,8 +495,14 @@ fun LocalFolderPlaylistActionBar(
                 modifier = Modifier
                     .height(44.dp)
                     .weight(1f)
+                    .tactileIconBounce(pressed = playPressed, pressScale = 0.94f)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = hasTracks, onClick = onPlayAll)
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = LocalIndication.current,
+                        enabled = hasTracks,
+                        onClick = onPlayAll
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -504,8 +522,14 @@ fun LocalFolderPlaylistActionBar(
                 modifier = Modifier
                     .height(44.dp)
                     .weight(1f)
+                    .tactileIconBounce(pressed = shufflePressed, pressScale = 0.94f)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = hasTracks, onClick = onShuffleAll)
+                    .clickable(
+                        interactionSource = shuffleInteraction,
+                        indication = LocalIndication.current,
+                        enabled = hasTracks,
+                        onClick = onShuffleAll
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -517,13 +541,46 @@ fun LocalFolderPlaylistActionBar(
                     Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                 }
             }
+            if (showBioButton) {
+                QuietGlassSurface(
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 3.dp,
+                    borderWidth = 0.85.dp,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .tactileIconBounce(pressed = bioPressed, pressScale = 0.93f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(
+                            interactionSource = bioInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onOpenBio
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Artist bio", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+            }
         } else {
             Surface(
                 onClick = onPlayAll,
                 enabled = hasTracks,
+                interactionSource = playInteraction,
                 shape = RoundedCornerShape(14.dp),
                 color = accent.copy(alpha = 0.16f),
-                modifier = Modifier.height(44.dp).weight(1f)
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = playPressed, pressScale = 0.94f)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -539,9 +596,13 @@ fun LocalFolderPlaylistActionBar(
             Surface(
                 onClick = onShuffleAll,
                 enabled = hasTracks,
+                interactionSource = shuffleInteraction,
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.height(44.dp).weight(1f)
+                modifier = Modifier
+                    .height(44.dp)
+                    .weight(1f)
+                    .tactileIconBounce(pressed = shufflePressed, pressScale = 0.94f)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -551,6 +612,30 @@ fun LocalFolderPlaylistActionBar(
                     Icon(Icons.Default.Shuffle, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Shuffle", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+
+            if (showBioButton) {
+                Surface(
+                    onClick = onOpenBio,
+                    interactionSource = bioInteraction,
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .tactileIconBounce(pressed = bioPressed, pressScale = 0.93f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Artist bio", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bio", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
                 }
             }
         }

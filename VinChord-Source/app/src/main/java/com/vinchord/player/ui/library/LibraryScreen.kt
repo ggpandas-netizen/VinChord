@@ -1,6 +1,12 @@
 package com.vinchord.player.ui.library
 
 import androidx.compose.ui.graphics.luminance
+import com.vinchord.player.ui.components.FrostedGlassDialog
+import com.vinchord.player.library.ArtistEnrichmentRepository
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.VinylSleeveCornerRadius
@@ -48,6 +54,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -220,7 +227,7 @@ fun LibraryScreen(
     artists: List<ArtistSummary>,
     artistProfiles: Map<String, ArtistProfileEntity> = emptyMap(),
     artistArtworks: Map<String, ArtistArtworkRecordEntity> = emptyMap(),
-    onEnsureArtistEnriched: (String, List<String>, List<String>) -> Unit = { _, _, _ -> },
+    onEnsureArtistEnriched: (String, List<String>, List<String>, Boolean) -> Unit = { _, _, _, _ -> },
     recentlyAdded: List<TrackEntity>,
     recentlyPlayed: List<TrackEntity>,
     favourites: List<TrackEntity>,
@@ -485,12 +492,12 @@ fun LibraryScreen(
             val sample = bucket.tracks.firstOrNull()
             val yearRange = bucket.tracks.mapNotNull { it.year.takeIf { y -> y > 0 } }
                 .let { ys -> if (ys.isEmpty()) "—" else if (ys.min() == ys.max()) "${ys.min()}" else "${ys.min()}–${ys.max()}" }
-            val enrichedArt = artistArtworks[bucket.normalizedKey]?.originalUrl?.takeIf { it.isNotBlank() }
+            val enrichedArt = ArtistEnrichmentRepository.resolvePortraitUri(artistArtworks[bucket.normalizedKey])
             CrateRecordItem(
                 id = "art_${bucket.name}",
                 title = bucket.name,
                 subtitle = "${bucket.albumCount} ${if (bucket.albumCount == 1) "album" else "albums"} · ${bucket.tracks.size} tracks",
-                artworkUri = enrichedArt ?: bucket.sampleArtworkUri,
+                artworkUri = enrichedArt,
                 year = yearRange,
                 albumOrCollection = "${bucket.albumCount} ${if (bucket.albumCount == 1) "Album" else "Albums"}",
                 audioQuality = formatQualityLine(sample),
@@ -706,7 +713,10 @@ fun LibraryScreen(
                 else -> "Library"
             }
         }
-        Column(modifier = Modifier.fillMaxWidth().padding(top = if (headerAdaptive.isShortLandscape) 6.dp else 12.dp)) {
+        val isFullBleedArtistHero = activeRootCategory == LibraryRootCategory.LOCAL_STORAGE &&
+            !headerAdaptive.isShortLandscape &&
+            activeArtistFilter != null
+        Column(modifier = Modifier.fillMaxWidth().padding(top = if (isFullBleedArtistHero) 0.dp else if (headerAdaptive.isShortLandscape) 6.dp else 12.dp)) {
             if (headerAdaptive.isShortLandscape) {
                 // Single-row compact Phone Landscape toolbar (+48dp vertical space for grids & lists)
                 Row(
@@ -854,31 +864,7 @@ fun LibraryScreen(
                 } else if (activeRootCategory == LibraryRootCategory.CLOUD) {
                     // CloudLibraryView owns its unified VinylSubPageTopBar + dynamic breadcrumb title (Phase B)
                 } else {
-                    // Local Storage unified Sub-Page Top Bar: [<] on left, [🔍] on top-right
                     val localTitleDisplay = activeFilterTitle ?: "Local Storage"
-                    VinylSubPageTopBar(
-                        onBack = {
-                            if (filteredSubset != null) {
-                                filteredSubset = null
-                                activeFilterTitle = null
-                                activeArtistFilter = null
-                            } else {
-                                rootCategory = null
-                            }
-                        },
-                        showSearch = true,
-                        searchExpanded = searchExpanded,
-                        searchQuery = searchQuery,
-                        searchPlaceholder = "Find in $localTitleDisplay...",
-                        onExpandSearch = { searchExpanded = true },
-                        onCollapseSearch = {
-                            searchExpanded = false
-                            searchQuery = ""
-                        },
-                        onQueryChange = { searchQuery = it }
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
                     val activeBucket = remember(activeArtistFilter, canonicalArtists) {
                         activeArtistFilter?.let { name ->
                             val key = ArtistMetadataParser.normalizeKey(name)
@@ -887,12 +873,15 @@ fun LibraryScreen(
                     }
                     val activeArtistProfile = activeBucket?.let { artistProfiles[it.normalizedKey] }
                     val activeArtistArtwork = activeBucket?.let { artistArtworks[it.normalizedKey] }
+                    var showArtistBioDialog by remember(activeBucket?.normalizedKey) { mutableStateOf(false) }
+
                     LaunchedEffect(activeBucket?.normalizedKey) {
                         val b = activeBucket ?: return@LaunchedEffect
                         val trackTitles = b.tracks.map { it.title }.distinct().take(40)
                         val albumTitles = b.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(20)
-                        onEnsureArtistEnriched(b.name, trackTitles, albumTitles)
+                        onEnsureArtistEnriched(b.name, trackTitles, albumTitles, false)
                     }
+
                     val countLabel = if (filteredSubset != null) {
                         val base = "${displayedTracks.size} ${if (displayedTracks.size == 1) "track" else "tracks"}"
                         if (activeBucket != null && activeBucket.primaryTracks.isNotEmpty() && activeBucket.collaborationTracks.isNotEmpty()) {
@@ -901,99 +890,318 @@ fun LibraryScreen(
                     } else {
                         "${allTracks.size} tracks"
                     }
-                    // Title Row aligned with top bar edges: Title + count on left, [📁] + [≡] aligned right under Search
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = localTitleDisplay,
-                                fontFamily = LocalVinylFontRoles.current.title,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 26.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = countLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+
+                    if (activeBucket != null) {
+                        // Full-bleed Artist Landing Page Hero (edge-to-edge backdrop + VinChord fonts & tactile controls)
+                        val heroCtx = LocalContext.current
+                        val heroBackdropUri = remember(activeArtistArtwork) {
+                            ArtistEnrichmentRepository.resolveBackdropUri(heroCtx, activeArtistArtwork)
                         }
-                        VinylTopBarCircleButton(
-                            onClick = { showFolderFilterSheet = true },
-                            icon = Icons.Default.Folder,
-                            contentDescription = "Local folders and scan",
-                            highlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty()
-                        )
-                        VinylTopBarCircleButton(
-                            onClick = { showOverflowMenu = true },
-                            icon = Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = "Sort and view options",
-                            modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
-                        )
-                    }
-                    if (activeBucket != null && (!activeArtistArtwork?.originalUrl.isNullOrBlank() || !activeArtistProfile?.shortBio.isNullOrBlank())) {
-                        var bioExpanded by remember(activeBucket.normalizedKey) { mutableStateOf(false) }
-                        val portraitUrl = activeArtistArtwork?.originalUrl.orEmpty()
-                        val bioText = if (bioExpanded) {
-                            activeArtistProfile?.fullBio?.ifBlank { activeArtistProfile.shortBio }.orEmpty()
-                        } else {
-                            activeArtistProfile?.shortBio.orEmpty()
+                        val heroPortraitUri = remember(activeArtistArtwork) {
+                            ArtistEnrichmentRepository.resolvePortraitUri(activeArtistArtwork)
                         }
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                        val surfaceBg = MaterialTheme.colorScheme.background
+                        val heroAccent = LocalVinylDynamicAccent.current
+                        val heroDisplayName = activeArtistProfile?.displayName?.ifBlank { activeBucket.name } ?: activeBucket.name
+
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding, vertical = 8.dp)
-                                .clickable(enabled = bioText.isNotBlank()) { bioExpanded = !bioExpanded }
+                                .height(258.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (portraitUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = rememberVinylArtRequest(portraitUrl, VinylArtBucket.THUMB_160),
-                                        contentDescription = activeBucket.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
+                            if (heroBackdropUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = rememberVinylArtRequest(heroBackdropUri, VinylArtBucket.HERO_720),
+                                    contentDescription = heroDisplayName,
+                                    contentScale = ContentScale.Crop,
+                                    alignment = Alignment.TopCenter,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                // Subtle top scrim so Back & Search circular glass buttons remain crisp
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(84.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.34f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
+                                // Smooth bottom melt into VinChord's active light/dark surface
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                0.40f to Color.Transparent,
+                                                0.68f to surfaceBg.copy(alpha = 0.68f),
+                                                0.88f to surfaceBg.copy(alpha = 0.94f),
+                                                1.0f to surfaceBg
+                                            )
+                                        )
+                                )
+                            } else {
+                                // Clean tonal monogram hero while artist artwork is fetching or unavailable
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    heroAccent.copy(alpha = 0.16f),
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                    surfaceBg
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val initials = heroDisplayName
+                                        .split(" ", "-", "&", ",")
+                                        .filter { it.isNotBlank() }
+                                        .take(2)
+                                        .joinToString("") { it.first().uppercase() }
+                                        .ifBlank { heroDisplayName.take(2).uppercase() }
+                                    Text(
+                                        text = initials,
+                                        fontFamily = LocalVinylFontRoles.current.title,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 68.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
                                     )
                                 }
+                            }
+
+                            // Floating top bar (Back + Search) over the full-bleed hero
+                            VinylSubPageTopBar(
+                                onBack = {
+                                    filteredSubset = null
+                                    activeFilterTitle = null
+                                    activeArtistFilter = null
+                                },
+                                showSearch = true,
+                                searchExpanded = searchExpanded,
+                                searchQuery = searchQuery,
+                                searchPlaceholder = "Find in $heroDisplayName...",
+                                onExpandSearch = { searchExpanded = true },
+                                onCollapseSearch = {
+                                    searchExpanded = false
+                                    searchQuery = ""
+                                },
+                                onQueryChange = { searchQuery = it },
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                            )
+
+                            // Title Row anchored to bottom of hero — identical typography & alignment to Albums/Playlists
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
+                            ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = activeArtistProfile?.displayName?.ifBlank { activeBucket.name } ?: activeBucket.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        text = heroDisplayName,
+                                        fontFamily = LocalVinylFontRoles.current.title,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 28.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    Text(
+                                        text = countLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (bioText.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(3.dp))
+                                }
+                                VinylTopBarCircleButton(
+                                    onClick = { showFolderFilterSheet = true },
+                                    icon = Icons.Default.Folder,
+                                    contentDescription = "Local folders and scan",
+                                    highlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty()
+                                )
+                                VinylTopBarCircleButton(
+                                    onClick = { showOverflowMenu = true },
+                                    icon = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = "Sort and view options",
+                                    modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
+                                )
+                            }
+                        }
+
+                        if (showArtistBioDialog) {
+                            val bioFullText = activeArtistProfile?.fullBio?.ifBlank { activeArtistProfile.shortBio }.orEmpty()
+                            val bioAttribution = activeArtistProfile?.bioAttribution.orEmpty()
+                            FrostedGlassDialog(onDismissRequest = { showArtistBioDialog = false }) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (heroPortraitUri.isNotBlank()) {
+                                        AsyncImage(
+                                            model = rememberVinylArtRequest(heroPortraitUri, VinylArtBucket.THUMB_160),
+                                            contentDescription = heroDisplayName,
+                                            contentScale = ContentScale.Crop,
+                                            alignment = Alignment.TopCenter,
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = bioText,
+                                            text = heroDisplayName,
+                                            fontFamily = LocalVinylFontRoles.current.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 20.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${activeBucket.albumCount} ${if (activeBucket.albumCount == 1) "album" else "albums"} · ${activeBucket.tracks.size} ${if (activeBucket.tracks.size == 1) "track" else "tracks"}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = if (bioExpanded) 10 else 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                if (bioFullText.isNotBlank()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 260.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        Text(
+                                            text = bioFullText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+                                        )
+                                    }
+                                    if (bioAttribution.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = bioAttribution,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (activeArtistProfile == null) {
+                                            "Looking up verified artist bio and studio artwork…"
+                                        } else {
+                                            "No verified artist biography was found yet. Tap Refresh while online to try again."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            val trackTitles = activeBucket.tracks.map { it.title }.distinct().take(40)
+                                            val albumTitles = activeBucket.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(20)
+                                            onEnsureArtistEnriched(activeBucket.name, trackTitles, albumTitles, true)
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Refresh")
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TextButton(onClick = { showArtistBioDialog = false }) {
+                                        Text("Close")
+                                    }
+                                }
                             }
+                        }
+                    } else {
+                        // Local Storage / Album / Folder unified Sub-Page Top Bar: [<] on left, [🔍] on top-right
+                        VinylSubPageTopBar(
+                            onBack = {
+                                if (filteredSubset != null) {
+                                    filteredSubset = null
+                                    activeFilterTitle = null
+                                    activeArtistFilter = null
+                                } else {
+                                    rootCategory = null
+                                }
+                            },
+                            showSearch = true,
+                            searchExpanded = searchExpanded,
+                            searchQuery = searchQuery,
+                            searchPlaceholder = "Find in $localTitleDisplay...",
+                            onExpandSearch = { searchExpanded = true },
+                            onCollapseSearch = {
+                                searchExpanded = false
+                                searchQuery = ""
+                            },
+                            onQueryChange = { searchQuery = it }
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        // Title Row aligned with top bar edges: Title + count on left, [📁] + [≡] aligned right under Search
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = localTitleDisplay,
+                                    fontFamily = LocalVinylFontRoles.current.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 26.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = countLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            VinylTopBarCircleButton(
+                                onClick = { showFolderFilterSheet = true },
+                                icon = Icons.Default.Folder,
+                                contentDescription = "Local folders and scan",
+                                highlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty()
+                            )
+                            VinylTopBarCircleButton(
+                                onClick = { showOverflowMenu = true },
+                                icon = Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = "Sort and view options",
+                                modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -1003,7 +1211,9 @@ fun LibraryScreen(
                         hasTracks = displayedTracks.isNotEmpty(),
                         onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
                         onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
-                        onLookUpdated = {}
+                        onLookUpdated = {},
+                        showBioButton = activeBucket != null,
+                        onOpenBio = { showArtistBioDialog = true }
                     )
                     if (filteredSubset == null) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1464,6 +1674,26 @@ fun LibraryScreen(
                         if (canonicalArtists.isEmpty()) {
                             LibraryEmptyState(isScanning = isScanning, isListeningCategory = false)
                         } else if (targetMode == LibraryViewMode.CARDS) {
+                            LaunchedEffect(artistsListState, canonicalArtists) {
+                                if (canonicalArtists.isNotEmpty()) {
+                                    snapshotFlow {
+                                        val info = artistsListState.layoutInfo.visibleItemsInfo
+                                        (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
+                                    }.collect { (firstIdx, lastIdx) ->
+                                        val start = firstIdx.coerceAtLeast(0)
+                                        val end = (lastIdx + 3).coerceAtMost(canonicalArtists.lastIndex)
+                                        for (i in start..end) {
+                                            val bucket = canonicalArtists.getOrNull(i) ?: continue
+                                            if (ArtistEnrichmentRepository.isIgnoredArtistName(bucket.name)) continue
+                                            if (ArtistEnrichmentRepository.resolvePortraitUri(artistArtworks[bucket.normalizedKey]).isBlank()) {
+                                                val trackTitles = bucket.tracks.map { it.title }.distinct().take(25)
+                                                val albumTitles = bucket.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(12)
+                                                onEnsureArtistEnriched(bucket.name, trackTitles, albumTitles, false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             VinylCrateView(
                                 items = artistCrateItems,
                                 listState = artistsListState,
@@ -1532,6 +1762,20 @@ fun LibraryScreen(
                                 useMonogramFallback = true,
                                 multiSelectActive = multiSelectActive,
                                 selectedItemIds = selectedArtistIds,
+                                onVisibleRangeChanged = { firstIdx, lastIdx ->
+                                    val start = firstIdx.coerceAtLeast(0)
+                                    val end = (lastIdx + 4).coerceAtMost(canonicalArtists.lastIndex)
+                                    for (i in start..end) {
+                                        val bucket = canonicalArtists.getOrNull(i) ?: continue
+                                        if (ArtistEnrichmentRepository.isIgnoredArtistName(bucket.name)) continue
+                                        val existing = artistArtworks[bucket.normalizedKey]
+                                        if (ArtistEnrichmentRepository.resolvePortraitUri(existing).isBlank()) {
+                                            val trackTitles = bucket.tracks.map { it.title }.distinct().take(25)
+                                            val albumTitles = bucket.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(12)
+                                            onEnsureArtistEnriched(bucket.name, trackTitles, albumTitles, false)
+                                        }
+                                    }
+                                },
                                 onItemClick = { idx ->
                                     val bucket = canonicalArtists.getOrNull(idx) ?: return@LibraryCollectionGridOrListView
                                     if (multiSelectActive) {
@@ -2785,6 +3029,7 @@ private fun LibraryCollectionGridOrListView(
     useMonogramFallback: Boolean = false,
     multiSelectActive: Boolean = false,
     selectedItemIds: Set<String> = emptySet(),
+    onVisibleRangeChanged: ((Int, Int) -> Unit)? = null,
     onItemClick: (Int) -> Unit,
     onItemLongClick: (Int) -> Unit
 ) {
@@ -2798,6 +3043,7 @@ private fun LibraryCollectionGridOrListView(
                     val info = colListState.layoutInfo.visibleItemsInfo
                     (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
                 }.collect { (firstIdx, lastIdx) ->
+                    onVisibleRangeChanged?.invoke((firstIdx - 1).coerceAtLeast(0), (lastIdx - 1).coerceAtLeast(0))
                     val start = (firstIdx - 8).coerceAtLeast(0)
                     val end = (lastIdx + 12).coerceAtMost(items.size)
                     if (start < end) {
@@ -2884,6 +3130,7 @@ private fun LibraryCollectionGridOrListView(
                     val info = colGridState.layoutInfo.visibleItemsInfo
                     (info.firstOrNull()?.index ?: 0) to (info.lastOrNull()?.index ?: 0)
                 }.collect { (firstIdx, lastIdx) ->
+                    onVisibleRangeChanged?.invoke((firstIdx - 1).coerceAtLeast(0), (lastIdx - 1).coerceAtLeast(0))
                     val start = (firstIdx - 10).coerceAtLeast(0)
                     val end = (lastIdx + 14).coerceAtMost(items.size)
                     if (start < end) {
@@ -2975,11 +3222,12 @@ private fun CollectionArtworkThumb(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (!useMonogramFallback && item.artworkUri.isNotBlank()) {
+        if (item.artworkUri.isNotBlank()) {
             AsyncImage(
                 model = rememberVinylArtRequest(item.artworkUri, VinylArtBucket.GRID_320),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
                 modifier = Modifier.fillMaxSize()
             )
         } else if (useMonogramFallback) {

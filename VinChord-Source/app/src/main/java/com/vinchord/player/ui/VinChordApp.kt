@@ -1364,9 +1364,14 @@ fun VinChordApp(
                                                 artists = artists,
                                                 artistProfiles = artistProfilesMap,
                                                 artistArtworks = artistArtworksMap,
-                                                onEnsureArtistEnriched = { name, trackTitles, albumTitles ->
+                                                onEnsureArtistEnriched = { name, trackTitles, albumTitles, forceRefresh ->
                                                     scope.launch {
-                                                        container.artistEnrichmentRepository.ensureArtistEnriched(name, trackTitles, albumTitles)
+                                                        container.artistEnrichmentRepository.ensureArtistEnriched(
+                                                            artistName = name,
+                                                            localTrackTitles = trackTitles,
+                                                            localAlbumTitles = albumTitles,
+                                                            forceRefresh = forceRefresh
+                                                        )
                                                     }
                                                 },
                                                 recentlyAdded = recentlyAdded,

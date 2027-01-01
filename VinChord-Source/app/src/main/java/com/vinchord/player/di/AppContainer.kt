@@ -84,7 +84,7 @@ class AppContainer(context: Context) {
         AudioIdentityRepository(appContext, database.audioIdentityDao())
     }
     val metadataEnrichmentService: MetadataEnrichmentService by lazy { MetadataEnrichmentService() }
-    val artistEnrichmentRepository: ArtistEnrichmentRepository by lazy { ArtistEnrichmentRepository(database.artistProfileDao()) }
+    val artistEnrichmentRepository: ArtistEnrichmentRepository by lazy { ArtistEnrichmentRepository(appContext, database.artistProfileDao()) }
     val lyricsRepository: LyricsRepository by lazy {
         LyricsRepository(
             context = appContext,

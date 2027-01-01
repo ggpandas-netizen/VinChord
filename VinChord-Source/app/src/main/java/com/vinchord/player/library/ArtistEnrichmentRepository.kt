@@ -1,40 +1,107 @@
 package com.vinchord.player.library
 
+import android.content.Context
+import android.net.Uri
 import com.vinchord.player.BuildConfig
 import com.vinchord.player.data.local.ArtistArtworkRecordEntity
 import com.vinchord.player.data.local.ArtistProfileDao
 import com.vinchord.player.data.local.ArtistProfileEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 /**
- * Offline-first Artist Name, Portrait Image & Bio Enrichment Repository.
+ * Offline-first Artist Name, Portrait, Hero Backdrop & Bio Enrichment Repository.
  *
- * Accuracy pipeline:
- * 1. Always checks Room cache first (30-day TTL on hits, 7-day TTL on misses).
- * 2. Portrait waterfall (catalogue-verified against the user's local track & album titles):
+ * Accuracy & offline-first pipeline:
+ * 1. Always checks Room cache + local disk (`filesDir/artist_art/`) first (30-day TTL on hits, 7-day TTL on misses).
+ * 2. Portrait & Backdrop waterfall (catalogue-verified against the user's local track & album titles):
  *    - Tier 1 (Open-Source builds only, gated by BuildConfig.ENABLE_OPEN_SOURCE_ARTIST_SCRAPE):
- *      iTunes catalogue-proof match -> Apple Music public page 1400px portrait.
+ *      iTunes catalogue-proof match -> Apple Music public page studio portrait & editorial backdrop.
  *    - Tier 2 (Play-Store-safe): Deezer public API (/search/artist + /artist/{id}/top proof check) -> 1000px portrait.
  *    - Tier 3 (Play-Store-safe): MusicBrainz -> Wikidata -> Wikimedia Commons portrait fallback.
  * 3. Artist Bio (Play-Store-safe):
  *    - MusicBrainz MBID (verified against local releases/tracks) -> Wikidata sitelinks -> Wikipedia REST Summary API.
+ * 4. Verified images are downloaded locally to `filesDir/artist_art/` so they render instantaneously offline.
  */
 class ArtistEnrichmentRepository(
+    private val appContext: Context,
     private val artistProfileDao: ArtistProfileDao
 ) {
     private val inFlightLock = Mutex()
     private val inFlightKeys = HashSet<String>()
+    private val networkGate = Semaphore(3)
 
     companion object {
         private const val HIT_TTL_MS = 30L * 24L * 60L * 60L * 1000L
         private const val MISS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+        private const val ART_DIR_NAME = "artist_art"
+
+        private val IGNORED_ARTIST_KEYS = setOf(
+            "unknown",
+            "unknownartist",
+            "variousartists",
+            "various"
+        )
+
+        fun isIgnoredArtistName(name: String): Boolean {
+            val cleaned = name.trim()
+            if (cleaned.isBlank() || cleaned.startsWith("<")) return true
+            val key = OpenSourceAppleArtistPortraitProvider.normalizeIdentityKey(cleaned)
+            return key.isBlank() || key in IGNORED_ARTIST_KEYS
+        }
+
+        private fun hashCanonicalKey(canonicalKey: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(canonicalKey.toByteArray(Charsets.UTF_8))
+            return bytes.take(12).joinToString("") { "%02x".format(it) }
+        }
+
+        private fun artDir(context: Context): File =
+            File(context.applicationContext.filesDir, ART_DIR_NAME).apply { mkdirs() }
+
+        private fun portraitFileFor(context: Context, canonicalKey: String): File =
+            File(artDir(context), "${hashCanonicalKey(canonicalKey)}_portrait.jpg")
+
+        private fun backdropFileFor(context: Context, canonicalKey: String): File =
+            File(artDir(context), "${hashCanonicalKey(canonicalKey)}_backdrop.jpg")
+
+        /**
+         * Returns the best available portrait URI for an artist (preferring the offline-cached local file).
+         */
+        fun resolvePortraitUri(record: ArtistArtworkRecordEntity?): String {
+            if (record == null) return ""
+            val local = record.localFileUri
+            if (local.startsWith("file://")) {
+                val path = runCatching { Uri.parse(local).path }.getOrNull()
+                if (!path.isNullOrBlank()) {
+                    val f = File(path)
+                    if (f.exists() && f.length() > 512L) return local
+                }
+            }
+            return record.originalUrl.takeIf { it.startsWith("https://") || it.startsWith("file://") }.orEmpty()
+        }
+
+        /**
+         * Returns the best available hero backdrop URI for an artist landing page
+         * (preferring the dedicated offline backdrop file, then portrait local file, then remote URL).
+         */
+        fun resolveBackdropUri(context: Context, record: ArtistArtworkRecordEntity?): String {
+            if (record == null) return ""
+            val backdropFile = backdropFileFor(context, record.canonicalKey)
+            if (backdropFile.exists() && backdropFile.length() > 512L) {
+                return Uri.fromFile(backdropFile).toString()
+            }
+            return resolvePortraitUri(record)
+        }
     }
 
     suspend fun ensureArtistEnriched(
@@ -44,7 +111,7 @@ class ArtistEnrichmentRepository(
         forceRefresh: Boolean = false
     ) = withContext(Dispatchers.IO) {
         val cleanName = artistName.trim()
-        if (cleanName.isBlank() || cleanName.equals("Unknown Artist", ignoreCase = true)) return@withContext
+        if (isIgnoredArtistName(cleanName)) return@withContext
         val canonicalKey = ArtistMetadataParser.normalizeKey(cleanName)
         if (canonicalKey.isBlank()) return@withContext
 
@@ -52,127 +119,191 @@ class ArtistEnrichmentRepository(
         val existingProfile = artistProfileDao.getProfile(canonicalKey)
         val existingArt = artistProfileDao.getArtworkRecord(canonicalKey)
 
+        val localFileValid = existingArt?.localFileUri?.let { uri ->
+            uri.startsWith("file://") && runCatching {
+                val p = Uri.parse(uri).path
+                !p.isNullOrBlank() && File(p).let { it.exists() && it.length() > 512L }
+            }.getOrDefault(false)
+        } ?: false
+
         if (!forceRefresh && existingProfile != null) {
-            val hasData = existingProfile.shortBio.isNotBlank() || !existingArt?.originalUrl.isNullOrBlank()
+            val hasRemoteArt = !existingArt?.originalUrl.isNullOrBlank()
+            val hasData = existingProfile.shortBio.isNotBlank() || hasRemoteArt || localFileValid
             val age = now - existingProfile.lastAttemptedAt
             val ttl = if (hasData) HIT_TTL_MS else MISS_TTL_MS
-            if (age in 0L..ttl) return@withContext
+            // If we already have fresh data AND either local portrait is cached or there was no portrait URL to download, return immediately.
+            if (age in 0L..ttl && (localFileValid || !hasRemoteArt)) return@withContext
         }
 
         val acquired = inFlightLock.withLock { inFlightKeys.add(canonicalKey) }
         if (!acquired) return@withContext
 
         try {
-            val localProofs = HashSet<String>().apply {
-                localTrackTitles.forEach { OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(it).takeIf { k -> k.isNotEmpty() }?.let(::add) }
-                localAlbumTitles.forEach { OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(it).takeIf { k -> k.isNotEmpty() }?.let(::add) }
-            }
+            networkGate.withPermit {
+                val localProofs = HashSet<String>().apply {
+                    localTrackTitles.forEach { OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(it).takeIf { k -> k.isNotEmpty() }?.let(::add) }
+                    localAlbumTitles.forEach { OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(it).takeIf { k -> k.isNotEmpty() }?.let(::add) }
+                }
 
-            // 1. Resolve verified portrait (Open-Source Apple Tier 1 -> Deezer Tier 2)
-            var portraitUrl = existingArt?.originalUrl.orEmpty()
-            var portraitProvider = existingArt?.providerId.orEmpty()
-            var portraitSourcePage = existingArt?.sourcePageUrl.orEmpty()
-            var portraitW = existingArt?.widthPx ?: 0
-            var portraitH = existingArt?.heightPx ?: 0
-            var canonicalDisplayName = existingProfile?.displayName?.ifBlank { cleanName } ?: cleanName
+                // 1. Resolve verified portrait & backdrop (Open-Source Apple Tier 1 -> Deezer Tier 2)
+                var portraitUrl = if (forceRefresh) "" else existingArt?.originalUrl.orEmpty()
+                var backdropUrl = ""
+                var portraitProvider = if (forceRefresh) "" else existingArt?.providerId.orEmpty()
+                var portraitSourcePage = if (forceRefresh) "" else existingArt?.sourcePageUrl.orEmpty()
+                var portraitW = if (forceRefresh) 0 else (existingArt?.widthPx ?: 0)
+                var portraitH = if (forceRefresh) 0 else (existingArt?.heightPx ?: 0)
+                var canonicalDisplayName = existingProfile?.displayName?.ifBlank { cleanName } ?: cleanName
 
-            if (forceRefresh || portraitUrl.isBlank()) {
-                // Tier 1: Flag-gated open-source Apple portrait provider
-                if (BuildConfig.ENABLE_OPEN_SOURCE_ARTIST_SCRAPE) {
-                    val apple = OpenSourceAppleArtistPortraitProvider.fetchVerifiedPortrait(
-                        artistName = cleanName,
-                        localTrackTitles = localTrackTitles,
-                        localAlbumTitles = localAlbumTitles
-                    )
-                    if (apple != null) {
-                        portraitUrl = apple.imageUrl
-                        portraitProvider = "apple_public_oss"
-                        portraitSourcePage = apple.sourcePageUrl
-                        portraitW = apple.widthPx
-                        portraitH = apple.heightPx
-                        canonicalDisplayName = apple.canonicalName
+                if (forceRefresh || portraitUrl.isBlank()) {
+                    // Tier 1: Flag-gated open-source Apple portrait & backdrop provider
+                    if (BuildConfig.ENABLE_OPEN_SOURCE_ARTIST_SCRAPE) {
+                        val apple = OpenSourceAppleArtistPortraitProvider.fetchVerifiedPortrait(
+                            artistName = cleanName,
+                            localTrackTitles = localTrackTitles,
+                            localAlbumTitles = localAlbumTitles
+                        )
+                        if (apple != null) {
+                            portraitUrl = apple.portraitUrl
+                            backdropUrl = apple.backdropUrl
+                            portraitProvider = "apple_public_oss"
+                            portraitSourcePage = apple.sourcePageUrl
+                            portraitW = apple.widthPx
+                            portraitH = apple.heightPx
+                            canonicalDisplayName = apple.canonicalName
+                        }
+                    }
+
+                    // Tier 2: Play-Store-safe Deezer public artist API with top-track proof check
+                    if (portraitUrl.isBlank()) {
+                        val deezer = fetchVerifiedDeezerPortrait(cleanName, localProofs)
+                        if (deezer != null) {
+                            portraitUrl = deezer.imageUrl
+                            backdropUrl = deezer.imageUrl
+                            portraitProvider = "deezer_public"
+                            portraitSourcePage = deezer.sourcePageUrl
+                            portraitW = 1000
+                            portraitH = 1000
+                            if (deezer.canonicalName.isNotBlank()) canonicalDisplayName = deezer.canonicalName
+                        }
                     }
                 }
 
-                // Tier 2: Play-Store-safe Deezer public artist API with top-track proof check
-                if (portraitUrl.isBlank()) {
-                    val deezer = fetchVerifiedDeezerPortrait(cleanName, localProofs)
-                    if (deezer != null) {
-                        portraitUrl = deezer.imageUrl
-                        portraitProvider = "deezer_public"
-                        portraitSourcePage = deezer.sourcePageUrl
-                        portraitW = 1000
-                        portraitH = 1000
-                        if (deezer.canonicalName.isNotBlank()) canonicalDisplayName = deezer.canonicalName
+                // 2. Resolve verified artist bio (MusicBrainz -> Wikidata -> Wikipedia REST Summary)
+                var shortBio = if (forceRefresh) "" else existingProfile?.shortBio.orEmpty()
+                var fullBio = if (forceRefresh) "" else existingProfile?.fullBio.orEmpty()
+                var bioSource = if (forceRefresh) "" else existingProfile?.bioSource.orEmpty()
+                var mbid = existingProfile?.musicBrainzId.orEmpty()
+                var wikidataId = existingProfile?.wikidataId.orEmpty()
+
+                if (forceRefresh || shortBio.isBlank() || portraitUrl.isBlank()) {
+                    val mbBio = fetchVerifiedMusicBrainzWikiBio(cleanName, localProofs)
+                    if (mbBio != null) {
+                        if (mbBio.mbid.isNotBlank()) mbid = mbBio.mbid
+                        if (mbBio.wikidataId.isNotBlank()) wikidataId = mbBio.wikidataId
+                        if (mbBio.shortBio.isNotBlank()) {
+                            shortBio = mbBio.shortBio
+                            fullBio = mbBio.fullBio.ifBlank { mbBio.shortBio }
+                            bioSource = "Wikipedia"
+                        }
+                        // Tier 3 portrait fallback from Wikipedia/Wikimedia thumbnail if Tier 1 & 2 missed
+                        if (portraitUrl.isBlank() && mbBio.thumbnailUrl.isNotBlank()) {
+                            portraitUrl = mbBio.thumbnailUrl
+                            backdropUrl = mbBio.thumbnailUrl
+                            portraitProvider = "wikimedia_summary"
+                            portraitSourcePage = mbBio.wikipediaUrl
+                            portraitW = 800
+                            portraitH = 800
+                        }
                     }
                 }
-            }
 
-            // 2. Resolve verified artist bio (MusicBrainz -> Wikidata -> Wikipedia REST Summary)
-            var shortBio = existingProfile?.shortBio.orEmpty()
-            var fullBio = existingProfile?.fullBio.orEmpty()
-            var bioSource = existingProfile?.bioSource.orEmpty()
-            var mbid = existingProfile?.musicBrainzId.orEmpty()
-            var wikidataId = existingProfile?.wikidataId.orEmpty()
-
-            if (forceRefresh || shortBio.isBlank() || portraitUrl.isBlank()) {
-                val mbBio = fetchVerifiedMusicBrainzWikiBio(cleanName, localProofs)
-                if (mbBio != null) {
-                    if (mbBio.mbid.isNotBlank()) mbid = mbBio.mbid
-                    if (mbBio.wikidataId.isNotBlank()) wikidataId = mbBio.wikidataId
-                    if (mbBio.shortBio.isNotBlank()) {
-                        shortBio = mbBio.shortBio
-                        fullBio = mbBio.fullBio.ifBlank { mbBio.shortBio }
-                        bioSource = "Wikipedia"
-                    }
-                    // Tier 3 portrait fallback from Wikipedia/Wikimedia thumbnail if Tier 1 & 2 missed
-                    if (portraitUrl.isBlank() && mbBio.thumbnailUrl.isNotBlank()) {
-                        portraitUrl = mbBio.thumbnailUrl
-                        portraitProvider = "wikimedia_summary"
-                        portraitSourcePage = mbBio.wikipediaUrl
-                        portraitW = 800
-                        portraitH = 800
+                // 3. Offline-first local caching of portrait & backdrop images
+                var cachedPortraitUri = if (localFileValid && !forceRefresh) existingArt?.localFileUri.orEmpty() else ""
+                if (portraitUrl.isNotBlank() && (forceRefresh || cachedPortraitUri.isBlank())) {
+                    val targetFile = portraitFileFor(appContext, canonicalKey)
+                    if (downloadImageToFile(portraitUrl, targetFile)) {
+                        cachedPortraitUri = Uri.fromFile(targetFile).toString()
                     }
                 }
-            }
+                if (backdropUrl.isNotBlank() && backdropUrl != portraitUrl) {
+                    val backdropFile = backdropFileFor(appContext, canonicalKey)
+                    if (forceRefresh || !backdropFile.exists() || backdropFile.length() <= 512L) {
+                        downloadImageToFile(backdropUrl, backdropFile)
+                    }
+                }
 
-            val succeeded = portraitUrl.isNotBlank() || shortBio.isNotBlank()
-            val updatedProfile = (existingProfile ?: ArtistProfileEntity(
-                canonicalKey = canonicalKey,
-                displayName = canonicalDisplayName
-            )).copy(
-                displayName = canonicalDisplayName,
-                musicBrainzId = mbid,
-                wikidataId = wikidataId,
-                shortBio = shortBio,
-                fullBio = fullBio,
-                bioSource = bioSource,
-                bioAttribution = if (bioSource == "Wikipedia") "CC BY-SA 4.0 · Wikipedia" else "",
-                bioRetrievedAt = if (shortBio.isNotBlank()) now else existingProfile?.bioRetrievedAt ?: 0L,
-                identityConfidence = if (succeeded) "CATALOGUE_VERIFIED" else "UNRESOLVED",
-                identitySource = portraitProvider.ifBlank { bioSource },
-                lastAttemptedAt = now,
-                lastSuccessfulAt = if (succeeded) now else existingProfile?.lastSuccessfulAt ?: 0L,
-                consecutiveFailures = if (succeeded) 0 else (existingProfile?.consecutiveFailures ?: 0) + 1,
-                nextRetryAfterAt = now + if (succeeded) HIT_TTL_MS else MISS_TTL_MS
-            )
-            artistProfileDao.upsertProfile(updatedProfile)
-
-            if (portraitUrl.isNotBlank()) {
-                val updatedArt = (existingArt ?: ArtistArtworkRecordEntity(canonicalKey = canonicalKey)).copy(
-                    providerId = portraitProvider,
-                    originalUrl = portraitUrl,
-                    sourcePageUrl = portraitSourcePage,
-                    rightsClass = if (portraitProvider == "apple_public_oss") "OSS_RUNTIME_ONLY" else "PUBLIC_API",
-                    widthPx = portraitW,
-                    heightPx = portraitH,
-                    verifiedAt = now,
-                    expiresAt = now + HIT_TTL_MS
+                val succeeded = portraitUrl.isNotBlank() || shortBio.isNotBlank()
+                val updatedProfile = (existingProfile ?: ArtistProfileEntity(
+                    canonicalKey = canonicalKey,
+                    displayName = canonicalDisplayName
+                )).copy(
+                    displayName = canonicalDisplayName,
+                    musicBrainzId = mbid,
+                    wikidataId = wikidataId,
+                    shortBio = shortBio,
+                    fullBio = fullBio,
+                    bioSource = bioSource,
+                    bioAttribution = if (bioSource == "Wikipedia") "CC BY-SA 4.0 · Wikipedia" else "",
+                    bioRetrievedAt = if (shortBio.isNotBlank()) now else existingProfile?.bioRetrievedAt ?: 0L,
+                    identityConfidence = if (succeeded) "CATALOGUE_VERIFIED" else "UNRESOLVED",
+                    identitySource = portraitProvider.ifBlank { bioSource },
+                    lastAttemptedAt = now,
+                    lastSuccessfulAt = if (succeeded) now else existingProfile?.lastSuccessfulAt ?: 0L,
+                    consecutiveFailures = if (succeeded) 0 else (existingProfile?.consecutiveFailures ?: 0) + 1,
+                    nextRetryAfterAt = now + if (succeeded) HIT_TTL_MS else MISS_TTL_MS
                 )
-                artistProfileDao.upsertArtworkRecord(updatedArt)
+                artistProfileDao.upsertProfile(updatedProfile)
+
+                if (portraitUrl.isNotBlank() || cachedPortraitUri.isNotBlank()) {
+                    val updatedArt = (existingArt ?: ArtistArtworkRecordEntity(canonicalKey = canonicalKey)).copy(
+                        providerId = portraitProvider.ifBlank { existingArt?.providerId.orEmpty() },
+                        localFileUri = cachedPortraitUri,
+                        originalUrl = portraitUrl,
+                        sourcePageUrl = portraitSourcePage,
+                        rightsClass = if (portraitProvider == "apple_public_oss") "OSS_RUNTIME_ONLY" else "PUBLIC_API",
+                        widthPx = portraitW,
+                        heightPx = portraitH,
+                        verifiedAt = now,
+                        expiresAt = now + HIT_TTL_MS
+                    )
+                    artistProfileDao.upsertArtworkRecord(updatedArt)
+                }
             }
         } finally {
             inFlightLock.withLock { inFlightKeys.remove(canonicalKey) }
+        }
+    }
+
+    private fun downloadImageToFile(urlString: String, targetFile: File): Boolean {
+        if (!urlString.startsWith("https://")) return false
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 12000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "VinChord/${BuildConfig.VERSION_NAME} (Android)")
+                setRequestProperty("Accept", "image/*,*/*;q=0.8")
+            }
+            if (conn.responseCode !in 200..299) return false
+            val tmp = File(targetFile.parentFile, "${targetFile.name}.tmp")
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (tmp.length() > 512L) {
+                if (targetFile.exists()) targetFile.delete()
+                tmp.renameTo(targetFile)
+            } else {
+                tmp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -190,27 +321,35 @@ class ArtistEnrichmentRepository(
         if (targetKey.isEmpty()) return null
         return runCatching {
             val encoded = URLEncoder.encode(artistName, "UTF-8")
-            val body = httpGet("https://api.deezer.com/search/artist?q=$encoded&limit=5") ?: return null
+            val body = httpGet("https://api.deezer.com/search/artist?q=$encoded&limit=6") ?: return null
             val data = JSONObject(body).optJSONArray("data") ?: return null
+
+            data class Candidate(val id: Long, val name: String, val pic: String, val link: String)
+            val exactCandidates = ArrayList<Candidate>()
             for (i in 0 until data.length()) {
                 val item = data.optJSONObject(i) ?: continue
                 val name = item.optString("name").trim()
                 if (OpenSourceAppleArtistPortraitProvider.normalizeIdentityKey(name) != targetKey) continue
                 val id = item.optLong("id", -1L)
                 if (id <= 0L) continue
-
-                // Catalogue-proof verification via Deezer top tracks when local titles exist
-                if (localProofs.isNotEmpty() && !deezerArtistSharesTitle(id, localProofs)) continue
-
                 val pic = item.optString("picture_xl")
                     .ifBlank { item.optString("picture_big") }
-                if (pic.startsWith("https://") && !pic.contains("images/artist//")) {
-                    return DeezerPortrait(
-                        imageUrl = pic,
-                        sourcePageUrl = item.optString("link"),
-                        canonicalName = name
-                    )
+                if (!pic.startsWith("https://") || pic.contains("images/artist//")) continue
+                exactCandidates.add(Candidate(id, name, pic, item.optString("link")))
+            }
+            if (exactCandidates.isEmpty()) return null
+
+            if (localProofs.isNotEmpty()) {
+                for (cand in exactCandidates) {
+                    if (deezerArtistSharesTitle(cand.id, localProofs)) {
+                        return DeezerPortrait(cand.pic, cand.link, cand.name)
+                    }
                 }
+            }
+            // Accept single unambiguous exact-name match on Deezer (e.g. featured playback singers)
+            if (exactCandidates.size == 1) {
+                val only = exactCandidates.first()
+                return DeezerPortrait(only.pic, only.link, only.name)
             }
             null
         }.getOrNull()
@@ -225,7 +364,9 @@ class ArtistEnrichmentRepository(
             val aKey = OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(
                 track.optJSONObject("album")?.optString("title").orEmpty()
             )
-            if ((tKey.isNotEmpty() && tKey in localProofs) || (aKey.isNotEmpty() && aKey in localProofs)) {
+            if (OpenSourceAppleArtistPortraitProvider.matchesAnyProof(tKey, localProofs) ||
+                OpenSourceAppleArtistPortraitProvider.matchesAnyProof(aKey, localProofs)
+            ) {
                 return true
             }
         }
@@ -334,7 +475,7 @@ class ArtistEnrichmentRepository(
         for (i in 0 until groups.length()) {
             val rg = groups.optJSONObject(i) ?: continue
             val key = OpenSourceAppleArtistPortraitProvider.normalizeTitleKey(rg.optString("title"))
-            if (key.isNotEmpty() && key in localProofs) return true
+            if (OpenSourceAppleArtistPortraitProvider.matchesAnyProof(key, localProofs)) return true
         }
         return false
     }
