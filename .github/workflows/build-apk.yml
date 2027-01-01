@@ -38,6 +38,10 @@ jobs:
     if: github.ref == 'refs/heads/migration/source-folder-build-312'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      source_sha: ${{ steps.source.outputs.source_sha }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      version_name: ${{ steps.meta.outputs.version_name }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -374,3 +378,77 @@ jobs:
           tag="vinchord-build-$VERSION_CODE"
           git tag -a "$tag" -m "VinChord successful release build $VERSION_CODE"
           git push origin "refs/tags/$tag"
+
+  sync-source-to-main:
+    name: Sync verified source to main
+    needs: release
+    if: needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main storefront
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Checkout exact source used for the verified build
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release.outputs.source_sha }}
+          path: source
+          fetch-depth: 1
+
+      - name: Validate version and sync only VinChord-Source
+        env:
+          VERSION_CODE: ${{ needs.release.outputs.version_code }}
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "source/VinChord-Source/app/build.gradle.kts"
+          test -s "main/VinChord-Source/app/build.gradle.kts"
+
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+
+          def version(path):
+              text=Path(path).read_text()
+              def get(pattern):
+                  m=re.search(pattern,text,re.M)
+                  if not m:
+                      raise SystemExit(f"Could not read version from {path}")
+                  return m.group(1)
+              app=get(r'^\\s*applicationId\\s*=\\s*"([^"]+)"')
+              code=int(get(r'^\\s*versionCode\\s*=\\s*(\\d+)'))
+              name=get(r'^\\s*versionName\\s*=\\s*"([^"]+)"')
+              if app != "com.vinchord.player":
+                  raise SystemExit(f"Unexpected applicationId in {path}: {app}")
+              return code,name
+
+          new_code,new_name=version("source/VinChord-Source/app/build.gradle.kts")
+          expected_code=int(os.environ["VERSION_CODE"])
+          expected_name=os.environ["VERSION_NAME"]
+          if (new_code,new_name)!=(expected_code,expected_name):
+              raise SystemExit("Checked-out source version does not match the verified build metadata.")
+
+          old_code,old_name=version("main/VinChord-Source/app/build.gradle.kts")
+          if new_code <= old_code:
+              raise SystemExit(f"Refusing to overwrite main build {old_code} ({old_name}) with non-newer build {new_code} ({new_name}).")
+          print(f"Syncing source build {new_code} ({new_name}) over main build {old_code} ({old_name}).")
+          PY
+
+          rsync -a --delete source/VinChord-Source/ main/VinChord-Source/
+          git -C main add -A -- VinChord-Source
+          if git -C main diff --cached --quiet; then
+            echo "::error::Source sync produced no changes; refusing to create an empty sync commit."
+            exit 1
+          fi
+          git -C main config user.name "github-actions[bot]"
+          git -C main config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C main commit -m "Sync VinChord ${VERSION_NAME} source (build ${VERSION_CODE})"
+          git -C main push origin HEAD:main
+
