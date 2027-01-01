@@ -423,7 +423,7 @@ jobs:
                       raise SystemExit(f"Could not read version from {path}")
                   return m.group(1)
               app=get(r'^\s*applicationId\s*=\s*"([^"]+)"')
-              code=int(get(r'^\s*versionCode\s*=\s*(\\d+)'))
+              code=int(get(r'^\s*versionCode\s*=\s*(\d+)'))
               name=get(r'^\s*versionName\s*=\s*"([^"]+)"')
               if app != "com.vinchord.player":
                   raise SystemExit(f"Unexpected applicationId in {path}: {app}")
