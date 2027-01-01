@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -201,7 +202,7 @@ fun UpdateAvailableDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = { onDismiss(manifest.versionCode) }) {
+                    TextButton(onClick = { onDismiss(manifest.versionCode) }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Later (continue in background)")
                     }
                 }
@@ -256,7 +257,7 @@ fun UpdateAvailableDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Later", fontWeight = FontWeight.SemiBold)
                     }
@@ -270,7 +271,7 @@ fun UpdateAvailableDialog(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.35f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.InstallMobile,
@@ -298,7 +299,7 @@ fun UpdateAvailableDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Later", fontWeight = FontWeight.SemiBold)
                     }
@@ -311,7 +312,7 @@ fun UpdateAvailableDialog(
                         ),
                         modifier = Modifier
                             .weight(1.35f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Download,
@@ -334,7 +335,7 @@ fun UpdateAvailableDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Later", fontWeight = FontWeight.SemiBold)
                     }
@@ -348,7 +349,7 @@ fun UpdateAvailableDialog(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1.35f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 44.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Download,

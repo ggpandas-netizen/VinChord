@@ -74,6 +74,9 @@ import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.data.local.TrackEntity
 import androidx.compose.runtime.CompositionLocalProvider
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
+import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.RefreshRateManager
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import coil3.compose.AsyncImage
@@ -215,12 +218,14 @@ fun FrostedGlassDialog(
                     .padding(horizontal = 18.dp, vertical = 24.dp),
                 contentAlignment = alignment
             ) {
-                Surface(
+                QuietGlassSurface(
                     shape = RoundedCornerShape(26.dp),
-                    color = glassFill,
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    border = BorderStroke(0.85.dp, glassBorder),
+                    tintColor = glassFill,
+                    fallbackColor = glassFill,
+                    borderColor = glassBorder,
+                    borderWidth = 0.85.dp,
                     shadowElevation = 16.dp,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(
@@ -237,6 +242,50 @@ fun FrostedGlassDialog(
                         content = content
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Drop-in replacement for Material3 AlertDialog that renders inside [FrostedGlassDialog]
+ * so every modal prompt across VinChord honors Frosted Glass and kyant0 Liquid Glass textures.
+ */
+@Composable
+fun FrostedAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null
+) {
+    FrostedGlassDialog(onDismissRequest = onDismissRequest) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (title != null) {
+                androidx.compose.material3.ProvideTextStyle(
+                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                ) {
+                    title()
+                }
+            }
+            if (text != null) {
+                androidx.compose.material3.ProvideTextStyle(
+                    MaterialTheme.typography.bodyMedium
+                ) {
+                    text()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dismissButton?.invoke()
+                confirmButton()
             }
         }
     }
@@ -435,7 +484,7 @@ fun AddToPlaylistDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { creatingNew = false }) { Text("Back") }
+                TextButton(onClick = { creatingNew = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Back") }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
@@ -445,7 +494,7 @@ fun AddToPlaylistDialog(
                             onDismiss()
                         }
                     },
-                    enabled = newName.isNotBlank()
+                    enabled = newName.isNotBlank(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Create & Add")
                 }
@@ -455,7 +504,7 @@ fun AddToPlaylistDialog(
                 OutlinedButton(
                     onClick = { creatingNew = true },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -503,7 +552,7 @@ fun AddToPlaylistDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
             }
         }
     }
@@ -540,7 +589,7 @@ fun TrackDeleteConfirmDialog(
                 onDismiss()
             },
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
         ) {
             Text("Remove from Library Only")
         }
@@ -557,7 +606,7 @@ fun TrackDeleteConfirmDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     }
 }

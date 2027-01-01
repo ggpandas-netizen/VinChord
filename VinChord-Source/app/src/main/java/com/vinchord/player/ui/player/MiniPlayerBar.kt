@@ -1,4 +1,5 @@
 package com.vinchord.player.ui.player
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
 import kotlinx.coroutines.flow.StateFlow
@@ -215,10 +216,10 @@ fun MiniPlayerBar(
                         totalDragY += dragAmount.y
 
                         if (gestureLock == MiniGestureLock.NONE) {
-                            if (abs(totalDragX) > horizontalThresholdPx && abs(totalDragX) > abs(totalDragY) * 1.85f) {
+                            if (abs(totalDragX) > horizontalThresholdPx && abs(totalDragX) > abs(totalDragY) * 1.35f) {
                                 gestureLock = MiniGestureLock.HORIZONTAL_SCRUB
                                 if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (totalDragY < -verticalStartThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.6f) {
+                            } else if (totalDragY < -verticalStartThresholdPx && abs(totalDragY) > abs(totalDragX) * 1.25f) {
                                 gestureLock = MiniGestureLock.VERTICAL_EXPAND
                             }
                         }
@@ -381,7 +382,7 @@ fun MiniPlayerBar(
                 } else {
                     miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next",

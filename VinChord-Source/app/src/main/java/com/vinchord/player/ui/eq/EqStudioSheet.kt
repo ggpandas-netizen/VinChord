@@ -1,5 +1,20 @@
 package com.vinchord.player.ui.eq
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
+import com.vinchord.player.ui.theme.RefreshRateManager
+import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.CompositionLocalProvider
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.activity.result.contract.ActivityResultContracts
@@ -225,12 +240,28 @@ fun EqStudioDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val eqDialogView = LocalView.current
+        LaunchedEffect(eqDialogView) {
+            (eqDialogView.parent as? DialogWindowProvider)?.window?.let { win ->
+                RefreshRateManager.applyToWindow(win)
+            }
+        }
+        val eqHazeState = remember { HazeState() }
+        val eqLiquidBackdrop = rememberLayerBackdrop()
+        val isEqGlass = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        CompositionLocalProvider(
+            LocalQuietGlassHazeState provides eqHazeState,
+            LocalLiquidGlassBackdrop provides if (isEqGlass) eqLiquidBackdrop else null
+        ) {
         Surface(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
                 .fillMaxSize()
                 .vinylSpringPopIn(initialScale = 0.96f)
+                .hazeSource(state = eqHazeState)
+                .then(if (isEqGlass) Modifier.layerBackdrop(eqLiquidBackdrop) else Modifier)
         ) {
             Column(
                 modifier = Modifier
@@ -264,7 +295,7 @@ fun EqStudioDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(Icons.Default.Close, contentDescription = "Close EQ Studio")
                         }
                     }
@@ -406,7 +437,7 @@ fun EqStudioDialog(
                                             statusBanner = "Switched to 64-bit DSP · EQ Studio is now live"
                                         }
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     Text("Switch to 64-bit DSP Mode")
                                 }
@@ -438,7 +469,7 @@ fun EqStudioDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(msg, style = MaterialTheme.typography.labelMedium, color = accent, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { statusBanner = null }, modifier = Modifier.size(22.dp)) {
+                                IconButton(onClick = { statusBanner = null }, modifier = Modifier.size(22.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = accent, modifier = Modifier.size(14.dp))
                                 }
                             }
@@ -484,13 +515,13 @@ fun EqStudioDialog(
                                             )
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            IconButton(onClick = { repo.resetActiveToFlat(); statusBanner = "Reset EQ to Flat (0.0 dB)" }, enabled = interactive) {
+                                            IconButton(onClick = { repo.resetActiveToFlat(); statusBanner = "Reset EQ to Flat (0.0 dB)" }, enabled = interactive, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.Refresh, contentDescription = "Reset")
                                             }
                                             IconButton(onClick = {
                                                 savePresetName = if (preset.isFactory) "${preset.name} Custom" else preset.name
                                                 showSavePresetDialog = true
-                                            }) {
+                                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.Save, contentDescription = "Save Preset")
                                             }
                                         }
@@ -554,7 +585,7 @@ fun EqStudioDialog(
                                                 onClick = {
                                                     repo.updateLivePreset(preset.copy(preampDb = recPreamp))
                                                     statusBanner = "Auto-Headroom applied (${String.format(Locale.US, "%+.1f dB", recPreamp)})"
-                                                }
+                                                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 Text("Auto-Trim")
                                             }
@@ -728,7 +759,7 @@ fun EqStudioDialog(
                                                         val next = preset.parametricFilters + EqPresetFilter(1000.0, 0.0, 1.0, BiquadFilterType.PEAKING, true)
                                                         repo.updateLivePreset(preset.copy(parametricFilters = next))
                                                     },
-                                                    enabled = interactive && preset.parametricFilters.size < 20
+                                                    enabled = interactive && preset.parametricFilters.size < 20, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                                 ) {
                                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(4.dp))
@@ -780,7 +811,7 @@ fun EqStudioDialog(
                                                                 val next = preset.parametricFilters.toMutableList().apply { removeAt(idx) }
                                                                 repo.updateLivePreset(preset.copy(parametricFilters = next))
                                                             },
-                                                            modifier = Modifier.size(28.dp)
+                                                            modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                                         ) {
                                                             Icon(Icons.Default.DeleteOutline, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
                                                         }
@@ -875,7 +906,7 @@ fun EqStudioDialog(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            IconButton(onClick = { repo.toggleFavourite(p.id) }, modifier = Modifier.size(32.dp)) {
+                                            IconButton(onClick = { repo.toggleFavourite(p.id) }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(
                                                     imageVector = if (p.isFavourite) Icons.Default.Star else Icons.Default.StarBorder,
                                                     contentDescription = "Favourite",
@@ -883,11 +914,11 @@ fun EqStudioDialog(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
-                                            IconButton(onClick = { repo.duplicatePreset(p); statusBanner = "Duplicated ${p.name}" }, modifier = Modifier.size(32.dp)) {
+                                            IconButton(onClick = { repo.duplicatePreset(p); statusBanner = "Duplicated ${p.name}" }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate", modifier = Modifier.size(16.dp))
                                             }
                                             if (!p.isFactory) {
-                                                IconButton(onClick = { repo.deletePreset(p.id); statusBanner = "Deleted ${p.name}" }, modifier = Modifier.size(32.dp)) {
+                                                IconButton(onClick = { repo.deletePreset(p.id); statusBanner = "Deleted ${p.name}" }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", modifier = Modifier.size(17.dp))
                                                 }
                                             }
@@ -900,7 +931,7 @@ fun EqStudioDialog(
                             }
                             OutlinedButton(
                                 onClick = { repo.restoreFactoryPresets(); statusBanner = "Restored factory presets" },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Restore Factory Presets")
                             }
@@ -924,7 +955,7 @@ fun EqStudioDialog(
                                     )
                                     OutlinedButton(
                                         onClick = { importLauncher.launch(arrayOf("*/*")) },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
@@ -959,7 +990,7 @@ fun EqStudioDialog(
                                     Text("File preview: $safeFileName", style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     OutlinedButton(
                                         onClick = { exportLauncher.launch(safeFileName) },
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
@@ -1002,7 +1033,7 @@ fun EqStudioDialog(
                                             onClick = {
                                                 repo.commitImportedPreset(suggestedEntry.toEqPreset(), activateImmediately = true)
                                                 statusBanner = "Applied AutoEQ: ${suggestedEntry.displayName}"
-                                            }
+                                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Apply")
                                         }
@@ -1091,7 +1122,7 @@ fun EqStudioDialog(
                                                     onClick = {
                                                         repo.commitImportedPreset(entry.toEqPreset(), activateImmediately = true)
                                                         statusBanner = "Applied AutoEQ: ${entry.displayName}"
-                                                    }
+                                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                                 ) {
                                                     Text("Apply")
                                                 }
@@ -1117,7 +1148,7 @@ fun EqStudioDialog(
                                     hpNotes = ""
                                     showAddHeadphoneDialog = true
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Icon(Icons.Default.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -1171,7 +1202,7 @@ fun EqStudioDialog(
                                                     checked = prof.autoSwitchEnabled,
                                                     onCheckedChange = { auto -> repo.saveHeadphoneProfile(prof.copy(autoSwitchEnabled = auto)) }
                                                 )
-                                                IconButton(onClick = { repo.deleteHeadphoneProfile(prof.id) }, modifier = Modifier.size(30.dp)) {
+                                                IconButton(onClick = { repo.deleteHeadphoneProfile(prof.id) }, modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete profile", modifier = Modifier.size(17.dp))
                                                 }
                                             }
@@ -1187,11 +1218,12 @@ fun EqStudioDialog(
                 }
             }
         }
+        }
     }
 
     // Save Preset Dialog
     if (showSavePresetDialog) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showSavePresetDialog = false },
             title = { Text("Save EQ Preset") },
             text = {
@@ -1207,16 +1239,16 @@ fun EqStudioDialog(
                     repo.saveAsNewPreset(savePresetName)
                     showSavePresetDialog = false
                     statusBanner = "Saved \"$savePresetName\" to My Presets"
-                }) { Text("Save") }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showSavePresetDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") } }
         )
     }
 
     // Import Confirmation / Error Dialog
     val imp = pendingImport
     if (imp != null) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text(if (imp is EqImportOutcome.Success) "Confirm EQ Import" else "Import Failed") },
             text = {
@@ -1248,14 +1280,14 @@ fun EqStudioDialog(
                         pendingImport = null
                         activeTab = EqStudioTab.EQUALIZER
                         statusBanner = "Imported & applied \"$importEditName\""
-                    }) { Text("Import & Apply") }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Import & Apply") }
                 } else {
-                    TextButton(onClick = { pendingImport = null }) { Text("OK") }
+                    TextButton(onClick = { pendingImport = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("OK") }
                 }
             },
             dismissButton = {
                 if (imp is EqImportOutcome.Success) {
-                    TextButton(onClick = { pendingImport = null }) { Text("Cancel") }
+                    TextButton(onClick = { pendingImport = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
                 }
             }
         )
@@ -1263,7 +1295,7 @@ fun EqStudioDialog(
 
     // Add Headphone Profile Dialog
     if (showAddHeadphoneDialog) {
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showAddHeadphoneDialog = false },
             title = { Text("New Headphone Profile") },
             text = {
@@ -1297,9 +1329,9 @@ fun EqStudioDialog(
                         showAddHeadphoneDialog = false
                         statusBanner = "Saved headphone profile"
                     }
-                }) { Text("Save Profile") }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Save Profile") }
             },
-            dismissButton = { TextButton(onClick = { showAddHeadphoneDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAddHeadphoneDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") } }
         )
     }
 }

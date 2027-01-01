@@ -1,5 +1,7 @@
 package com.vinchord.player.ui.playlists
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import com.vinchord.player.ui.player.StageShadowTextures
 import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.player.drawCachedSleeveShadow
@@ -351,7 +353,7 @@ fun PlaylistsScreen(
                     enabled = playableActiveTracks.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isDual) 8.dp else 10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(5.dp))
@@ -362,7 +364,7 @@ fun PlaylistsScreen(
                     enabled = playableActiveTracks.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isDual) 8.dp else 10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.Shuffle, null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(5.dp))
@@ -379,7 +381,7 @@ fun PlaylistsScreen(
                     Box {
                         OutlinedButton(
                             onClick = { showMixDropdown = true },
-                            contentPadding = if (isDual) PaddingValues(horizontal = 10.dp, vertical = 6.dp) else PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            contentPadding = if (isDual) PaddingValues(horizontal = 10.dp, vertical = 6.dp) else PaddingValues(horizontal = 12.dp, vertical = 10.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Icon(
                                 Icons.Default.GraphicEq,
@@ -516,19 +518,19 @@ fun PlaylistsScreen(
                 ) {
                     IconButton(
                         onClick = { addSongsTarget = selectedUserPlaylist },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add songs to playlist")
                     }
                     IconButton(
                         onClick = { editTarget = selectedUserPlaylist },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit playlist")
                     }
                     IconButton(
                         onClick = { onDeletePlaylist(selectedUserPlaylist) },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete playlist")
                     }
@@ -574,7 +576,7 @@ fun PlaylistsScreen(
                                         mixScanJob = null
                                         mixProgress = null
                                     },
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(22.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = "Cancel analysis", modifier = Modifier.size(16.dp))
                                 }
@@ -625,13 +627,13 @@ fun PlaylistsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp)
                 ) {
-                    IconButton(onClick = { addSongsTarget = selectedUserPlaylist }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { addSongsTarget = selectedUserPlaylist }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(Icons.Default.Add, contentDescription = "Add songs to playlist", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { editTarget = selectedUserPlaylist }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { editTarget = selectedUserPlaylist }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit playlist", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { onDeletePlaylist(selectedUserPlaylist) }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onDeletePlaylist(selectedUserPlaylist) }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete playlist", modifier = Modifier.size(18.dp))
                     }
                 }
@@ -776,7 +778,7 @@ fun PlaylistsScreen(
                                 )
                             }
                             if (selectedUserPlaylist != null) {
-                                IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove from playlist", modifier = Modifier.size(18.dp))
                                 }
                                 VinylDragHandle(
@@ -959,7 +961,7 @@ fun PlaylistsScreen(
                                     Text("${track.artist} · ${formatDurationMs(track.durationMs)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (selectedUserPlaylist != null) {
-                                    IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(30.dp)) {
+                                    IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove from playlist", modifier = Modifier.size(18.dp))
                                     }
                                 } else {
@@ -1028,7 +1030,7 @@ fun PlaylistsScreen(
                                         Text("${track.artist} · ${formatDurationMs(track.durationMs)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (selectedUserPlaylist != null) {
-                                        IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(30.dp)) {
+                                        IconButton(onClick = { onRemoveTrackFromPlaylist(selectedUserPlaylist.id, track.id) }, modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                             Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove from playlist", modifier = Modifier.size(18.dp))
                                         }
                                     } else {
@@ -1076,7 +1078,7 @@ fun PlaylistsScreen(
 
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { showCreateDialog = false },
             title = { Text("New Playlist Sleeve") },
             text = {
@@ -1094,11 +1096,11 @@ fun PlaylistsScreen(
                             onCreatePlaylist(name.trim())
                             showCreateDialog = false
                         }
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Create") }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCreateDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }
@@ -1106,7 +1108,7 @@ fun PlaylistsScreen(
     if (editTarget != null) {
         val target = editTarget!!
         var name by remember(target.id) { mutableStateOf(target.name) }
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { editTarget = null },
             title = { Text("Edit Playlist") },
             text = {
@@ -1123,7 +1125,7 @@ fun PlaylistsScreen(
                             onPickPlaylistCover(target)
                             editTarget = null
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1138,11 +1140,11 @@ fun PlaylistsScreen(
                             onRenamePlaylist(target, name.trim())
                             editTarget = null
                         }
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { editTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { editTarget = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }
@@ -1158,7 +1160,7 @@ fun PlaylistsScreen(
                 t.id !in existingIds && (q.isBlank() || t.title.lowercase().contains(q) || t.artist.lowercase().contains(q))
             }
         }
-        AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { addSongsTarget = null },
             title = { Text("Add Songs to ${target.name}") },
             text = {
@@ -1220,13 +1222,13 @@ fun PlaylistsScreen(
                     onClick = {
                         onAddTracksToPlaylist(target.id, selectedIds.toList())
                         addSongsTarget = null
-                    }
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text(if (selectedIds.isEmpty()) "Add" else "Add (${selectedIds.size})")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { addSongsTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { addSongsTarget = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         )
     }

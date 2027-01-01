@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.rememberAppleFling
@@ -724,7 +725,7 @@ fun CustomizeStorageLookDialog(
                     onLookUpdated(originalTitle)
                     onDismiss()
                 },
-                enabled = isModified || loadCustomFolderLabel(context, folderKey, originalTitle) != originalTitle
+                enabled = isModified || loadCustomFolderLabel(context, folderKey, originalTitle) != originalTitle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Icon(
                     imageVector = Icons.Default.RestartAlt,
@@ -735,14 +736,14 @@ fun CustomizeStorageLookDialog(
                 Text("Revert")
             }
             Row {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
                 Spacer(modifier = Modifier.width(4.dp))
                 Button(onClick = {
                     val finalLabel = nameInput.trim().ifBlank { originalTitle }
                     saveCustomFolderLook(context, folderKey, finalLabel, colorIdx)
                     onLookUpdated(finalLabel)
                     onDismiss()
-                }) {
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                     Text("Save")
                 }
             }

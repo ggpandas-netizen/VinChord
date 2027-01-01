@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.graphics.luminance
 import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.library.ArtistEnrichmentRepository
@@ -839,7 +840,7 @@ fun LibraryScreen(
                                 filteredSubset = null
                                 activeFilterTitle = null
                                 activeArtistFilter = null
-                            }) { Text("Back") }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Back") }
                         }
                     }
 
@@ -853,7 +854,7 @@ fun LibraryScreen(
                                 if (selectedSection == LibrarySection.CLOUD) cloudRefreshNonce++ else onScanLibrary()
                             },
                             enabled = !isScanning,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             SpinningRescanIcon(
                                 isScanning = isScanning,
@@ -866,7 +867,7 @@ fun LibraryScreen(
                             onClick = { showOverflowMenu = true },
                             modifier = Modifier
                                 .size(34.dp)
-                                .onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
+                                .onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }.vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
@@ -1203,7 +1204,7 @@ fun LibraryScreen(
                                             val trackTitles = activeBucket.tracks.map { it.title }.distinct().take(40)
                                             val albumTitles = activeBucket.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(20)
                                             onEnsureArtistEnriched(activeBucket.name, trackTitles, albumTitles, true)
-                                        }
+                                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
@@ -1214,7 +1215,7 @@ fun LibraryScreen(
                                         Text("Refresh")
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    TextButton(onClick = { showArtistBioDialog = false }) {
+                                    TextButton(onClick = { showArtistBioDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                         Text("Close")
                                     }
                                 }
@@ -1447,7 +1448,7 @@ fun LibraryScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = onRequestPermission) { Text("Allow") }
+                        TextButton(onClick = onRequestPermission, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Allow") }
                     }
                 }
             }
@@ -2643,7 +2644,7 @@ fun LibraryScreen(
                                 multiSelectActive = false
                                 selectedTrackIds = emptySet()
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.Default.Close, contentDescription = "Exit selection", modifier = Modifier.size(18.dp))
                         }
@@ -2665,7 +2666,7 @@ fun LibraryScreen(
                             onClick = {
                                 selectedTrackIds = if (allSelected) emptySet() else allDisplayedIds
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text(if (allSelected) "Clear" else "All", style = MaterialTheme.typography.labelLarge)
                         }
@@ -2676,7 +2677,7 @@ fun LibraryScreen(
                                 selectedTrackIds = emptySet()
                             },
                             enabled = selectedList.isNotEmpty(),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.Default.PlaylistPlay, contentDescription = "Play selected next", modifier = Modifier.size(20.dp))
                         }
@@ -2687,7 +2688,7 @@ fun LibraryScreen(
                                 selectedTrackIds = emptySet()
                             },
                             enabled = selectedList.isNotEmpty(),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Add selected to queue", modifier = Modifier.size(19.dp))
                         }
@@ -2700,14 +2701,14 @@ fun LibraryScreen(
                                 }
                             },
                             enabled = selectedList.isNotEmpty(),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit metadata and artwork", modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { addToPlaylistTracks = selectedList },
                             enabled = selectedList.isNotEmpty(),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add selected to playlist", modifier = Modifier.size(19.dp))
                         }
@@ -2717,7 +2718,7 @@ fun LibraryScreen(
                                 deleteConfirmTracks = selectedList
                             },
                             enabled = selectedList.isNotEmpty(),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Delete selected", tint = Color(0xFFC44536), modifier = Modifier.size(19.dp))
                         }
@@ -3047,7 +3048,7 @@ private fun TrackRowItem(
                 onClick = { menuExpanded = true },
                 modifier = Modifier
                     .size(34.dp)
-                    .onGloballyPositioned { coords -> trackMenuAnchor = coords.boundsInRoot() }
+                    .onGloballyPositioned { coords -> trackMenuAnchor = coords.boundsInRoot() }.vinylBouncyTouch(pressedScale = 0.88f)
             ) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Track options", modifier = Modifier.size(18.dp))
             }

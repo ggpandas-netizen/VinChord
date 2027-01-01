@@ -2,6 +2,10 @@ package com.vinchord.player.ui.lyrics
 import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import com.vinchord.player.ui.theme.rememberSmoothContrastColor
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.ui.components.FrostedGlassDialog
+import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.hazeSource
@@ -553,7 +557,7 @@ fun LyricsScreen(
                         IconButton(
                             onClick = onIdentifyFingerprint,
                             enabled = track != null,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Fingerprint,
@@ -899,14 +903,14 @@ fun LyricsScreen(
                                 onSearchOnline()
                                 showCandidateDialog = true
                             },
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(Icons.Default.Search, contentDescription = "Search lyrics", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = onImportLrc, modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(30.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = dualInk, modifier = Modifier.size(16.dp))
                         }
                     }
@@ -982,7 +986,7 @@ fun LyricsScreen(
                                 shape = CircleShape,
                                 color = dualPillBg,
                                 border = BorderStroke(0.75.dp, dualPillBorder),
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -1399,6 +1403,16 @@ fun LyricsScreen(
                 Color.Black.copy(alpha = 0.08f)
             }
 
+            val isGlassmorphismHeader = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+            val headerShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+            val headerDragModifier = Modifier
+                .fillMaxWidth()
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
+                    onDragStopped = { velocity -> onHeaderDragStopped(velocity) }
+                )
+
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1406,27 +1420,7 @@ fun LyricsScreen(
                     .zIndex(2f)
                     .onGloballyPositioned { coords -> headerHeightPx = coords.size.height }
             ) {
-                QuietGlassSurface(
-                    shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
-                    hazeState = lyricsHazeState,
-                    liquidBackdrop = lyricsLiquidBackdrop,
-                    blurRadius = 22.dp,
-                    tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.62f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
-                    fallbackColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.86f) else Color(0xFFF5F3EC).copy(alpha = 0.92f),
-                    borderColor = Color.Transparent,
-                    borderWidth = 0.dp,
-                    showBorder = false,
-                    shadowElevation = 6.dp,
-                    darkSurfaceOverride = isDarkLyricsHeader,
-                    contentColor = headerPrimaryInk,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
-                            onDragStopped = { velocity -> onHeaderDragStopped(velocity) }
-                        )
-                ) {
+                val headerInnerContent: @Composable () -> Unit = {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1441,7 +1435,8 @@ fun LyricsScreen(
                             Surface(
                                 onClick = onClose,
                                 shape = RoundedCornerShape(16.dp),
-                                color = headerPillBg
+                                color = headerPillBg,
+                                modifier = Modifier.vinylBouncyTouch(pressedScale = 0.90f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
@@ -1483,7 +1478,7 @@ fun LyricsScreen(
                                         onSearchOnline()
                                         showCandidateDialog = true
                                     },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(
                                         Icons.Default.Search,
@@ -1495,7 +1490,7 @@ fun LyricsScreen(
                                 IconButton(
                                     onClick = onIdentifyFingerprint,
                                     enabled = track != null,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Fingerprint,
@@ -1567,14 +1562,44 @@ fun LyricsScreen(
                                         .clickable { onAdjustSyncOffset(parsedLyrics.syncOffsetMs + 250L) }
                                         .padding(horizontal = 7.dp, vertical = 4.dp)
                                 )
-                                IconButton(onClick = onImportLrc, modifier = Modifier.size(28.dp)) {
+                                IconButton(onClick = onImportLrc, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = headerPrimaryInk, modifier = Modifier.size(16.dp))
                                 }
-                                IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(28.dp)) {
+                                IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = headerPrimaryInk, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
+                    }
+                }
+
+                if (isGlassmorphismHeader) {
+                    QuietGlassSurface(
+                        shape = headerShape,
+                        hazeState = lyricsHazeState,
+                        liquidBackdrop = lyricsLiquidBackdrop,
+                        blurRadius = 22.dp,
+                        tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.62f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
+                        fallbackColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.86f) else Color(0xFFF5F3EC).copy(alpha = 0.92f),
+                        borderColor = Color.Transparent,
+                        borderWidth = 0.dp,
+                        showBorder = false,
+                        shadowElevation = 6.dp,
+                        darkSurfaceOverride = isDarkLyricsHeader,
+                        contentColor = headerPrimaryInk,
+                        modifier = headerDragModifier
+                    ) {
+                        headerInnerContent()
+                    }
+                } else {
+                    Surface(
+                        shape = headerShape,
+                        color = headerRefSurface,
+                        contentColor = headerPrimaryInk,
+                        shadowElevation = 6.dp,
+                        modifier = headerDragModifier
+                    ) {
+                        headerInnerContent()
                     }
                 }
 
@@ -1811,10 +1836,10 @@ fun LyricsScreen(
     }
 
     if (showCandidateDialog) {
-        AlertDialog(
-            onDismissRequest = { showCandidateDialog = false },
-            title = { Text("Select Matching Lyrics") },
-            text = {
+        FrostedGlassDialog(onDismissRequest = { showCandidateDialog = false }) {
+            Text("Select Matching Lyrics", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(modifier = Modifier.fillMaxWidth()) {
                 if (isSearchingCandidates) {
                     Column(
                         modifier = Modifier
@@ -1868,11 +1893,14 @@ fun LyricsScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCandidateDialog = false }) { Text("Close") }
             }
-        )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    onClick = { showCandidateDialog = false },
+                    modifier = Modifier.vinylBouncyTouch()
+                ) { Text("Close") }
+            }
+        }
     }
 }
 

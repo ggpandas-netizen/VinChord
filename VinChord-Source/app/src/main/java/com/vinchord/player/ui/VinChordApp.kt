@@ -1,4 +1,6 @@
 package com.vinchord.player.ui
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import androidx.core.view.WindowCompat
 
 import androidx.compose.ui.graphics.TransformOrigin
@@ -1045,53 +1047,48 @@ fun VinChordApp(
                     }
                 }
 
-                // GPU-driven push/pop progress for Settings & Profile overlays (zero hard cuts)
+                // GPU-driven push/pop progress for Settings & Profile overlays (single animation owner, zero double-launch race)
                 val settingsOverlayP = remember { Animatable(0f) }
                 val profileOverlayP = remember { Animatable(0f) }
+                var settingsPendingCloseVel by remember { mutableFloatStateOf(0f) }
+                var profilePendingCloseVel by remember { mutableFloatStateOf(0f) }
                 val isSettingsOverlayVisible by remember { derivedStateOf { showSettingsOverlay || settingsOverlayP.value > 0.005f } }
                 val isProfileOverlayVisible by remember { derivedStateOf { showProfileOverlay || profileOverlayP.value > 0.005f } }
+                val effectiveOverlayReduced = settings.reducedMotion || motionPrefs.reduced || motionPrefs.lowPower
 
                 fun closeProfileOverlay(initialVelocity: Float = 0f) {
+                    profilePendingCloseVel = initialVelocity
                     showProfileOverlay = false
-                    scope.launch {
-                        if (profileOverlayP.value > 0.001f) {
-                            profileOverlayP.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
-                                initialVelocity = initialVelocity
-                            )
-                        }
-                    }
                 }
 
                 fun closeSettingsOverlay(initialVelocity: Float = 0f) {
+                    settingsPendingCloseVel = initialVelocity
                     showSettingsOverlay = false
-                    scope.launch {
-                        if (settingsOverlayP.value > 0.001f) {
-                            settingsOverlayP.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
-                                initialVelocity = initialVelocity
-                            )
-                        }
-                    }
                 }
 
-                LaunchedEffect(showSettingsOverlay, settings.reducedMotion) {
+                LaunchedEffect(showSettingsOverlay, effectiveOverlayReduced) {
                     val target = if (showSettingsOverlay) 1f else 0f
+                    val carryVel = if (!showSettingsOverlay) {
+                        settingsPendingCloseVel.also { settingsPendingCloseVel = 0f }
+                    } else 0f
                     if (kotlin.math.abs(settingsOverlayP.value - target) > 0.001f) {
                         settingsOverlayP.animateTo(
                             targetValue = target,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                            animationSpec = if (effectiveOverlayReduced) Motion.reduced() else Motion.sheet(),
+                            initialVelocity = carryVel
                         )
                     }
                 }
-                LaunchedEffect(showProfileOverlay, settings.reducedMotion) {
+                LaunchedEffect(showProfileOverlay, effectiveOverlayReduced) {
                     val target = if (showProfileOverlay) 1f else 0f
+                    val carryVel = if (!showProfileOverlay) {
+                        profilePendingCloseVel.also { profilePendingCloseVel = 0f }
+                    } else 0f
                     if (kotlin.math.abs(profileOverlayP.value - target) > 0.001f) {
                         profileOverlayP.animateTo(
                             targetValue = target,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet()
+                            animationSpec = if (effectiveOverlayReduced) Motion.reduced() else Motion.sheet(),
+                            initialVelocity = carryVel
                         )
                     }
                 }
@@ -1241,7 +1238,7 @@ fun VinChordApp(
                                     tracksToHandle.forEach { container.playbackController.addToQueue(it) }
                                     pendingExternalTracks = emptyList()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Add to Queue")
                             }
@@ -1251,7 +1248,7 @@ fun VinChordApp(
                                     pendingExternalTracks = emptyList()
                                     expandPlayer()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Play Now")
                             }
@@ -1270,7 +1267,7 @@ fun VinChordApp(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    if (!settings.reducedMotion) {
+                                    if (!effectiveOverlayReduced) {
                                         val overlayP = maxOf(settingsOverlayP.value, profileOverlayP.value).coerceIn(0f, 1f)
                                         if (overlayP > 0.001f) {
                                             translationX = -size.width * 0.30f * overlayP
@@ -1281,7 +1278,8 @@ fun VinChordApp(
                                     drawContent()
                                     val overlayP = maxOf(settingsOverlayP.value, profileOverlayP.value).coerceIn(0f, 1f)
                                     if (overlayP > 0.002f) {
-                                        drawRect(Color.Black.copy(alpha = 0.12f * overlayP))
+                                        val dimMax = if (isDark) 0.28f else 0.14f
+                                        drawRect(Color.Black.copy(alpha = dimMax * overlayP))
                                     }
                                 }
                         ) {
@@ -2740,7 +2738,7 @@ fun VinChordApp(
                         SettingsScreen(
                             settings = settings,
                             updateManager = container.updateManager,
-                            onBack = { showSettingsOverlay = false },
+                            onBack = { closeSettingsOverlay() },
                             onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
                                                 onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                             onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
@@ -2946,7 +2944,7 @@ fun VinChordApp(
                                     )
                                 }
                                 if (activeNotice.canRetry) {
-                                    TextButton(onClick = { container.playbackController.retryCurrentTrack() }) {
+                                    TextButton(onClick = { container.playbackController.retryCurrentTrack() }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                         Icon(
                                             imageVector = Icons.Default.Refresh,
                                             contentDescription = "Retry",
@@ -2958,7 +2956,7 @@ fun VinChordApp(
                                 }
                                 IconButton(
                                     onClick = { container.playbackController.dismissNotice() },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -3153,7 +3151,7 @@ fun VinChordApp(
                 pendingEmbedLrcPrompt?.let { (targetTrack, rawLrc) ->
                     val ext = targetTrack.filePath.substringAfterLast('.', "").lowercase()
                     val canEmbed = ext in setOf("flac", "mp3", "m4a", "mp4", "aac", "alac")
-                    androidx.compose.material3.AlertDialog(
+                    FrostedAlertDialog(
                         onDismissRequest = { pendingEmbedLrcPrompt = null },
                         title = { androidx.compose.material3.Text("Embed .lrc into song?") },
                         text = {
@@ -3166,7 +3164,7 @@ fun VinChordApp(
                             )
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { pendingEmbedLrcPrompt = null }) {
+                            androidx.compose.material3.TextButton(onClick = { pendingEmbedLrcPrompt = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                 androidx.compose.material3.Text(if (canEmbed) "VinChord Only" else "Close")
                             }
                         },
@@ -3209,7 +3207,7 @@ fun VinChordApp(
                                                 }
                                             }
                                         }
-                                    }
+                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                 ) {
                                     androidx.compose.material3.Text("Embed into File")
                                 }
@@ -3255,7 +3253,7 @@ fun VinChordApp(
                         }
                     }
 
-                    androidx.compose.material3.AlertDialog(
+                    FrostedAlertDialog(
                         onDismissRequest = { showDownloadLyricsDialog = false },
                         title = { androidx.compose.material3.Text("Save or Embed Lyrics") },
                         text = {
@@ -3301,7 +3299,7 @@ fun VinChordApp(
                                                     showDownloadLyricsDialog = false
                                                     pendingEmbedLrcPrompt = targetTrack to rawToEmbed.trim()
                                                 },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text("Embed into Song (.${ext.uppercase()})")
                                             }
@@ -3310,7 +3308,7 @@ fun VinChordApp(
                                         if (hasSynced) {
                                             androidx.compose.material3.OutlinedButton(
                                                 onClick = { saveLyricsFormat(LyricsExportFormat.TTML) },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text(
                                                     if (isWordSynced) "Save TTML (.ttml) · Word-Synced" else "Save TTML (.ttml)"
@@ -3318,7 +3316,7 @@ fun VinChordApp(
                                             }
                                             androidx.compose.material3.OutlinedButton(
                                                 onClick = { saveLyricsFormat(LyricsExportFormat.ENHANCED_LRC) },
-                                                modifier = Modifier.fillMaxWidth()
+                                                modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                             ) {
                                                 androidx.compose.material3.Text(
                                                     if (isWordSynced) "Save Enhanced LRC (.lrc) · Word-Synced" else "Save Enhanced LRC (.lrc)"
@@ -3328,7 +3326,7 @@ fun VinChordApp(
 
                                         androidx.compose.material3.OutlinedButton(
                                             onClick = { saveLyricsFormat(LyricsExportFormat.STANDARD_LRC) },
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             androidx.compose.material3.Text("Save Standard LRC (.lrc)")
                                         }
@@ -3337,7 +3335,7 @@ fun VinChordApp(
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { showDownloadLyricsDialog = false }) {
+                            androidx.compose.material3.TextButton(onClick = { showDownloadLyricsDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                                 androidx.compose.material3.Text("Close")
                             }
                         }

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import android.app.LocaleManager
 import com.vinchord.player.ui.components.DownloadProgressMorphButton
 import com.vinchord.player.ui.components.DownloadMorphPhase
@@ -282,7 +283,7 @@ fun LanguageSettingsPage(
                                         }
                                     testingAi = false
                                 }
-                            }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             if (testingAi) {
                                 VinylSpinLoader(size = 16.dp, accentColor = MaterialTheme.colorScheme.onPrimary)
@@ -577,7 +578,7 @@ fun OfflineLanguagePacksPage(
                                                     .onFailure { statusText = "Failed to remove ${lang.displayName}" }
                                             }
                                         },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                     ) {
                                         Icon(Icons.Default.Delete, contentDescription = "Remove pack", modifier = Modifier.size(18.dp))
                                     }

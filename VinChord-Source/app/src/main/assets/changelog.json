@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 358,
+    "versionName": "1.0.0-beta.46",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Unified push/pop overlay animations, plain default Lyrics top bar with kyant0 glassmorphism, springy bouncy touch responses app-wide, full glass dialog coverage, updated Credits, and separated App Updates & About App info with permanently cached GitHub avatar.",
+    "notes": "### What's New\n- **Unified Push/Pop Entry & Exit Animations:** Removed the 0..1 spring clamp in `PushPopOverlayLayer`, fixed the double-animation race in `closeProfileOverlay` / `closeSettingsOverlay` while preserving Predictive Back release velocity, aligned receding backdrop dimming and `LocalMotionPrefs` checks with `LinerCurtainHost`, and converted `ProfileScreen` to a `LazyColumn` to eliminate Frame-1 stalls.\n- **Plain Default Lyrics Top Bar + kyant0 Glassmorphism:** Reverted the Lyrics top bar to a clean plain default surface for standard/Frosted/Material themes while applying live kyant0 liquid glass refraction exclusively when Glassmorphism theme is active.\n- **Springy Interactive Touch, Swipe & Drag Responses:** Fixed press-spring coroutine races in `Motion.kt`, added a non-consuming GPU `vinylBouncyTouch` spring response to 290+ interactive buttons and `VinylBackButton` app-wide, tightened MiniPlayer swipe/scrub lock angles, and added `Motion.rubberBand` edge overdrag to `BouncyNavBar`.\n- **App-Wide Glass Windows & Parameter Audit:** Replaced every remaining plain Material `AlertDialog` across Search, Player, Lyrics, Profile, Settings, Crossfade, Playlists, Track Studio, and EQ Studio with `FrostedAlertDialog` (`FrostedGlassDialog`), upgraded the fallback dialog to `QuietGlassSurface`, wired local Haze/kyant0 backdrops on Profile, Settings, and EQ Studio, and added high-refresh-rate window propagation to EQ Studio.\n- **Separated App Updates & New About App Menu:** Promoted **App Updates** and **About App** directly onto the Settings main menu, added the developer card with `https://github.com/ggpandas-netizen` links and a permanently cached GitHub profile picture (`filesDir` + ETag auto-refresh when online), and updated **Credits, Legal & Privacy** with kyant0 Liquid Glass, AndroidX Palette, Kinetic Lyrics, and Spring Motion attributions."
+  },
+  {
     "versionCode": 357,
     "versionName": "1.0.0-beta.45",
     "channel": "beta",

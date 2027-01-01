@@ -1,4 +1,5 @@
 package com.vinchord.player.ui.onboarding
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
 import android.Manifest
@@ -1954,7 +1955,7 @@ private fun PermissionsAndFoldersStep(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { onRemoveSafFolder(uriStr) }, modifier = Modifier.size(24.dp)) {
+                    IconButton(onClick = { onRemoveSafFolder(uriStr) }, modifier = Modifier.size(24.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove folder", tint = VinylIvory.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
                     }
                 }

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -763,7 +764,7 @@ fun AudioIdentityInfoDialog(
                 OutlinedButton(
                     onClick = { btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Allow Nearby Devices for Live Bluetooth Codec", style = MaterialTheme.typography.labelMedium)
                 }
@@ -828,7 +829,7 @@ fun AudioIdentityInfoDialog(
                                     usbDriverProfile.copy(fineVolumePercent = (finePct - 1).coerceIn(0, 100))
                                 )
                             },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text("-1%", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                         }
@@ -848,7 +849,7 @@ fun AudioIdentityInfoDialog(
                                     usbDriverProfile.copy(fineVolumePercent = (finePct + 1).coerceIn(0, 100))
                                 )
                             },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text("+1%", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                         }
@@ -891,7 +892,7 @@ fun AudioIdentityInfoDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
         }
     }
 }

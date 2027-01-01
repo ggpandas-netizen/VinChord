@@ -1,5 +1,7 @@
 package com.vinchord.player.ui.player
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import kotlinx.coroutines.flow.StateFlow
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
@@ -549,7 +551,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val coverSkipTint = coverAccent.readableAccentOn(MaterialTheme.colorScheme.background)
-                            IconButton(onClick = onPrevious) {
+                            IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                             MorphingPlayPauseButton(
@@ -560,7 +562,7 @@ fun PlayerScreen(
                                 iconSize = 24.dp,
                                 reducedMotion = settings.reducedMotion
                             )
-                            IconButton(onClick = onNext) {
+                            IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = coverSkipTint, modifier = Modifier.size(26.dp))
                             }
                         }
@@ -716,7 +718,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val flexSkipTint = flexAccent.readableAccentOn(MaterialTheme.colorScheme.background)
-                            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
+                            IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                             MorphingPlayPauseButton(
                                 isPlaying = playbackState.playWhenReady,
                                 accentColor = flexAccent,
@@ -725,26 +727,26 @@ fun PlayerScreen(
                                 iconSize = 28.dp,
                                 reducedMotion = settings.reducedMotion
                             )
-                            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
+                            IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = flexSkipTint, modifier = Modifier.size(32.dp)) }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onToggleShuffle) {
+                            IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { showEqDialog = true }) {
+                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onCycleRepeat) {
+                            IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) flexAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = onOpenLyrics) {
+                            IconButton(onClick = onOpenLyrics, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                 Icon(Icons.Default.Lyrics, contentDescription = "Lyrics", tint = flexAccent)
                             }
                         }
@@ -873,7 +875,7 @@ fun PlayerScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
                                 val tpSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                     MorphingPlayPauseButton(
                                         isPlaying = playbackState.playWhenReady,
                                         accentColor = tpAccent,
@@ -882,23 +884,23 @@ fun PlayerScreen(
                                         iconSize = 28.dp,
                                         reducedMotion = settings.reducedMotion
                                     )
-                                    IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
+                                    IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpSkipTint, modifier = Modifier.size(32.dp)) }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                                    IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = onToggleShuffle) {
+                                    IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = { showEqDialog = true }) {
+                                    IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = onCycleRepeat) {
+                                    IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = { showTimerDialog = true }) {
+                                    IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) tpAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -965,9 +967,9 @@ fun PlayerScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             val tpCompactSkipTint = tpAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                                 MorphingPlayPauseButton(isPlaying = playbackState.playWhenReady, accentColor = tpAccent, onClick = onTogglePlayPause, buttonSize = 62.dp, iconSize = 26.dp, reducedMotion = settings.reducedMotion)
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = tpCompactSkipTint, modifier = Modifier.size(28.dp)) }
                             }
                         }
                     }
@@ -1267,7 +1269,7 @@ fun PlayerScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             val utSkipTint = utAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                                 MorphingPlayPauseButton(
                                     isPlaying = playbackState.playWhenReady,
                                     accentColor = utAccent,
@@ -1276,23 +1278,23 @@ fun PlayerScreen(
                                     iconSize = 28.dp,
                                     reducedMotion = settings.reducedMotion
                                 )
-                                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = utSkipTint, modifier = Modifier.size(32.dp)) }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null) {
+                                IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = "Favourite", tint = if (track?.isFavourite == true) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onToggleShuffle) {
+                                IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showEqDialog = true }) {
+                                IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onCycleRepeat) {
+                                IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, contentDescription = "Repeat", tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showTimerDialog = true }) {
+                                IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) utAccent else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1554,7 +1556,7 @@ fun PlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val dualSkipTint = dualAccent.readableAccentOn(MaterialTheme.colorScheme.background)
-                                IconButton(onClick = onPrevious) {
+                                IconButton(onClick = onPrevious, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                                 MorphingPlayPauseButton(
@@ -1565,7 +1567,7 @@ fun PlayerScreen(
                                     iconSize = 28.dp,
                                     reducedMotion = settings.reducedMotion
                                 )
-                                IconButton(onClick = onNext) {
+                                IconButton(onClick = onNext, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = dualSkipTint, modifier = Modifier.size(30.dp))
                                 }
                             }
@@ -1575,27 +1577,27 @@ fun PlayerScreen(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { onToggleFavourite(track) }) {
+                                IconButton(onClick = { onToggleFavourite(track) }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(
                                         if (track.isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                         contentDescription = "Favourite",
                                         tint = if (track.isFavourite) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = onToggleShuffle) {
+                                IconButton(onClick = onToggleShuffle, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = { showEqDialog = true }) {
+                                IconButton(onClick = { showEqDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(onClick = onCycleRepeat) {
+                                IconButton(onClick = onCycleRepeat, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(
                                         if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                                         contentDescription = "Repeat",
                                         tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { showTimerDialog = true }) {
+                                IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                                     Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -1808,7 +1810,7 @@ fun PlayerScreen(
                                         val landAccent = LocalVinylDynamicAccent.current
                                         val landSkipTint = landAccent.readableAccentOn(MaterialTheme.colorScheme.background)
                                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
+                                            IconButton(onClick = onPrevious, modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
                                             MorphingPlayPauseButton(
                                                 isPlaying = playbackState.playWhenReady,
                                                 accentColor = landAccent,
@@ -1817,7 +1819,7 @@ fun PlayerScreen(
                                                 iconSize = 24.dp,
                                                 reducedMotion = settings.reducedMotion
                                             )
-                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
+                                            IconButton(onClick = onNext, modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Row(
@@ -1825,7 +1827,7 @@ fun PlayerScreen(
                                             horizontalArrangement = Arrangement.SpaceEvenly,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.size(36.dp)) {
+                                            IconButton(onClick = { track?.let(onToggleFavourite) }, enabled = track != null, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(
                                                     imageVector = if (track?.isFavourite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                                     contentDescription = "Favourite",
@@ -1833,13 +1835,13 @@ fun PlayerScreen(
                                                     modifier = Modifier.size(19.dp)
                                                 )
                                             }
-                                            IconButton(onClick = onToggleShuffle, modifier = Modifier.size(36.dp)) {
+                                            IconButton(onClick = onToggleShuffle, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.Shuffle, contentDescription = "Shuffle", tint = if (playbackState.shuffleEnabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
                                             }
-                                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.size(36.dp)) {
+                                            IconButton(onClick = { showEqDialog = true }, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.GraphicEq, contentDescription = "Equalizer", tint = if (equalizerState.enabled) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
                                             }
-                                            IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp)) {
+                                            IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(
                                                     imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                                                     contentDescription = "Repeat",
@@ -1847,13 +1849,13 @@ fun PlayerScreen(
                                                     modifier = Modifier.size(19.dp)
                                                 )
                                             }
-                                            IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.size(36.dp)) {
+                                            IconButton(onClick = { showTimerDialog = true }, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                 Icon(Icons.Default.Timer, contentDescription = "Sleep Timer", tint = if (playbackState.sleepTimerRemainingMs > 0L) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
                                             }
                                             IconButton(
                                                 onClick = { rightPane = LandscapeRightPane.LYRICS },
                                                 enabled = track != null,
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Lyrics,
@@ -2933,7 +2935,7 @@ fun PlayerScreen(
                                     onClick = {
                                         showInfoCard = false
                                         onOpenAudioSettings()
-                                    }
+                                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                                 ) {
                                     Icon(Icons.Default.Settings, contentDescription = "Audio Settings")
                                 }
@@ -3104,7 +3106,7 @@ fun PlayerScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showTimerDialog = false }) { Text("Done") }
+                TextButton(onClick = { showTimerDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Done") }
             }
         }
     }
@@ -3117,17 +3119,17 @@ fun PlayerScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(onClick = { onPickCustomSleeve(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onPickCustomSleeve(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Choose Outer Sleeve Image")
             }
-            OutlinedButton(onClick = { onPickCustomLabel(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onPickCustomLabel(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Choose Vinyl Centre Label Image")
             }
-            TextButton(onClick = { onRestoreArtwork(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { onRestoreArtwork(track); showArtworkDialog = false }, modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)) {
                 Text("Restore Original Embedded Artwork")
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showArtworkDialog = false }) { Text("Done") }
+                TextButton(onClick = { showArtworkDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Done") }
             }
         }
     }
@@ -3158,7 +3160,7 @@ fun PlayerScreen(
                             onSetRating(track, star)
                             showRatingDialog = false
                         },
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp).vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = if (filled) Icons.Default.Star else Icons.Default.StarBorder,
@@ -3177,13 +3179,13 @@ fun PlayerScreen(
                     TextButton(onClick = {
                         onSetRating(track, 0)
                         showRatingDialog = false
-                    }) {
+                    }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Clear Rating")
                     }
                 } else {
                     Spacer(Modifier.width(1.dp))
                 }
-                TextButton(onClick = { showRatingDialog = false }) {
+                TextButton(onClick = { showRatingDialog = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                     Text("Close")
                 }
             }
@@ -3282,7 +3284,7 @@ fun EqualizerDialog(
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
         }
     }
 }
@@ -3310,7 +3312,7 @@ fun AudioInfoDialog(track: TrackEntity, onDismiss: () -> Unit) {
             )
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
         }
     }
 }
@@ -3334,7 +3336,7 @@ fun MetadataEditorDialog(
     var candidates by remember { mutableStateOf<List<OnlineMetadataCandidate>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    FrostedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Metadata & Credits") },
         text = {
@@ -3361,7 +3363,7 @@ fun MetadataEditorDialog(
                         }
                     },
                     enabled = !searching,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text(if (searching) "Searching MusicBrainz..." else "Lookup on MusicBrainz (Optional)")
                 }
@@ -3402,13 +3404,13 @@ fun MetadataEditorDialog(
                             metadataSource = TrackEntity.METADATA_USER_EDITED
                         )
                     )
-                }
+                }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
         }
     )
 }

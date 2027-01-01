@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.animation.AnimatedVisibility
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 import androidx.compose.foundation.BorderStroke
@@ -355,7 +356,7 @@ private fun ProviderCardRow(
 
                 if (enabled) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowUp,
                                 contentDescription = "Move up",
@@ -363,7 +364,7 @@ private fun ProviderCardRow(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Move down",
@@ -374,7 +375,7 @@ private fun ProviderCardRow(
                     }
                 }
 
-                IconButton(onClick = onToggleLicense, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onToggleLicense, modifier = Modifier.size(32.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = "Attribution and license info",

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.theme.VinylSleeveCornerRadius
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -456,7 +457,7 @@ fun UnifiedAlbumDetailScreen(
                         )
                         IconButton(
                             onClick = { onHoldTrack(track) },
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,

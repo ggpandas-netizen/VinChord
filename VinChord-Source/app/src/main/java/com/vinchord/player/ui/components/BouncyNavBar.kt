@@ -227,8 +227,13 @@ fun BouncyFloatingNavBar(
                                 change.consume()
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val sw = latestSlotW.coerceAtLeast(1f)
-                                val nextVal = (sliderPos.value + dragAmount / sw)
-                                    .coerceIn(0f, (tabCount - 1).toFloat())
+                                val maxSlot = (tabCount - 1).toFloat()
+                                val rawNext = sliderPos.value + dragAmount / sw
+                                val nextVal = when {
+                                    rawNext < 0f -> -Motion.rubberBand(-rawNext, 0.32f, 0.45f)
+                                    rawNext > maxSlot -> maxSlot + Motion.rubberBand(rawNext - maxSlot, 0.32f, 0.45f)
+                                    else -> rawNext
+                                }
                                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                     sliderPos.snapTo(nextVal)
                                 }

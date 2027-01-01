@@ -40,8 +40,8 @@ fun PushPopOverlayLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                val p = progressProvider().coerceIn(0f, 1f)
-                translationX = size.width * (1f - p)
+                val rawP = progressProvider().coerceIn(-0.08f, 1.08f)
+                translationX = size.width * (1f - rawP)
             }
             .drawBehind {
                 val p = progressProvider().coerceIn(0f, 1f)

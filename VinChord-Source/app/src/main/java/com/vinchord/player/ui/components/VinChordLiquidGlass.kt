@@ -48,6 +48,7 @@ import com.vinchord.player.ui.components.backdrop.shadow.Shadow
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 
 /**
  * Shared recorded page [LayerBackdrop] for Kyant0/backdrop Liquid Glass refraction.
@@ -197,6 +198,7 @@ fun VinylBackButton(
             Box(
                 modifier = modifier
                     .size(size)
+                    .vinylBouncyTouch(pressedScale = 0.89f)
                     .vinChordLiquidGlass(
                         shape = CircleShape,
                         page = liquidBackdrop,
@@ -230,6 +232,7 @@ fun VinylBackButton(
                 contentAlignment = Alignment.Center,
                 modifier = modifier
                     .size(size)
+                    .vinylBouncyTouch(pressedScale = 0.89f)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
@@ -249,7 +252,9 @@ fun VinylBackButton(
             onClick = onClick,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = modifier.size(size)
+            modifier = modifier
+                .size(size)
+                .vinylBouncyTouch(pressedScale = 0.89f)
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(

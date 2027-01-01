@@ -1,4 +1,5 @@
 package com.vinchord.player.ui.settings
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.draw.clip
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 
@@ -170,7 +171,7 @@ fun BitPerfectSettingsPage(
 
     OutlinedButton(
         onClick = onRestoreDefaults,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
     ) {
         Text("Restore Bit-Perfect Attempt Defaults")
     }
@@ -447,7 +448,7 @@ fun OutputDriverSettingsPage(
                             )
                             onSelectDriver(selectedRoute, AudioOutputDriver.USB_EXCLUSIVE)
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Enable Experimental Fixed-Rate (96 kHz)")
                     }
@@ -455,7 +456,7 @@ fun OutputDriverSettingsPage(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { showUsbHearingWarning = false }) {
+                        TextButton(onClick = { showUsbHearingWarning = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                             Text("Cancel")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -464,7 +465,7 @@ fun OutputDriverSettingsPage(
                             onClick = {
                                 showUsbHearingWarning = false
                                 onSelectDriver(selectedRoute, AudioOutputDriver.USB_EXCLUSIVE)
-                            }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text("Enable Follow Track")
                         }
@@ -475,7 +476,7 @@ fun OutputDriverSettingsPage(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = { showUsbHearingWarning = false }) {
+                    TextButton(onClick = { showUsbHearingWarning = false }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Cancel")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -483,7 +484,7 @@ fun OutputDriverSettingsPage(
                         onClick = {
                             showUsbHearingWarning = false
                             onSelectDriver(selectedRoute, AudioOutputDriver.USB_EXCLUSIVE)
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Enable Experimental USB Exclusive")
                     }
@@ -548,7 +549,7 @@ fun OutputDriverSettingsPage(
                         onClick = {
                             safetyGuard.clearAllRebootBlocks()
                             rebootBlocks = emptyList()
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Clear Block")
                     }
@@ -597,7 +598,7 @@ fun OutputDriverSettingsPage(
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("VinChord Compatibility Report", report))
                             copiedReportNotice = true
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text(if (copiedReportNotice) "Copied Report ✓" else "Copy Compatibility Report")
                     }
@@ -639,7 +640,7 @@ fun OutputDriverSettingsPage(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("PCM Verify Command", pcmTapState.verifyCommand))
                                 copiedTapCmdNotice = true
-                            }
+                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                         ) {
                             Text(if (copiedTapCmdNotice) "Copied Command ✓" else "Copy ffmpeg + cmp Cmd")
                         }
@@ -649,7 +650,7 @@ fun OutputDriverSettingsPage(
                             DebugPcmTap.clearCaptures()
                             pcmTapState = DebugPcmTap.snapshot()
                             copiedTapCmdNotice = false
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text("Clear")
                     }
@@ -735,7 +736,7 @@ fun OutputDriverSettingsPage(
                 )
                 OutlinedButton(
                     onClick = onRequestUsbPermission,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Request Exclusive USB Permission")
                 }
@@ -1032,7 +1033,7 @@ fun OutputDriverSettingsPage(
     Spacer(Modifier.height(4.dp))
     OutlinedButton(
         onClick = { onRestoreDriverDefaults(activeDriver) },
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
     ) {
         Text("Restore ${activeDriver.label} Defaults")
     }

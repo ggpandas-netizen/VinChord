@@ -1,5 +1,7 @@
 package com.vinchord.player.ui.search
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
+import com.vinchord.player.ui.components.FrostedAlertDialog
 import androidx.compose.foundation.background
 import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.ToggleSquashSwitch
@@ -442,7 +444,7 @@ fun SearchScreen(
                             val list = matchedTracks.shuffled()
                             if (list.isNotEmpty()) onPlayTracks(list, 0)
                         },
-                        enabled = matchedTracks.isNotEmpty()
+                        enabled = matchedTracks.isNotEmpty(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shuffle,
@@ -455,7 +457,7 @@ fun SearchScreen(
                         onClick = {
                             if (matchedTracks.isNotEmpty()) onPlayTracks(matchedTracks, 0)
                         },
-                        enabled = matchedTracks.isNotEmpty()
+                        enabled = matchedTracks.isNotEmpty(), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
@@ -470,7 +472,7 @@ fun SearchScreen(
                         onClick = {
                             selectMode = !selectMode
                             if (!selectMode) selectedIds = emptySet()
-                        }
+                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text(
                             text = if (selectMode) "Done (${selectedIds.size})" else "Select",
@@ -487,7 +489,7 @@ fun SearchScreen(
                         if (coords.isAttached) sortAnchorBounds = coords.boundsInRoot()
                     }
                 ) {
-                    IconButton(onClick = { showSortMenu = true }) {
+                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.88f)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Sort,
                             contentDescription = "Sort results",
@@ -792,7 +794,7 @@ fun SearchScreen(
                                         if (coords.isAttached) trackMenuBounds = coords.boundsInRoot()
                                     }
                                 ) {
-                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                         Icon(Icons.Default.MoreVert, contentDescription = "Track options", modifier = Modifier.size(18.dp))
                                     }
                                     QuietGlassDropdownPanel(
@@ -911,7 +913,7 @@ fun SearchScreen(
                                                     if (coords.isAttached) albBounds = coords.boundsInRoot()
                                                 }
                                             ) {
-                                                IconButton(onClick = { albMenu = true }, modifier = Modifier.size(34.dp)) {
+                                                IconButton(onClick = { albMenu = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.MoreVert, contentDescription = "Cloud album options", modifier = Modifier.size(19.dp))
                                                 }
                                                 QuietGlassDropdownPanel(
@@ -985,7 +987,7 @@ fun SearchScreen(
                                                     if (coords.isAttached) cBounds = coords.boundsInRoot()
                                                 }
                                             ) {
-                                                IconButton(onClick = { cMenu = true }, modifier = Modifier.size(34.dp)) {
+                                                IconButton(onClick = { cMenu = true }, modifier = Modifier.size(34.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
                                                     Icon(Icons.Default.MoreVert, contentDescription = "Cloud song options", modifier = Modifier.size(19.dp))
                                                 }
                                                 QuietGlassDropdownPanel(
@@ -1033,7 +1035,7 @@ fun SearchScreen(
     }
 
     playlistPickerTrackIds?.let { ids ->
-        androidx.compose.material3.AlertDialog(
+        FrostedAlertDialog(
             onDismissRequest = { playlistPickerTrackIds = null },
             title = { Text("Add to Playlist") },
             text = {
@@ -1060,7 +1062,7 @@ fun SearchScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { playlistPickerTrackIds = null }) { Text("Close") }
+                TextButton(onClick = { playlistPickerTrackIds = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Close") }
             }
         )
     }
@@ -1103,7 +1105,7 @@ fun SearchScreen(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { cloudPlaylistPickerTracks = null }) { Text("Cancel") }
+                TextButton(onClick = { cloudPlaylistPickerTracks = null }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) { Text("Cancel") }
             }
         }
     }

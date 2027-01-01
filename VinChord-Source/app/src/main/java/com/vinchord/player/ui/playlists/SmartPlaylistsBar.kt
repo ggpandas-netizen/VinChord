@@ -1,4 +1,5 @@
 package com.vinchord.player.ui.playlists
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.draw.clip
 import com.vinchord.player.ui.components.rememberAppleFling
 
@@ -165,7 +166,7 @@ fun SmartPlaylistsBar(
                             onPlayTracks(matched, 0)
                             activeSmartDef = null
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -176,7 +177,7 @@ fun SmartPlaylistsBar(
                             onShuffleTracks(matched)
                             activeSmartDef = null
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -237,7 +238,7 @@ fun SmartPlaylistsBar(
             }
             TextButton(
                 onClick = { activeSmartDef = null },
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Close")
             }
@@ -307,7 +308,7 @@ fun SmartPlaylistsBar(
             ) {
                 OutlinedButton(
                     onClick = { customRule = SmartPlaylistRule() },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Reset")
                 }
@@ -319,7 +320,7 @@ fun SmartPlaylistsBar(
                         }
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Play (${filtered.size})")
                 }
@@ -450,7 +451,7 @@ fun SmartPlaylistsSheetDialog(
             }
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Close")
             }
@@ -491,7 +492,7 @@ fun SmartPlaylistsSheetDialog(
                             activeSmartDef = null
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -503,7 +504,7 @@ fun SmartPlaylistsSheetDialog(
                             activeSmartDef = null
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -559,7 +560,7 @@ fun SmartPlaylistsSheetDialog(
             }
             TextButton(
                 onClick = { activeSmartDef = null },
-                modifier = Modifier.align(Alignment.End)
+                modifier = Modifier.align(Alignment.End).vinylBouncyTouch(pressedScale = 0.94f)
             ) {
                 Text("Back")
             }
@@ -625,7 +626,7 @@ fun SmartPlaylistsSheetDialog(
             ) {
                 OutlinedButton(
                     onClick = { customRule = SmartPlaylistRule() },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Reset")
                 }
@@ -638,7 +639,7 @@ fun SmartPlaylistsSheetDialog(
                         }
                     },
                     enabled = filtered.isNotEmpty(),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text("Play (${filtered.size})")
                 }

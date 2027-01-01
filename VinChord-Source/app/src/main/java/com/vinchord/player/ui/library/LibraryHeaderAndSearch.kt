@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.components.ToggleSquashSwitch
 import com.vinchord.player.ui.components.rememberAppleFling
@@ -289,7 +290,7 @@ fun LiveFolderFilterSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (hiddenFolders.isNotEmpty()) {
-                    TextButton(onClick = onShowAll) {
+                    TextButton(onClick = onShowAll, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
                         Text("Show All")
                     }
                 }
@@ -383,7 +384,7 @@ fun LiveFolderFilterSheet(
                         containerColor = accent,
                         contentColor = accent.contrastInkOnFill()
                     ),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -396,7 +397,7 @@ fun LiveFolderFilterSheet(
                     },
                     enabled = !isScanning,
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))

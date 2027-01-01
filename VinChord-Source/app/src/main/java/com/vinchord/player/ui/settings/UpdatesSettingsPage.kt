@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.settings
 
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 import android.content.Intent
 import com.vinchord.player.ui.components.DownloadProgressMorphButton
 import com.vinchord.player.ui.components.DownloadMorphPhase
@@ -148,7 +149,7 @@ fun UpdatesSettingsPage(
                         contentColor = onAccentFill
                     ),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     if (isChecking) {
                         CircularProgressIndicator(
@@ -303,7 +304,7 @@ fun UpdatesSettingsPage(
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.releaseUrl)))
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Open GitHub Release")
                             }
@@ -342,7 +343,7 @@ fun UpdatesSettingsPage(
                         if (result.retryable) {
                             OutlinedButton(
                                 onClick = { updateManager.triggerManualCheck() },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                             ) {
                                 Text("Retry Check")
                             }
@@ -467,7 +468,7 @@ fun UpdatesSettingsPage(
                                             contentColor = onAccentFill
                                         ),
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -475,7 +476,7 @@ fun UpdatesSettingsPage(
                                     }
                                     OutlinedButton(
                                         onClick = { updateManager.deleteDownloadedUpdate() },
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(14.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                     ) {
                                         Icon(Icons.Default.DeleteOutline, contentDescription = "Delete downloaded APK", modifier = Modifier.size(18.dp))
                                     }
@@ -492,7 +493,7 @@ fun UpdatesSettingsPage(
                                     if (dl.canRetry) {
                                         OutlinedButton(
                                             onClick = { updateManager.startDownload(manifest) },
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Retry Download")
                                         }
@@ -535,7 +536,7 @@ fun UpdatesSettingsPage(
                                                 UpdateInstaller.openUnknownSourcesSettings(context)
                                                 updateManager.clearInstallPromptState()
                                             },
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RoundedCornerShape(12.dp), modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                                         ) {
                                             Text("Open Install Permission Settings")
                                         }
@@ -647,7 +648,7 @@ private fun InstalledChangeRecordCard(
             if (previousEntries.isNotEmpty()) {
                 TextButton(
                     onClick = { showPrevious = !showPrevious },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
                 ) {
                     Text(
                         if (showPrevious) "Hide Previous Builds"

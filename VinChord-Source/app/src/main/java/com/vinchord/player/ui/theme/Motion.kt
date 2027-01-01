@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -109,7 +112,7 @@ object Motion {
     fun <T> bouncy(): SpringSpec<T> = spring(duration = 0.45f, bounce = 0.25f)
 
     /** Press release spring with subtle life. */
-    fun <T> pressRelease(): SpringSpec<T> = spring(duration = 0.32f, bounce = 0.18f)
+    fun <T> pressRelease(): SpringSpec<T> = spring(duration = 0.30f, bounce = 0.24f)
 
     /** Reduced-motion / low-power replacement (critically damped, brisk). */
     fun <T> reduced(): SpringSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
@@ -122,10 +125,10 @@ object Motion {
     fun <T> lyricsScroll(): SpringSpec<T> = spring(duration = 0.62f, bounce = 0.00f)
 
     /** Subtle, tactile micro-bounce for navigation, header, and player action icons. */
-    fun <T> iconBounce(): SpringSpec<T> = spring(duration = 0.34f, bounce = 0.28f)
+    fun <T> iconBounce(): SpringSpec<T> = spring(duration = 0.32f, bounce = 0.30f)
 
     /** Fast critically-damped press dip for tactile icon buttons. */
-    fun <T> iconPress(): SpringSpec<T> = spring(duration = 0.16f, bounce = 0.00f)
+    fun <T> iconPress(): SpringSpec<T> = spring(duration = 0.12f, bounce = 0.00f)
     fun <T> lyricsBreath(): SpringSpec<T> = spring(duration = 0.35f, bounce = 0.10f)
     fun <T> viewModeSpring(): SpringSpec<T> = spring(duration = 0.42f, bounce = 0.08f)
     fun <T> selectionPopSpring(): SpringSpec<T> = bouncy()
@@ -162,6 +165,7 @@ fun Modifier.vinylPress(
     val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
+    var pressJob by remember { mutableStateOf<Job?>(null) }
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
     val vc = LocalViewConfiguration.current
@@ -213,8 +217,9 @@ fun Modifier.vinylPress(
                         // Crisp tap completed inside the defer window: show brief tactile bounce
                         up?.consume()
                         if (target != 1f) {
-                            scope.launch {
-                                scale.animateTo(target, Motion.interactive())
+                            pressJob?.cancel()
+                            pressJob = scope.launch {
+                                scale.animateTo(target, Motion.iconPress())
                                 scale.animateTo(1f, Motion.pressRelease())
                             }
                         }
@@ -224,7 +229,8 @@ fun Modifier.vinylPress(
                 }
 
                 if (target != 1f) {
-                    scope.launch { scale.animateTo(target, Motion.interactive()) }
+                    pressJob?.cancel()
+                    pressJob = scope.launch { scale.animateTo(target, Motion.iconPress()) }
                 }
 
                 var longFired = false
@@ -248,8 +254,9 @@ fun Modifier.vinylPress(
                 } finally {
                     val heldMs = (System.nanoTime() - pressedAtNanos) / 1_000_000L
                     if (target != 1f) {
-                        scope.launch {
-                            if (heldMs < 70L) delay(70L - heldMs)
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            if (heldMs < 48L) delay(48L - heldMs)
                             scale.animateTo(1f, Motion.pressRelease())
                         }
                     }
@@ -312,7 +319,8 @@ fun Modifier.vinylSpringCardPress(
     if (lowPower) return@composed this
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val deferMs = if (inScrollContainer) 85L else 0L
+    var pressJob by remember { mutableStateOf<Job?>(null) }
+    val deferMs = if (inScrollContainer) 75L else 0L
     this
         .graphicsLayer {
             val s = scale.value
@@ -333,20 +341,89 @@ fun Modifier.vinylSpringCardPress(
                     }
                     if (finished && up == null) return@awaitEachGesture
                     if (finished) {
-                        scope.launch {
-                            scale.animateTo(pressedScale, animationSpec = Motion.interactive())
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            scale.animateTo(pressedScale, animationSpec = Motion.iconPress())
                             scale.animateTo(1f, animationSpec = Motion.pressRelease())
                         }
                         return@awaitEachGesture
                     }
                 }
-                scope.launch {
-                    scale.animateTo(pressedScale, animationSpec = Motion.interactive())
+                pressJob?.cancel()
+                pressJob = scope.launch {
+                    scale.animateTo(pressedScale, animationSpec = Motion.iconPress())
                 }
                 try {
                     waitForUpOrCancellation()
                 } finally {
-                    scope.launch {
+                    pressJob?.cancel()
+                    pressJob = scope.launch {
+                        scale.animateTo(1f, animationSpec = Motion.pressRelease())
+                    }
+                }
+            }
+        }
+}
+
+/**
+ * Non-consuming, GPU-only springy bouncy touch response for any interactive button,
+ * icon button, chip, or pill across the app. Cancels in-flight press springs cleanly
+ * so rapid taps never stall or race.
+ */
+fun Modifier.vinylBouncyTouch(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.93f,
+    inScrollContainer: Boolean = false
+): Modifier = if (!enabled) this else composed {
+    val prefs = LocalMotionPrefs.current
+    val lowPower = prefs.lowPower || prefs.reduced || LocalPowerRenderPolicy.current.isLowBatteryMode
+    if (lowPower) return@composed this
+    val intensity = prefs.intensity.coerceIn(0.35f, 1.5f)
+    val target = (1f - (1f - pressedScale) * intensity).coerceIn(0.88f, 0.985f)
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    var pressJob by remember { mutableStateOf<Job?>(null) }
+    val deferMs = if (inScrollContainer) 65L else 0L
+    this
+        .graphicsLayer {
+            val s = scale.value
+            if (s != 1f) {
+                scaleX = s
+                scaleY = s
+            }
+        }
+        .pointerInput(target, deferMs) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                val downNanos = System.nanoTime()
+                if (deferMs > 0L) {
+                    var up: PointerInputChange? = null
+                    var finished = false
+                    withTimeoutOrNull(deferMs) {
+                        up = waitForUpOrCancellation()
+                        finished = true
+                    }
+                    if (finished && up == null) return@awaitEachGesture
+                    if (finished) {
+                        pressJob?.cancel()
+                        pressJob = scope.launch {
+                            scale.animateTo(target, animationSpec = Motion.iconPress())
+                            scale.animateTo(1f, animationSpec = Motion.pressRelease())
+                        }
+                        return@awaitEachGesture
+                    }
+                }
+                pressJob?.cancel()
+                pressJob = scope.launch {
+                    scale.animateTo(target, animationSpec = Motion.iconPress())
+                }
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    val heldMs = (System.nanoTime() - downNanos) / 1_000_000L
+                    pressJob?.cancel()
+                    pressJob = scope.launch {
+                        if (heldMs < 42L) delay(42L - heldMs)
                         scale.animateTo(1f, animationSpec = Motion.pressRelease())
                     }
                 }
