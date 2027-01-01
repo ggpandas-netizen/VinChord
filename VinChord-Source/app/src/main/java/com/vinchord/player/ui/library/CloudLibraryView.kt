@@ -927,7 +927,7 @@ fun CloudLibraryView(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 VinylSpinLoader(size = 40.dp, accentColor = accent)
             }
-            return
+            return@Column
         }
 
         if (errorMsg != null) {
@@ -1106,7 +1106,7 @@ fun CloudLibraryView(
                     }
                 }
             }
-            return
+            return@Column
         }
 
         // Drill-down: Uniform Album Detail (identical to Home & Library, even for 1-song albums!)
@@ -1132,7 +1132,7 @@ fun CloudLibraryView(
                 onHoldTrack = { tr -> playlistPickerTracks = listOf(tr) },
                 onHoldAlbum = { _, list -> playlistPickerTracks = list }
             )
-            return
+            return@Column
         }
 
         // Drill-down: Playlist Tracklist (respects viewMode!)
@@ -1182,7 +1182,7 @@ fun CloudLibraryView(
                     if (tr.id in downloadedIds) onRemoveCloudDownload(tr) else onDownloadCloudTrack(tr)
                 }
             )
-            return
+            return@Column
         }
 
         // Drill-down: Artist Albums (respects viewMode!)
@@ -1202,7 +1202,7 @@ fun CloudLibraryView(
                 onAddAlbumToPlaylist = { alb -> openAlbumAction(alb) { list -> playlistPickerTracks = list } },
                 onDownloadAlbum = { alb -> openAlbumAction(alb) { list -> list.forEach(onDownloadCloudTrack) } }
             )
-            return
+            return@Column
         }
 
         // Main Tab Content (Subsonic & Jellyfin — ALL tabs respect viewMode!)
