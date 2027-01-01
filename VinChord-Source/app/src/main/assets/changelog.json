@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 347,
+    "versionName": "1.0.0-beta.35",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Refined Multilingual Matrix Glyph Swarm & Stardust Particles with Song + Artist glyph pools, Contour-Priority + Hex Fill sampling, Word-by-Word sequence reveal, and Compact spacing.",
+    "notes": "### What's New\n- **Multilingual Contour-Priority + Hex Fill Engine:** Upgraded Matrix Glyph Swarm and Stardust Particles to a two-pass contour-priority + staggered hexagonal fill sampler (`320×200` offscreen pass, `920`-particle pool) with fair per-word quota allocation so Hindi (Devanagari matras), Arabic (RTL + diacritic dots), Japanese (Kanji/Hiragana), Korean (Hangul), and mixed-case English + numbers stay razor-sharp.\n- **Song & Artist Glyph Pool:** Matrix micro-letters now pull mixed-case letters and digits directly from the current track's **Song Title + Artist Name** instead of random uppercase characters.\n- **Word-by-Word Sequential Assembly + Soft Halo:** Words lock into place sequentially in reading order (LTR and Arabic RTL) with an accent highlight on the active word and a subtle 9% backing halo for effortless readability.\n- **Compact Multilingual Layout & Romanization Support:** Preserves original casing and compact 1–2 line spacing with generous word gaps and script-aware line heights, plus full support for the Romanization toggle."
+  },
+  {
     "versionCode": 346,
     "versionName": "1.0.0-beta.34",
     "channel": "beta",

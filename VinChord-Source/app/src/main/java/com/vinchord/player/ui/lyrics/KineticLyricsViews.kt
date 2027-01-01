@@ -69,6 +69,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -92,6 +94,8 @@ fun KineticLyricsStage(
     accentColor: Color,
     secondaryAccent: Color,
     fontFamily: FontFamily,
+    songTitle: String = "",
+    artistName: String = "",
     translatedMap: Map<Int, String> = emptyMap(),
     romanizedMap: Map<Int, String> = emptyMap(),
     showTranslation: Boolean = false,
@@ -151,8 +155,12 @@ fun KineticLyricsStage(
             primaryInk = primaryInk,
             accentColor = accentColor,
             secondaryAccent = secondaryAccent,
+            songTitle = songTitle,
+            artistName = artistName,
             translatedMap = translatedMap,
+            romanizedMap = romanizedMap,
             showTranslation = showTranslation,
+            showRomanization = showRomanization,
             reducedMotion = reducedMotion,
             modifier = modifier
         )
@@ -166,8 +174,12 @@ fun KineticLyricsStage(
             primaryInk = primaryInk,
             accentColor = accentColor,
             secondaryAccent = secondaryAccent,
+            songTitle = songTitle,
+            artistName = artistName,
             translatedMap = translatedMap,
+            romanizedMap = romanizedMap,
             showTranslation = showTranslation,
+            showRomanization = showRomanization,
             reducedMotion = reducedMotion,
             modifier = modifier
         )
@@ -544,14 +556,35 @@ private fun EchoPosterStackLyricsView(
 }
 
 // =================================================================================================
-// 3 & 4. MATRIX GLYPH SWARM & STARDUST PARTICLES (Continuous Critically Damped Spring Morphing)
+// 3 & 4. MATRIX GLYPH SWARM & STARDUST PARTICLES (Multilingual Contour + Hex Fill + Word Sequence)
 // =================================================================================================
 
 private data class LyricChunk(
-    val lines: List<String>,
+    val wordRows: List<List<String>>,
     val startMs: Long,
     val endMs: Long,
-    val rawLetters: String
+    val rawText: String
+)
+
+private data class SwarmTargetPoint(
+    val x: Float,
+    val y: Float,
+    val isEdge: Boolean,
+    val wordIdx: Int
+)
+
+private data class PlacedSwarmWord(
+    val text: String,
+    val cx: Float,
+    val cy: Float,
+    val wordIdx: Int
+)
+
+private data class SampledChunkResult(
+    val points: List<SwarmTargetPoint>,
+    val totalWords: Int,
+    val placedWords: List<PlacedSwarmWord>,
+    val haloFontSizePx: Float
 )
 
 private class SwarmParticle(
@@ -562,22 +595,24 @@ private class SwarmParticle(
     var tx: Float = x,
     var ty: Float = y,
     var anchored: Boolean = false,
+    var isEdge: Boolean = false,
+    var wordIdx: Int = 0,
     var charIndex: Int = 0,
     var driftAngle: Float = 0f,
     var driftSpeed: Float = 0.35f,
     var colorMix: Float = 0.5f
 )
 
-private const val ATLAS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+private const val ATLAS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 private const val ATLAS_CELL_PX = 24
-private const val SWARM_POOL_SIZE = 520
+private const val SWARM_POOL_SIZE = 920
 
 private fun buildGlyphSpriteAtlas(colorArgb: Int): Bitmap {
     val bmp = Bitmap.createBitmap(ATLAS_CHARS.length * ATLAS_CELL_PX, ATLAS_CELL_PX, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bmp)
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         color = colorArgb
-        textSize = ATLAS_CELL_PX * 0.70f
+        textSize = ATLAS_CELL_PX * 0.68f
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textAlign = AndroidPaint.Align.CENTER
     }
@@ -594,29 +629,71 @@ private fun buildGlyphSpriteAtlas(colorArgb: Int): Bitmap {
     return bmp
 }
 
-private fun chunkLyricLine(line: TimedLyricLine): List<LyricChunk> {
-    val rawWords = line.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+private fun buildTrackGlyphPool(songTitle: String, artistName: String, fallbackText: String): String {
+    val seen = LinkedHashSet<Char>()
+    for (ch in (songTitle + artistName)) {
+        if (ch in ATLAS_CHARS) seen.add(ch)
+    }
+    if (seen.size < 4) {
+        for (ch in fallbackText) {
+            if (ch in ATLAS_CHARS) seen.add(ch)
+        }
+    }
+    return if (seen.isEmpty()) "VinChord" else seen.joinToString("")
+}
+
+private fun containsRtlScript(text: String): Boolean {
+    for (ch in text) {
+        val dir = Character.getDirectionality(ch)
+        if (dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+            dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
+private fun containsComplexTallScript(text: String): Boolean {
+    for (ch in text) {
+        val code = ch.code
+        // Devanagari (0900..097F), Bengali/Gurmukhi/Gujarati/Tamil/Telugu/etc. (0980..0D7F), Arabic (0600..06FF)
+        if (code in 0x0600..0x06FF || code in 0x0900..0x0D7F) return true
+    }
+    return false
+}
+
+private fun splitCompactRows(words: List<String>, maxCharsPerRow: Int): List<List<String>> {
+    if (words.size <= 1) return listOf(words)
+    val joinedLen = words.sumOf { it.length } + (words.size - 1)
+    if (joinedLen <= maxCharsPerRow) return listOf(words)
+    val mid = (words.size + 1) / 2
+    return listOf(words.subList(0, mid), words.subList(mid, words.size))
+}
+
+private fun chunkLyricLine(
+    line: TimedLyricLine,
+    overrideText: String? = null
+): List<LyricChunk> {
+    val sourceText = (overrideText?.takeIf { it.isNotBlank() } ?: line.text).trim()
+    val rawWords = sourceText.split(Regex("\s+")).filter { it.isNotBlank() }
     if (rawWords.isEmpty()) return emptyList()
 
+    val maxCharsCompact = if (containsComplexTallScript(sourceText)) 10 else 12
     val dur = (line.endMs - line.startMs).coerceAtLeast(450L)
-    if (rawWords.size <= 3 && line.text.length <= 16) {
-        val displayLines = if (rawWords.size >= 2 && line.text.length > 9) {
-            val mid = (rawWords.size + 1) / 2
-            listOf(rawWords.subList(0, mid).joinToString(" "), rawWords.subList(mid, rawWords.size).joinToString(" "))
-        } else {
-            listOf(rawWords.joinToString(" "))
-        }
+
+    if (rawWords.size <= 4 && sourceText.length <= 22) {
         return listOf(
             LyricChunk(
-                lines = displayLines.map { it.uppercase() },
+                wordRows = splitCompactRows(rawWords, maxCharsCompact),
                 startMs = line.startMs,
                 endMs = line.endMs,
-                rawLetters = extractLetters(line.text)
+                rawText = sourceText
             )
         )
     }
 
-    // Group into crisp 2-3 word chunks so every glyph is bold and legible on mobile
+    // Group longer lines into compact 2–3 word chunks so every script stays crisp on mobile
     val groups = mutableListOf<List<String>>()
     var cursor = 0
     while (cursor < rawWords.size) {
@@ -643,98 +720,219 @@ private fun chunkLyricLine(line: TimedLyricLine): List<LyricChunk> {
         val chunkEnd = (chunkStart + segDur).coerceAtMost(line.endMs.coerceAtLeast(chunkStart + 320L))
         accMs = chunkEnd
 
-        val joined = group.joinToString(" ").uppercase()
-        val displayLines = if (group.size >= 2 && joined.length > 9) {
-            val mid = (group.size + 1) / 2
-            listOf(
-                group.subList(0, mid).joinToString(" ").uppercase(),
-                group.subList(mid, group.size).joinToString(" ").uppercase()
-            )
-        } else {
-            listOf(joined)
-        }
+        val joined = group.joinToString(" ")
         LyricChunk(
-            lines = displayLines,
+            wordRows = splitCompactRows(group, maxCharsCompact),
             startMs = chunkStart,
             endMs = chunkEnd,
-            rawLetters = extractLetters(joined)
+            rawText = joined
         )
     }
 }
 
-private fun extractLetters(text: String): String {
-    val filtered = text.uppercase().filter { it in ATLAS_CHARS }
-    return filtered.ifEmpty { "VINCHORD" }
-}
+private data class WordBox(
+    val wordIdx: Int,
+    val x0: Float,
+    val x1: Float,
+    val y0: Float,
+    val y1: Float
+)
 
 private fun sampleChunkTargets(
-    lines: List<String>,
+    wordRows: List<List<String>>,
+    rawText: String,
     viewportW: Float,
     viewportH: Float,
     seed: Int
-): List<Offset> {
-    if (lines.isEmpty() || viewportW < 60f || viewportH < 60f) return emptyList()
-    val sampleW = 240
-    val sampleH = 140
+): SampledChunkResult {
+    if (wordRows.isEmpty() || viewportW < 60f || viewportH < 60f) {
+        return SampledChunkResult(emptyList(), 1, emptyList(), 36f)
+    }
+
+    val sampleW = 320
+    val sampleH = 200
     val bmp = Bitmap.createBitmap(sampleW, sampleH, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bmp)
 
-    val longest = lines.maxOf { it.length }.coerceAtLeast(1)
-    val rawSize = if (lines.size == 1) {
-        if (longest <= 3) sampleW * 0.44f else min(sampleW * 0.25f, (sampleW * 0.86f) / (longest * 0.60f))
-    } else {
-        min(sampleW * 0.21f, (sampleW * 0.86f) / (longest * 0.60f))
-    }
-    val fontSize = rawSize.coerceIn(22f, 76f)
+    val isRtl = containsRtlScript(rawText)
+    val isTallScript = containsComplexTallScript(rawText)
+    val lineMult = if (isTallScript) 1.44f else 1.26f
+    val wordGap = 15f
+    val safeW = sampleW * 0.88f
+    val safeH = sampleH * 0.80f
 
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
-        textSize = fontSize
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         textAlign = AndroidPaint.Align.CENTER
     }
-    val fm = paint.fontMetrics
-    val lineStep = fontSize * 1.08f
-    val totalH = lineStep * lines.size
-    val startY = sampleH * 0.5f - totalH * 0.5f + lineStep * 0.5f - (fm.ascent + fm.descent) * 0.5f
 
-    lines.forEachIndexed { idx, line ->
-        canvas.drawText(line, sampleW * 0.5f, startY + idx * lineStep, paint)
+    var fontSize = 68f
+    val minFont = 26f
+    while (fontSize > minFont) {
+        paint.textSize = fontSize
+        var maxRowW = 0f
+        for (row in wordRows) {
+            var rw = 0f
+            for (i in row.indices) {
+                rw += paint.measureText(row[i])
+                if (i < row.lastIndex) rw += wordGap
+            }
+            if (rw > maxRowW) maxRowW = rw
+        }
+        val totalH = wordRows.size * fontSize * lineMult
+        if (maxRowW <= safeW && totalH <= safeH) break
+        fontSize -= 2f
+    }
+    paint.textSize = fontSize
+
+    val fm = paint.fontMetrics
+    val lineStep = fontSize * lineMult
+    val totalH = lineStep * wordRows.size
+    val startCenterY = sampleH * 0.5f - totalH * 0.5f + lineStep * 0.5f
+    val baselineOffset = -(fm.ascent + fm.descent) * 0.5f
+
+    val drawBoxW = viewportW * 0.90f
+    val drawBoxH = drawBoxW * (sampleH.toFloat() / sampleW.toFloat())
+    val originX = (viewportW - drawBoxW) * 0.5f
+    val originY = (viewportH - drawBoxH) * 0.5f
+    val scaleX = drawBoxW / sampleW.toFloat()
+    val scaleY = drawBoxH / sampleH.toFloat()
+
+    val wordBoxes = ArrayList<WordBox>()
+    val placedWords = ArrayList<PlacedSwarmWord>()
+    var globalWordIdx = 0
+
+    wordRows.forEachIndexed { rIdx, row ->
+        val cy = startCenterY + rIdx * lineStep
+        val widths = row.map { paint.measureText(it) }
+        val totalRowW = widths.sum() + max(0, row.size - 1) * wordGap
+        var cursorX = if (isRtl) (sampleW * 0.5f + totalRowW * 0.5f) else (sampleW * 0.5f - totalRowW * 0.5f)
+
+        row.forEachIndexed { wi, word ->
+            val wW = widths[wi]
+            val cx = if (isRtl) (cursorX - wW * 0.5f) else (cursorX + wW * 0.5f)
+            canvas.drawText(word, cx, cy + baselineOffset, paint)
+
+            wordBoxes.add(
+                WordBox(
+                    wordIdx = globalWordIdx,
+                    x0 = cx - wW * 0.5f - wordGap * 0.45f,
+                    x1 = cx + wW * 0.5f + wordGap * 0.45f,
+                    y0 = cy - lineStep * 0.52f,
+                    y1 = cy + lineStep * 0.52f
+                )
+            )
+            placedWords.add(
+                PlacedSwarmWord(
+                    text = word,
+                    cx = originX + cx * scaleX,
+                    cy = originY + (cy + baselineOffset) * scaleY,
+                    wordIdx = globalWordIdx
+                )
+            )
+
+            cursorX = if (isRtl) (cursorX - wW - wordGap) else (cursorX + wW + wordGap)
+            globalWordIdx++
+        }
     }
 
     val pixels = IntArray(sampleW * sampleH)
     bmp.getPixels(pixels, 0, sampleW, 0, 0, sampleW, sampleH)
     bmp.recycle()
 
-    val step = 3
-    val rawPoints = ArrayList<Offset>(600)
-    val drawBoxW = viewportW * 0.90f
-    val drawBoxH = drawBoxW * (sampleH.toFloat() / sampleW.toFloat())
-    val originX = (viewportW - drawBoxW) * 0.5f
-    val originY = (viewportH - drawBoxH) * 0.5f
+    fun isOpaque(x: Int, y: Int): Boolean {
+        if (x < 0 || y < 0 || x >= sampleW || y >= sampleH) return false
+        return ((pixels[y * sampleW + x] ushr 24) and 0xFF) > 92
+    }
 
-    var y = 0
-    while (y < sampleH) {
-        var x = 0
-        while (x < sampleW) {
-            val alpha = (pixels[y * sampleW + x] ushr 24) and 0xFF
-            if (alpha > 110) {
-                rawPoints.add(
-                    Offset(
-                        x = originX + (x.toFloat() / sampleW) * drawBoxW,
-                        y = originY + (y.toFloat() / sampleH) * drawBoxH
+    fun findWordIndex(x: Float, y: Float): Int {
+        for (b in wordBoxes) {
+            if (y in b.y0..b.y1 && x in b.x0..b.x1) return b.wordIdx
+        }
+        return 0
+    }
+
+    val totalWords = globalWordIdx.coerceAtLeast(1)
+    val edgeByWord = List(totalWords) { ArrayList<SwarmTargetPoint>() }
+    val fillByWord = List(totalWords) { ArrayList<SwarmTargetPoint>() }
+
+    // Pass 1: Tight 2px contour sampling preserves Devanagari matras, Arabic diacritic dots & Kanji strokes
+    var y = 1
+    while (y < sampleH - 1) {
+        var x = 1
+        while (x < sampleW - 1) {
+            if (isOpaque(x, y)) {
+                val onContour = !isOpaque(x - 2, y) || !isOpaque(x + 2, y) || !isOpaque(x, y - 2) || !isOpaque(x, y + 2)
+                if (onContour) {
+                    val wi = findWordIndex(x.toFloat(), y.toFloat())
+                    edgeByWord[wi].add(
+                        SwarmTargetPoint(
+                            x = originX + x * scaleX,
+                            y = originY + y * scaleY,
+                            isEdge = true,
+                            wordIdx = wi
+                        )
+                    )
+                }
+            }
+            x += 2
+        }
+        y += 2
+    }
+
+    // Pass 2: Hexagonal staggered interior fill for smooth legibility
+    val hexStepX = 4
+    val hexStepY = 3
+    var rowCounter = 0
+    var hy = 2
+    while (hy < sampleH - 2) {
+        val offsetX = if (rowCounter++ % 2 == 1) hexStepX / 2 else 0
+        var hx = 2 + offsetX
+        while (hx < sampleW - 2) {
+            if (isOpaque(hx, hy)) {
+                val wi = findWordIndex(hx.toFloat(), hy.toFloat())
+                fillByWord[wi].add(
+                    SwarmTargetPoint(
+                        x = originX + hx * scaleX,
+                        y = originY + hy * scaleY,
+                        isEdge = false,
+                        wordIdx = wi
                     )
                 )
             }
-            x += step
+            hx += hexStepX
         }
-        y += step
+        hy += hexStepY
     }
 
-    if (rawPoints.isEmpty()) return emptyList()
-    // Deterministic shuffle so morphing looks smooth and evenly distributed
-    rawPoints.shuffle(Random(seed))
-    return rawPoints
+    val rng = Random(seed)
+    fun selectFair(buckets: List<ArrayList<SwarmTargetPoint>>, budget: Int): List<SwarmTargetPoint> {
+        val totalAvail = buckets.sumOf { it.size }
+        if (totalAvail == 0) return emptyList()
+        val out = ArrayList<SwarmTargetPoint>(min(totalAvail, budget))
+        val scale = min(1f, budget.toFloat() / totalAvail.toFloat())
+        for (b in buckets) {
+            if (b.isEmpty()) continue
+            b.shuffle(rng)
+            val take = min(b.size, max(1, (b.size * scale).roundToInt()))
+            for (k in 0 until take) out.add(b[k])
+        }
+        return out
+    }
+
+    // 65% contour priority + 35% staggered hex fill with fair per-word quotas
+    val combined = ArrayList<SwarmTargetPoint>(820).apply {
+        addAll(selectFair(edgeByWord, 520))
+        addAll(selectFair(fillByWord, 280))
+    }
+
+    return SampledChunkResult(
+        points = combined,
+        totalWords = totalWords,
+        placedWords = placedWords,
+        haloFontSizePx = fontSize * scaleX
+    )
 }
 
 @Composable
@@ -747,8 +945,12 @@ private fun ParticleSwarmLyricsView(
     primaryInk: Color,
     accentColor: Color,
     secondaryAccent: Color,
+    songTitle: String = "",
+    artistName: String = "",
     translatedMap: Map<Int, String>,
+    romanizedMap: Map<Int, String> = emptyMap(),
     showTranslation: Boolean,
+    showRomanization: Boolean = false,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -756,22 +958,34 @@ private fun ParticleSwarmLyricsView(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val safeIdx = activeIndex.coerceIn(0, (timeline.lines.size - 1).coerceAtLeast(0))
     val activeLine = timeline.lines.getOrNull(safeIdx)
-    val chunks = remember(activeLine?.index, activeLine?.text, activeLine?.startMs, activeLine?.endMs) {
-        activeLine?.let { chunkLyricLine(it) }.orEmpty()
+    val romanizedOverride = if (showRomanization) romanizedMap[safeIdx] else null
+    val chunks = remember(activeLine?.index, activeLine?.text, activeLine?.startMs, activeLine?.endMs, romanizedOverride) {
+        activeLine?.let { chunkLyricLine(it, romanizedOverride) }.orEmpty()
     }
 
     var activeChunkIdx by remember(safeIdx, chunks) { mutableIntStateOf(0) }
     var isInstrumentalGap by remember { mutableStateOf(false) }
-    var currentTargets by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var currentLetters by remember { mutableStateOf("VINCHORD") }
+    var currentSampled by remember { mutableStateOf(SampledChunkResult(emptyList(), 1, emptyList(), 36f)) }
+    var currentChunkStartMs by remember { mutableStateOf(0L) }
     var currentChunkDurationMs by remember { mutableStateOf(2400L) }
+    var currentChunkProgress by remember { mutableStateOf(1f) }
 
-    // Pre-baked glyph sprite atlas (rebuilt only if ink color changes)
-    val glyphAtlas = remember(isMatrixLetters, primaryInk) {
+    val trackGlyphPool = remember(songTitle, artistName, activeLine?.text) {
+        buildTrackGlyphPool(songTitle, artistName, activeLine?.text.orEmpty())
+    }
+
+    // Pre-baked mixed-case + numeric glyph sprite atlases (primaryInk + accentColor for active word)
+    val primaryGlyphAtlas = remember(isMatrixLetters, primaryInk) {
         if (isMatrixLetters) buildGlyphSpriteAtlas(primaryInk.toArgb()) else null
     }
-    DisposableEffect(glyphAtlas) {
-        onDispose { glyphAtlas?.recycle() }
+    val accentGlyphAtlas = remember(isMatrixLetters, accentColor) {
+        if (isMatrixLetters) buildGlyphSpriteAtlas(accentColor.toArgb()) else null
+    }
+    DisposableEffect(primaryGlyphAtlas, accentGlyphAtlas) {
+        onDispose {
+            primaryGlyphAtlas?.recycle()
+            accentGlyphAtlas?.recycle()
+        }
     }
 
     // Reusable fixed particle pool (never re-allocated per line -> zero sudden resets)
@@ -782,20 +996,21 @@ private fun ParticleSwarmLyricsView(
                 x = rng.nextFloat() * 800f,
                 y = rng.nextFloat() * 1400f,
                 driftAngle = rng.nextFloat() * (2f * PI.toFloat()),
-                driftSpeed = 0.22f + rng.nextFloat() * 0.42f,
+                driftSpeed = 0.20f + rng.nextFloat() * 0.36f,
                 colorMix = rng.nextFloat()
             )
         }
     }
     var poolInitialized by remember { mutableStateOf(false) }
 
-    // Track active chunk & instrumental gaps continuously
+    // Track active chunk, chunk progress (for Word-by-Word reveal), and instrumental gaps
     LaunchedEffect(chunks, safeIdx, timeline.syncOffsetMs) {
         while (true) {
             withFrameNanos {
                 val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
                 if (chunks.isEmpty() || activeLine == null) {
                     isInstrumentalGap = true
+                    currentChunkProgress = 0f
                 } else {
                     val gapAfterLine = nowMs > activeLine.endMs + 1500L
                     val gapBeforeLine = nowMs < activeLine.startMs - 1500L
@@ -804,12 +1019,19 @@ private fun ParticleSwarmLyricsView(
                     if (nextChunk != activeChunkIdx) {
                         activeChunkIdx = nextChunk
                     }
+                    val chunk = chunks.getOrNull(nextChunk)
+                    if (chunk != null) {
+                        val dur = (chunk.endMs - chunk.startMs).coerceAtLeast(450L)
+                        currentChunkStartMs = chunk.startMs
+                        currentChunkDurationMs = dur
+                        currentChunkProgress = ((nowMs - chunk.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    }
                 }
             }
         }
     }
 
-    // Off-screen bitmap glyph sampling on Dispatchers.Default whenever chunk or viewport changes
+    // Off-screen contour-priority bitmap sampling on Dispatchers.Default whenever chunk or viewport changes
     LaunchedEffect(chunks, activeChunkIdx, viewportSize, isInstrumentalGap) {
         if (viewportSize.width < 60 || viewportSize.height < 60) return@LaunchedEffect
         if (!poolInitialized) {
@@ -824,37 +1046,42 @@ private fun ParticleSwarmLyricsView(
         }
         val chunk = chunks.getOrNull(activeChunkIdx)
         if (isInstrumentalGap || chunk == null) {
-            currentTargets = emptyList()
+            currentSampled = SampledChunkResult(emptyList(), 1, emptyList(), 36f)
             return@LaunchedEffect
         }
-        currentLetters = chunk.rawLetters
+        currentChunkStartMs = chunk.startMs
         currentChunkDurationMs = (chunk.endMs - chunk.startMs).coerceAtLeast(450L)
         val sampled = withContext(Dispatchers.Default) {
             sampleChunkTargets(
-                lines = chunk.lines,
+                wordRows = chunk.wordRows,
+                rawText = chunk.rawText,
                 viewportW = viewportSize.width.toFloat(),
                 viewportH = viewportSize.height.toFloat(),
                 seed = safeIdx * 31 + activeChunkIdx
             )
         }
-        currentTargets = sampled
+        currentSampled = sampled
     }
 
-    // Smoothly retarget particles directly from their live positions (no abrupt jumps!)
-    LaunchedEffect(currentTargets, currentLetters, viewportSize) {
+    // Smoothly retarget particles from their live positions using the Song + Artist glyph pool
+    LaunchedEffect(currentSampled, trackGlyphPool, viewportSize) {
         if (viewportSize.width < 60 || viewportSize.height < 60) return@LaunchedEffect
-        val maxAnchored = (particles.size * 0.82f).toInt()
-        val count = min(currentTargets.size, maxAnchored)
-        val letters = currentLetters.ifEmpty { "VINCHORD" }
+        val maxAnchored = (particles.size * 0.87f).toInt()
+        val pts = currentSampled.points
+        val count = min(pts.size, maxAnchored)
+        val letters = trackGlyphPool.ifEmpty { "VinChord" }
 
         for (i in particles.indices) {
             val p = particles[i]
             val ch = letters[i % letters.length]
             p.charIndex = ATLAS_CHARS.indexOf(ch).coerceAtLeast(0)
             if (i < count) {
+                val pt = pts[i]
                 p.anchored = true
-                p.tx = currentTargets[i].x
-                p.ty = currentTargets[i].y
+                p.tx = pt.x
+                p.ty = pt.y
+                p.isEdge = pt.isEdge
+                p.wordIdx = pt.wordIdx
                 if (reducedMotion) {
                     p.x = p.tx
                     p.y = p.ty
@@ -863,11 +1090,13 @@ private fun ParticleSwarmLyricsView(
                 }
             } else {
                 p.anchored = false
+                p.isEdge = false
+                p.wordIdx = 0
             }
         }
     }
 
-    // Critically damped continuous spring simulation (frame-rate independent, duration-adaptive)
+    // Critically damped continuous spring simulation with Word-by-Word sequential release
     var frameTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(isPlaying, reducedMotion) {
         var prevNanos = 0L
@@ -879,28 +1108,35 @@ private fun ParticleSwarmLyricsView(
                 val w = viewportSize.width.toFloat().coerceAtLeast(1f)
                 val h = viewportSize.height.toFloat().coerceAtLeast(1f)
 
-                // Adaptive omega: snappy on fast lines (~900ms), silky dreamy on slow ballads (~3500ms)
+                val totalWords = currentSampled.totalWords.coerceAtLeast(1)
+                val unlockedWordFloat = if (reducedMotion) {
+                    totalWords + 1f
+                } else {
+                    currentChunkProgress * 1.95f * totalWords + 0.35f
+                }
+
+                // Adaptive omega: snappy on fast lines, silky dreamy on slow ballads
                 val durFactor = (currentChunkDurationMs.toFloat() / 2200f).coerceIn(0.45f, 1.55f)
-                val omega = (8.8f / durFactor).coerceIn(5.6f, 16.5f)
-                // Critically damped spring: damping = 2 * omega (zero overshoot jitter)
+                val omega = (10.2f / durFactor).coerceIn(6.8f, 17.5f)
                 val damping = 2.0f * omega
 
                 for (i in particles.indices) {
                     val p = particles[i]
-                    if (p.anchored && !reducedMotion) {
+                    val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
+                    if (wordActive && !reducedMotion) {
                         val ax = (p.tx - p.x) * (omega * omega) - p.vx * damping
                         val ay = (p.ty - p.y) * (omega * omega) - p.vy * damping
                         p.vx += ax * dtSec
                         p.vy += ay * dtSec
                         p.x += p.vx * dtSec
                         p.y += p.vy * dtSec
-                    } else if (!p.anchored && !reducedMotion) {
+                    } else if (!wordActive && !reducedMotion) {
                         p.driftAngle += 0.55f * dtSec
-                        val speedScale = if (isPlaying) 24f else 9f
+                        val speedScale = if (isPlaying) 22f else 8f
                         p.vx = p.vx * 0.94f + cos(p.driftAngle) * p.driftSpeed * speedScale * 0.06f
                         p.vy = p.vy * 0.94f + sin(p.driftAngle) * p.driftSpeed * speedScale * 0.06f
-                        p.x += p.vx * dtSec * 3.5f
-                        p.y += p.vy * dtSec * 3.5f
+                        p.x += p.vx * dtSec * 3.2f
+                        p.y += p.vy * dtSec * 3.2f
                         if (p.x < -12f) p.x = w + 12f
                         if (p.x > w + 12f) p.x = -12f
                         if (p.y < -12f) p.y = h + 12f
@@ -912,11 +1148,19 @@ private fun ParticleSwarmLyricsView(
         }
     }
 
-    val dotRadiusPx = with(density) { 2.05.dp.toPx() }
-    val glyphDrawSizePx = with(density) { 8.4.dp.toPx() }
+    val edgeDotRadiusPx = with(density) { 1.85.dp.toPx() }
+    val fillDotRadiusPx = with(density) { 1.48.dp.toPx() }
+    val edgeGlyphDrawSizePx = with(density) { 7.4.dp.toPx() }
+    val fillGlyphDrawSizePx = with(density) { 6.4.dp.toPx() }
     val atlasSrcRect = remember { AndroidRect() }
     val atlasDstRect = remember { AndroidRect() }
     val atlasPaint = remember { AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG) }
+    val haloPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = AndroidPaint.Align.CENTER
+        }
+    }
 
     Box(
         modifier = modifier
@@ -924,49 +1168,95 @@ private fun ParticleSwarmLyricsView(
             .onSizeChanged { viewportSize = it }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Read frameTick so Canvas invalidates at 60/120Hz
             @Suppress("UNUSED_VARIABLE")
             val tick = frameTick
+            val sampled = currentSampled
+            val totalWords = sampled.totalWords.coerceAtLeast(1)
+            val unlockedWordFloat = if (reducedMotion) {
+                totalWords + 1f
+            } else {
+                currentChunkProgress * 1.95f * totalWords + 0.35f
+            }
+            val currentWordIdx = floor(unlockedWordFloat).toInt()
 
-            if (isMatrixLetters && glyphAtlas != null) {
+            // Whisper-soft 9% backing halo once words settle for effortless multilingual readability
+            if (sampled.placedWords.isNotEmpty() && currentChunkProgress > 0.14f) {
+                val haloAlpha = min(0.092f, ((currentChunkProgress - 0.14f) / 0.25f) * 0.092f)
+                drawIntoCanvas { canvas ->
+                    haloPaint.color = primaryInk.copy(alpha = haloAlpha).toArgb()
+                    haloPaint.textSize = sampled.haloFontSizePx
+                    for (pw in sampled.placedWords) {
+                        if (pw.wordIdx <= unlockedWordFloat) {
+                            canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, haloPaint)
+                        }
+                    }
+                }
+            }
+
+            if (isMatrixLetters && primaryGlyphAtlas != null && accentGlyphAtlas != null) {
                 drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
-                    val half = glyphDrawSizePx * 0.5f
                     for (i in particles.indices) {
                         val p = particles[i]
+                        val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
+                        val isCurrentWord = wordActive && (p.wordIdx == currentWordIdx)
                         val srcLeft = p.charIndex * ATLAS_CELL_PX
                         atlasSrcRect.set(srcLeft, 0, srcLeft + ATLAS_CELL_PX, ATLAS_CELL_PX)
-                        val drawHalf = if (p.anchored) half else half * 0.82f
+
+                        val drawHalf = when {
+                            !wordActive -> fillGlyphDrawSizePx * 0.42f
+                            p.isEdge -> edgeGlyphDrawSizePx * 0.5f
+                            else -> fillGlyphDrawSizePx * 0.5f
+                        }
                         atlasDstRect.set(
                             (p.x - drawHalf).toInt(),
                             (p.y - drawHalf).toInt(),
                             (p.x + drawHalf).toInt(),
                             (p.y + drawHalf).toInt()
                         )
-                        atlasPaint.alpha = if (p.anchored) 242 else 82
-                        nc.drawBitmap(glyphAtlas, atlasSrcRect, atlasDstRect, atlasPaint)
+                        val useAccent = isCurrentWord || (wordActive && !p.isEdge && p.colorMix <= 0.36f)
+                        atlasPaint.alpha = when {
+                            !wordActive -> 64
+                            p.isEdge || isCurrentWord -> 246
+                            else -> 218
+                        }
+                        nc.drawBitmap(
+                            if (useAccent) accentGlyphAtlas else primaryGlyphAtlas,
+                            atlasSrcRect,
+                            atlasDstRect,
+                            atlasPaint
+                        )
                     }
                 }
             } else {
-                // Stardust luminous dot-matrix particles
+                // Stardust luminous dot-matrix particles with contour-priority sizing
                 for (i in particles.indices) {
                     val p = particles[i]
-                    val dotColor = if (p.colorMix > 0.35f) primaryInk else accentColor
-                    if (p.anchored) {
+                    val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
+                    val isCurrentWord = wordActive && (p.wordIdx == currentWordIdx)
+                    val dotColor = when {
+                        !wordActive -> primaryInk
+                        isCurrentWord -> accentColor
+                        p.isEdge -> primaryInk
+                        p.colorMix > 0.38f -> primaryInk
+                        else -> secondaryAccent
+                    }
+                    if (wordActive) {
+                        val rad = if (p.isEdge) edgeDotRadiusPx else fillDotRadiusPx
                         drawCircle(
-                            color = secondaryAccent.copy(alpha = 0.22f),
-                            radius = dotRadiusPx * 2.1f,
+                            color = secondaryAccent.copy(alpha = if (p.isEdge) 0.22f else 0.14f),
+                            radius = rad * 2.0f,
                             center = Offset(p.x, p.y)
                         )
                         drawCircle(
-                            color = dotColor.copy(alpha = 0.95f),
-                            radius = dotRadiusPx,
+                            color = dotColor.copy(alpha = if (p.isEdge) 0.96f else 0.88f),
+                            radius = rad,
                             center = Offset(p.x, p.y)
                         )
                     } else {
                         drawCircle(
-                            color = dotColor.copy(alpha = 0.32f),
-                            radius = dotRadiusPx * 0.72f,
+                            color = dotColor.copy(alpha = 0.26f),
+                            radius = fillDotRadiusPx * 0.72f,
                             center = Offset(p.x, p.y)
                         )
                     }
