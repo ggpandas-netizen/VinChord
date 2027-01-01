@@ -384,32 +384,33 @@ fun VinylTopBarCircleButton(
     tint: Color? = null
 ) {
     val accent = LocalVinylDynamicAccent.current
-    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
-    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val isGlass = surfaceStyle != GlassSurfaceStyle.MATERIAL
     val smoothAccent = rememberSmoothReadableAccent(
         accent = accent,
         surface = MaterialTheme.colorScheme.background,
-        isGlass = isGlassmorphism
+        isGlass = isGlass
     )
     val containerColor = if (highlighted) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
     val iconTint = tint ?: if (highlighted) smoothAccent else MaterialTheme.colorScheme.onBackground
     val circleInteraction = remember { MutableInteractionSource() }
     val circlePressed by circleInteraction.collectIsPressedAsState()
 
-    if (isGlassmorphism) {
-        Box(
+    if (isGlass) {
+        QuietGlassSurface(
+            shape = CircleShape,
+            shadowElevation = 5.dp,
+            borderWidth = if (highlighted) 1.1.dp else 0.75.dp,
+            borderColor = if (highlighted) smoothAccent.copy(alpha = 0.52f) else Color.Unspecified,
+            contentColor = iconTint,
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .size(size)
                 .tactileIconBounce(pressed = circlePressed)
-                .vinChordGlassButtonSurface(
-                    shape = CircleShape,
-                    isDarkSurface = isDarkSurface,
-                    activeTint = if (highlighted) accent else null
-                )
+                .clip(CircleShape)
                 .clickable(
                     interactionSource = circleInteraction,
-                    indication = LocalIndication.current,
+                    indication = null,
                     enabled = enabled,
                     onClick = onClick
                 )

@@ -1361,7 +1361,9 @@ fun VinChordApp(
                                                         tab != NavTabType.LIBRARY &&
                                                         tab != NavTabType.ALBUMS &&
                                                         tab != NavTabType.FOLDERS &&
-                                                        tab != NavTabType.ARTISTS
+                                                        tab != NavTabType.ARTISTS &&
+                                                        tab != NavTabType.PLAYLISTS &&
+                                                        tab != NavTabType.SETTINGS
                                                     ) Modifier.statusBarsPadding() else Modifier
                                                 )
                                         ) {

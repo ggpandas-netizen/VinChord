@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -541,6 +542,9 @@ fun <T> DistortionWaveTransitionHost(
             displayedState = targetState
             activeOriginInRoot = waveOriginInRoot
             waveProgress.snapTo(0f)
+            // Let the incoming screen (e.g., Settings) complete its initial composition/layout
+            // invisibly at r=0 before launching the GPU wavefront — eliminates frame-1 hitch.
+            withFrameNanos { }
             waveProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
