@@ -150,6 +150,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -170,15 +171,40 @@ import com.vinchord.player.ui.theme.vinylSpringCardPress
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import androidx.compose.ui.graphics.graphicsLayer
 
-private val HeroPaletteCache = LruCache<String, Color>(32)
+private val HeroDualPaletteCache = LruCache<String, Pair<Color, Color>>(32)
 
-private suspend fun extractHeroWashColor(
+private fun tuneWashColor(rgb: Int, minSat: Float, maxSat: Float, minVal: Float, maxVal: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(rgb, hsv)
+    hsv[1] = hsv[1].coerceIn(minSat, maxSat)
+    hsv[2] = hsv[2].coerceIn(minVal, maxVal)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private fun deriveCompanionWash(primary: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb(
+            (primary.red * 255f).toInt(),
+            (primary.green * 255f).toInt(),
+            (primary.blue * 255f).toInt()
+        ),
+        hsv
+    )
+    hsv[0] = (hsv[0] + 22f) % 360f
+    hsv[1] = (hsv[1] * 0.85f).coerceIn(0.28f, 0.86f)
+    hsv[2] = (hsv[2] * 0.72f).coerceIn(0.24f, 0.68f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+private suspend fun extractHeroDualWashColors(
     context: Context,
     artworkUri: String,
     fallback: Color
-): Color {
-    if (artworkUri.isBlank()) return fallback
-    HeroPaletteCache.get(artworkUri)?.let { return it }
+): Pair<Color, Color> {
+    val fallbackPair = fallback to deriveCompanionWash(fallback)
+    if (artworkUri.isBlank()) return fallbackPair
+    HeroDualPaletteCache.get(artworkUri)?.let { return it }
 
     val extracted = withContext(Dispatchers.IO) {
         runCatching {
@@ -189,27 +215,37 @@ private suspend fun extractHeroWashColor(
                 .build()
             val result = SingletonImageLoader.get(context).execute(req)
             val bmp = (result as? SuccessResult)?.image?.toBitmap()
-                ?: return@runCatching fallback
-            val palette = Palette.from(bmp).maximumColorCount(12).generate()
+                ?: return@runCatching fallbackPair
+            val palette = Palette.from(bmp).maximumColorCount(16).generate()
             val dom = palette.dominantSwatch
-            val rgb = when {
+            val primaryRgb = when {
+                palette.darkVibrantSwatch?.rgb != null -> palette.darkVibrantSwatch!!.rgb
                 dom != null && dom.hsl[1] >= 0.18f -> dom.rgb
-                palette.darkVibrantSwatch?.rgb != null -> palette.darkVibrantSwatch?.rgb ?: 0
-                palette.vibrantSwatch?.rgb != null -> palette.vibrantSwatch?.rgb ?: 0
+                palette.vibrantSwatch?.rgb != null -> palette.vibrantSwatch!!.rgb
                 dom != null -> dom.rgb
-                palette.mutedSwatch?.rgb != null -> palette.mutedSwatch?.rgb ?: 0
+                palette.mutedSwatch?.rgb != null -> palette.mutedSwatch!!.rgb
                 else -> null
             }
-            if (rgb != null) {
-                val hsv = FloatArray(3)
-                android.graphics.Color.colorToHSV(rgb, hsv)
-                hsv[1] = hsv[1].coerceIn(0.32f, 0.88f)
-                hsv[2] = hsv[2].coerceIn(0.42f, 0.82f)
-                Color(android.graphics.Color.HSVToColor(hsv))
-            } else fallback
-        }.getOrDefault(fallback)
+            val primary = if (primaryRgb != null) {
+                tuneWashColor(primaryRgb, 0.44f, 0.92f, 0.36f, 0.76f)
+            } else {
+                fallback
+            }
+            val secondaryRgb = listOfNotNull(
+                palette.vibrantSwatch?.rgb,
+                palette.darkMutedSwatch?.rgb,
+                palette.mutedSwatch?.rgb,
+                palette.lightVibrantSwatch?.rgb
+            ).firstOrNull { it != primaryRgb }
+            val secondary = if (secondaryRgb != null) {
+                tuneWashColor(secondaryRgb, 0.34f, 0.86f, 0.26f, 0.66f)
+            } else {
+                deriveCompanionWash(primary)
+            }
+            primary to secondary
+        }.getOrDefault(fallbackPair)
     }
-    HeroPaletteCache.put(artworkUri, extracted)
+    HeroDualPaletteCache.put(artworkUri, extracted)
     return extracted
 }
 
@@ -623,18 +659,18 @@ private fun WideEditorialHeroCarousel(
     }
     val activeTrack = heroVinyls[activeRealIdx]
 
-    // Continuous RGB ambient lighting: smoothly morphs directly between cover colors
+    // Continuous dual-pane RGB ambient lighting: smoothly morphs primary & secondary cover tones
     val washColor = remember { ColorAnimatable(VinylAccent) }
+    val secondaryWashColor = remember { ColorAnimatable(deriveCompanionWash(VinylAccent)) }
     LaunchedEffect(activeTrack.displaySleeveUri) {
-        val extracted = extractHeroWashColor(
+        val (primaryExtracted, secondaryExtracted) = extractHeroDualWashColors(
             context = context,
             artworkUri = activeTrack.displaySleeveUri,
             fallback = VinylAccent
         )
-        washColor.animateTo(
-            targetValue = extracted,
-            animationSpec = tween(durationMillis = if (reducedMotion) 0 else 780, easing = FastOutSlowInEasing)
-        )
+        val spec = tween<Color>(durationMillis = if (reducedMotion) 0 else 780, easing = FastOutSlowInEasing)
+        launch { washColor.animateTo(targetValue = primaryExtracted, animationSpec = spec) }
+        launch { secondaryWashColor.animateTo(targetValue = secondaryExtracted, animationSpec = spec) }
     }
 
     // Smooth auto-carousel: respects Auto-Slide toggle and pauses during user drags.
@@ -723,32 +759,63 @@ private fun WideEditorialHeroCarousel(
             .then(
                 if (heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
                     Modifier.drawWithCache {
-                        val c = washColor.value
-                        // Taller, seamless palette wash that gently embraces the header and feathers completely to bgColor at bottom
+                        val c1 = washColor.value
+                        val c2 = secondaryWashColor.value
+                        val topAlpha = if (isDark) 0.68f else 0.26f
+                        val midPeakAlpha = if (isDark) 0.76f else 0.34f
+                        val panePrimaryAlpha = if (isDark) 0.46f else 0.22f
+                        val paneSecondaryAlpha = if (isDark) 0.38f else 0.18f
+                        val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+
+                        // Dual-pane vertical studio wash: rich atmospheric upper stage melting smoothly into deep background
                         val studioWash = Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.00f to c.copy(alpha = softMidAlpha * 0.90f),
-                                0.24f to c.copy(alpha = softMidAlpha * 0.92f),
-                                0.56f to c.copy(alpha = peakAlpha),
-                                0.80f to c.copy(alpha = softMidAlpha * 0.72f),
-                                0.94f to c.copy(alpha = softMidAlpha * 0.18f),
+                                0.00f to c1.copy(alpha = topAlpha),
+                                0.28f to c1.copy(alpha = midPeakAlpha * 0.92f),
+                                0.54f to c2.copy(alpha = midPeakAlpha * 0.76f),
+                                0.76f to c2.copy(alpha = topAlpha * 0.36f),
+                                0.91f to c2.copy(alpha = topAlpha * 0.10f),
                                 1.00f to Color.Transparent
                             ),
                             startY = 0f,
                             endY = size.height
                         )
-                        val ambientGlow = Brush.radialGradient(
+                        // Left/upper pane luminous glow pool
+                        val leftPaneGlow = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0.00f to c.copy(alpha = peakAlpha * 0.52f),
-                                0.52f to c.copy(alpha = softMidAlpha * 0.34f),
+                                0.00f to c1.copy(alpha = panePrimaryAlpha),
+                                0.50f to c1.copy(alpha = panePrimaryAlpha * 0.42f),
                                 1.00f to Color.Transparent
                             ),
-                            center = Offset(size.width * 0.32f, size.height * 0.58f),
-                            radius = (size.height * 0.72f).coerceAtLeast(1f)
+                            center = Offset(size.width * 0.22f, size.height * 0.28f),
+                            radius = maxDim * 0.78f
+                        )
+                        // Right/mid pane complementary atmospheric pool
+                        val rightPaneGlow = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to c2.copy(alpha = paneSecondaryAlpha),
+                                0.52f to c2.copy(alpha = paneSecondaryAlpha * 0.38f),
+                                1.00f to Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.84f, size.height * 0.44f),
+                            radius = maxDim * 0.74f
+                        )
+                        // Smooth lower-pane theatrical falloff directly into page background
+                        val bottomFeather = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                0.88f to bgColor.copy(alpha = 0.68f),
+                                1.00f to bgColor
+                            ),
+                            startY = 0f,
+                            endY = size.height
                         )
                         onDrawBehind {
                             drawRect(brush = studioWash)
-                            drawRect(brush = ambientGlow)
+                            drawRect(brush = leftPaneGlow)
+                            drawRect(brush = rightPaneGlow)
+                            drawRect(brush = bottomFeather)
                         }
                     }
                 } else {

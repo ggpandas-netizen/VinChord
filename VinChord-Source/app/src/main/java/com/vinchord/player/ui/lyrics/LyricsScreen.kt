@@ -1367,9 +1367,8 @@ fun LyricsScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to stageScrim,
-                                0.38f to stageScrim.copy(alpha = 0.86f),
-                                0.72f to stageScrim.copy(alpha = 0.34f),
+                                0.0f to stageScrim.copy(alpha = 0.34f),
+                                0.45f to stageScrim.copy(alpha = 0.16f),
                                 1.0f to Color.Transparent
                             )
                         )
@@ -1418,6 +1417,7 @@ fun LyricsScreen(
                     borderWidth = 0.dp,
                     showBorder = false,
                     shadowElevation = 6.dp,
+                    darkSurfaceOverride = isDarkLyricsHeader,
                     contentColor = headerPrimaryInk,
                     modifier = Modifier
                         .fillMaxWidth()

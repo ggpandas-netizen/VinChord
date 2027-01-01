@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 356,
+    "versionName": "1.0.0-beta.44",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Fixed Lyrics glass white washout on light theme and upgraded Home screen to a cinematic Dual-Pane Ambient Wash.",
+    "notes": "### What's New\n- **Fixed Lyrics Glass Washout (Light Theme + Dark Stage):** Updated `QuietGlassSurface` so both kyant0 Glassmorphism and Frosted Glass respect dark stage overrides (`darkSurfaceOverride` and tint luminance) instead of forcing light-theme white glass over dark lyrics stages.\n- **Refined Lyrics Glass Clarity:** Softened the top shadow scrim underneath the Lyrics glass header so drifting Matrix Glyph Swarm particles and scrolling lyrics refract cleanly through the glass.\n- **Dual-Pane Ambient Wash on Home Screen:** Upgraded the Home hero Ambient Wash to extract complementary primary and secondary palette tones from the active album cover, layering dual upper-left and upper-right atmospheric light pools with a seamless theatrical falloff into the page background.\n- **Bug Fix Run:** Added dark-surface fallback handling in Material mode for dark overlays on Light Theme so text and icons never lose contrast across Frosted, Glassmorphism, or Material styles."
+  },
+  {
     "versionCode": 355,
     "versionName": "1.0.0-beta.43",
     "channel": "beta",

@@ -245,14 +245,32 @@ fun QuietGlassSurface(
     progressive: HazeProgressive? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     contentAlignment: Alignment = Alignment.TopStart,
+    darkSurfaceOverride: Boolean? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val tokens = QuietGlassDefaults.resolveTokens()
     val surfaceStyle = LocalGlassSurfaceStyle.current
     val themeBg = MaterialTheme.colorScheme.background
-    val isDarkSurface = themeBg.luminance() < 0.5f
-    val materialTonalBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val materialOutline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.45f else 0.60f)
+    val isAppDark = themeBg.luminance() < 0.5f
+    val isDarkSurface = darkSurfaceOverride
+        ?: if (tintColor != Color.Unspecified) tintColor.luminance() < 0.45f else isAppDark
+    val effectivePageBg = when {
+        isDarkSurface && !isAppDark -> Color(0xFF0A0B0F)
+        !isDarkSurface && isAppDark -> Color(0xFFF6F4EE)
+        else -> themeBg
+    }
+    val materialTonalBg = when {
+        isDarkSurface && !isAppDark -> Color(0xFF1A1C24)
+        !isDarkSurface && isAppDark -> Color(0xFFF2EFE8)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val materialOutline = if (isDarkSurface && !isAppDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else if (!isDarkSurface && isAppDark) {
+        Color.Black.copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.45f else 0.60f)
+    }
     val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
     val interactiveMotion = LocalQuietGlassInteractiveMotion.current
     val resolvedPerformanceMode = if (interactiveMotion) {
@@ -309,7 +327,7 @@ fun QuietGlassSurface(
                 shape = shape,
                 page = liquidBackdrop,
                 isDarkSurface = isDarkSurface,
-                pageBgColor = themeBg,
+                pageBgColor = effectivePageBg,
                 lens = true,
                 rim = showBorder
             ),
@@ -340,11 +358,11 @@ fun QuietGlassSurface(
         else -> resolvedTint
     }
 
-    val blurStyle = remember(effectiveBlurRadius, themeBg, effectiveBackdropTint, resolvedFallback, tokens.noiseFactor, progressive) {
+    val blurStyle = remember(effectiveBlurRadius, effectivePageBg, effectiveBackdropTint, resolvedFallback, tokens.noiseFactor, progressive) {
         HazeBlurStyle {
             blurEnabled(true)
             blurRadius(effectiveBlurRadius)
-            backgroundColor(themeBg)
+            backgroundColor(effectivePageBg)
             colorEffects(listOf(HazeColorEffect.tint(effectiveBackdropTint)))
             fallbackColorEffect(HazeColorEffect.tint(resolvedFallback))
             noiseFactor(tokens.noiseFactor)
