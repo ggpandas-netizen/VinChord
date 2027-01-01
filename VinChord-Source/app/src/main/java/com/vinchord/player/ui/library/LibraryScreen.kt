@@ -143,6 +143,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
 import com.vinchord.player.data.local.AlbumSummary
+import com.vinchord.player.data.local.ArtistArtworkRecordEntity
+import com.vinchord.player.data.local.ArtistProfileEntity
 import com.vinchord.player.data.local.ArtistSummary
 import com.vinchord.player.library.ArtistMetadataParser
 import com.vinchord.player.library.GenreMetadataParser
@@ -216,6 +218,9 @@ fun LibraryScreen(
     isOverlayCovering: Boolean = false,
     albums: List<AlbumSummary>,
     artists: List<ArtistSummary>,
+    artistProfiles: Map<String, ArtistProfileEntity> = emptyMap(),
+    artistArtworks: Map<String, ArtistArtworkRecordEntity> = emptyMap(),
+    onEnsureArtistEnriched: (String, List<String>, List<String>) -> Unit = { _, _, _ -> },
     recentlyAdded: List<TrackEntity>,
     recentlyPlayed: List<TrackEntity>,
     favourites: List<TrackEntity>,
@@ -475,16 +480,17 @@ fun LibraryScreen(
         }
     }
 
-    val artistCrateItems = remember(canonicalArtists) {
+    val artistCrateItems = remember(canonicalArtists, artistArtworks) {
         canonicalArtists.map { bucket ->
             val sample = bucket.tracks.firstOrNull()
             val yearRange = bucket.tracks.mapNotNull { it.year.takeIf { y -> y > 0 } }
                 .let { ys -> if (ys.isEmpty()) "—" else if (ys.min() == ys.max()) "${ys.min()}" else "${ys.min()}–${ys.max()}" }
+            val enrichedArt = artistArtworks[bucket.normalizedKey]?.originalUrl?.takeIf { it.isNotBlank() }
             CrateRecordItem(
                 id = "art_${bucket.name}",
                 title = bucket.name,
                 subtitle = "${bucket.albumCount} ${if (bucket.albumCount == 1) "album" else "albums"} · ${bucket.tracks.size} tracks",
-                artworkUri = bucket.sampleArtworkUri,
+                artworkUri = enrichedArt ?: bucket.sampleArtworkUri,
                 year = yearRange,
                 albumOrCollection = "${bucket.albumCount} ${if (bucket.albumCount == 1) "Album" else "Albums"}",
                 audioQuality = formatQualityLine(sample),
@@ -879,6 +885,14 @@ fun LibraryScreen(
                             canonicalArtists.firstOrNull { it.normalizedKey == key }
                         }
                     }
+                    val activeArtistProfile = activeBucket?.let { artistProfiles[it.normalizedKey] }
+                    val activeArtistArtwork = activeBucket?.let { artistArtworks[it.normalizedKey] }
+                    LaunchedEffect(activeBucket?.normalizedKey) {
+                        val b = activeBucket ?: return@LaunchedEffect
+                        val trackTitles = b.tracks.map { it.title }.distinct().take(40)
+                        val albumTitles = b.tracks.map { it.album }.filter { it.isNotBlank() }.distinct().take(20)
+                        onEnsureArtistEnriched(b.name, trackTitles, albumTitles)
+                    }
                     val countLabel = if (filteredSubset != null) {
                         val base = "${displayedTracks.size} ${if (displayedTracks.size == 1) "track" else "tracks"}"
                         if (activeBucket != null && activeBucket.primaryTracks.isNotEmpty() && activeBucket.collaborationTracks.isNotEmpty()) {
@@ -925,6 +939,62 @@ fun LibraryScreen(
                             contentDescription = "Sort and view options",
                             modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
                         )
+                    }
+                    if (activeBucket != null && (!activeArtistArtwork?.originalUrl.isNullOrBlank() || !activeArtistProfile?.shortBio.isNullOrBlank())) {
+                        var bioExpanded by remember(activeBucket.normalizedKey) { mutableStateOf(false) }
+                        val portraitUrl = activeArtistArtwork?.originalUrl.orEmpty()
+                        val bioText = if (bioExpanded) {
+                            activeArtistProfile?.fullBio?.ifBlank { activeArtistProfile.shortBio }.orEmpty()
+                        } else {
+                            activeArtistProfile?.shortBio.orEmpty()
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding, vertical = 8.dp)
+                                .clickable(enabled = bioText.isNotBlank()) { bioExpanded = !bioExpanded }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (portraitUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = rememberVinylArtRequest(portraitUrl, VinylArtBucket.THUMB_160),
+                                        contentDescription = activeBucket.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(CircleShape)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = activeArtistProfile?.displayName?.ifBlank { activeBucket.name } ?: activeBucket.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (bioText.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = bioText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = if (bioExpanded) 10 else 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     LocalFolderPlaylistActionBar(

@@ -16,6 +16,7 @@ import com.vinchord.player.data.repository.LibraryPagingProvider
 import com.vinchord.player.data.repository.EqStudioRepository
 import com.vinchord.player.library.ArtworkRepository
 import com.vinchord.player.library.LocalMusicScanner
+import com.vinchord.player.library.ArtistEnrichmentRepository
 import com.vinchord.player.library.MetadataEnrichmentService
 import com.vinchord.player.library.audioidentity.AudioIdentityRepository
 import com.vinchord.player.lyrics.AudioFingerprintEngine
@@ -83,6 +84,7 @@ class AppContainer(context: Context) {
         AudioIdentityRepository(appContext, database.audioIdentityDao())
     }
     val metadataEnrichmentService: MetadataEnrichmentService by lazy { MetadataEnrichmentService() }
+    val artistEnrichmentRepository: ArtistEnrichmentRepository by lazy { ArtistEnrichmentRepository(database.artistProfileDao()) }
     val lyricsRepository: LyricsRepository by lazy {
         LyricsRepository(
             context = appContext,

@@ -605,7 +605,8 @@ private class SwarmParticle(
 
 private const val ATLAS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 private const val ATLAS_CELL_PX = 24
-private const val SWARM_POOL_SIZE = 920
+private const val MATRIX_POOL_SIZE = 920
+private const val SAND_POOL_SIZE = 1680
 
 private fun buildGlyphSpriteAtlas(colorArgb: Int): Bitmap {
     val bmp = Bitmap.createBitmap(ATLAS_CHARS.length * ATLAS_CELL_PX, ATLAS_CELL_PX, Bitmap.Config.ARGB_8888)
@@ -743,7 +744,8 @@ private fun sampleChunkTargets(
     rawText: String,
     viewportW: Float,
     viewportH: Float,
-    seed: Int
+    seed: Int,
+    isFineSand: Boolean = false
 ): SampledChunkResult {
     if (wordRows.isEmpty() || viewportW < 60f || viewportH < 60f) {
         return SampledChunkResult(emptyList(), 1, emptyList(), 36f)
@@ -881,9 +883,9 @@ private fun sampleChunkTargets(
         y += 2
     }
 
-    // Pass 2: Hexagonal staggered interior fill for smooth legibility
-    val hexStepX = 4
-    val hexStepY = 3
+    // Pass 2: Hexagonal staggered interior fill (finer grain grid for live-sand powder mode)
+    val hexStepX = if (isFineSand) 3 else 4
+    val hexStepY = if (isFineSand) 2 else 3
     var rowCounter = 0
     var hy = 2
     while (hy < sampleH - 2) {
@@ -921,10 +923,12 @@ private fun sampleChunkTargets(
         return out
     }
 
-    // 65% contour priority + 35% staggered hex fill with fair per-word quotas
-    val combined = ArrayList<SwarmTargetPoint>(820).apply {
-        addAll(selectFair(edgeByWord, 520))
-        addAll(selectFair(fillByWord, 280))
+    // Contour priority + staggered hex fill with fair per-word quotas
+    val edgeBudget = if (isFineSand) 920 else 520
+    val fillBudget = if (isFineSand) 560 else 280
+    val combined = ArrayList<SwarmTargetPoint>(edgeBudget + fillBudget).apply {
+        addAll(selectFair(edgeByWord, edgeBudget))
+        addAll(selectFair(fillByWord, fillBudget))
     }
 
     return SampledChunkResult(
@@ -974,29 +978,26 @@ private fun ParticleSwarmLyricsView(
         buildTrackGlyphPool(songTitle, artistName, activeLine?.text.orEmpty())
     }
 
-    // Pre-baked mixed-case + numeric glyph sprite atlases (primaryInk + accentColor for active word)
+    // Pure monochrome glyph sprite atlas (zero color tinting)
     val primaryGlyphAtlas = remember(isMatrixLetters, primaryInk) {
         if (isMatrixLetters) buildGlyphSpriteAtlas(primaryInk.toArgb()) else null
     }
-    val accentGlyphAtlas = remember(isMatrixLetters, accentColor) {
-        if (isMatrixLetters) buildGlyphSpriteAtlas(accentColor.toArgb()) else null
-    }
-    DisposableEffect(primaryGlyphAtlas, accentGlyphAtlas) {
+    DisposableEffect(primaryGlyphAtlas) {
         onDispose {
             primaryGlyphAtlas?.recycle()
-            accentGlyphAtlas?.recycle()
         }
     }
 
-    // Reusable fixed particle pool (never re-allocated per line -> zero sudden resets)
-    val particles = remember {
+    // Reusable fixed particle pool (920 for Matrix glyphs, 1680 ultra-fine grains for Live Sand)
+    val poolSize = if (isMatrixLetters) MATRIX_POOL_SIZE else SAND_POOL_SIZE
+    val particles = remember(isMatrixLetters) {
         val rng = Random(42)
-        List(SWARM_POOL_SIZE) {
+        List(poolSize) {
             SwarmParticle(
                 x = rng.nextFloat() * 800f,
                 y = rng.nextFloat() * 1400f,
                 driftAngle = rng.nextFloat() * (2f * PI.toFloat()),
-                driftSpeed = 0.20f + rng.nextFloat() * 0.36f,
+                driftSpeed = if (isMatrixLetters) (0.20f + rng.nextFloat() * 0.36f) else (0.28f + rng.nextFloat() * 0.55f),
                 colorMix = rng.nextFloat()
             )
         }
@@ -1057,7 +1058,8 @@ private fun ParticleSwarmLyricsView(
                 rawText = chunk.rawText,
                 viewportW = viewportSize.width.toFloat(),
                 viewportH = viewportSize.height.toFloat(),
-                seed = safeIdx * 31 + activeChunkIdx
+                seed = safeIdx * 31 + activeChunkIdx,
+                isFineSand = !isMatrixLetters
             )
         }
         currentSampled = sampled
@@ -1148,8 +1150,8 @@ private fun ParticleSwarmLyricsView(
         }
     }
 
-    val edgeDotRadiusPx = with(density) { 1.85.dp.toPx() }
-    val fillDotRadiusPx = with(density) { 1.48.dp.toPx() }
+    val fineSandMinPx = with(density) { 0.62.dp.toPx() }
+    val fineSandMaxPx = with(density) { 1.04.dp.toPx() }
     val edgeGlyphDrawSizePx = with(density) { 7.4.dp.toPx() }
     val fillGlyphDrawSizePx = with(density) { 6.4.dp.toPx() }
     val atlasSrcRect = remember { AndroidRect() }
@@ -1177,11 +1179,10 @@ private fun ParticleSwarmLyricsView(
             } else {
                 currentChunkProgress * 1.95f * totalWords + 0.35f
             }
-            val currentWordIdx = floor(unlockedWordFloat).toInt()
 
-            // Whisper-soft 9% backing halo once words settle for effortless multilingual readability
+            // Whisper-soft 8% monochrome backing halo once words settle for effortless multilingual readability
             if (sampled.placedWords.isNotEmpty() && currentChunkProgress > 0.14f) {
-                val haloAlpha = min(0.092f, ((currentChunkProgress - 0.14f) / 0.25f) * 0.092f)
+                val haloAlpha = min(0.082f, ((currentChunkProgress - 0.14f) / 0.25f) * 0.082f)
                 drawIntoCanvas { canvas ->
                     haloPaint.color = primaryInk.copy(alpha = haloAlpha).toArgb()
                     haloPaint.textSize = sampled.haloFontSizePx
@@ -1193,18 +1194,18 @@ private fun ParticleSwarmLyricsView(
                 }
             }
 
-            if (isMatrixLetters && primaryGlyphAtlas != null && accentGlyphAtlas != null) {
+            if (isMatrixLetters && primaryGlyphAtlas != null) {
+                // Pure monochrome Matrix micro-letters (zero colored letters)
                 drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
                     for (i in particles.indices) {
                         val p = particles[i]
                         val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
-                        val isCurrentWord = wordActive && (p.wordIdx == currentWordIdx)
                         val srcLeft = p.charIndex * ATLAS_CELL_PX
                         atlasSrcRect.set(srcLeft, 0, srcLeft + ATLAS_CELL_PX, ATLAS_CELL_PX)
 
                         val drawHalf = when {
-                            !wordActive -> fillGlyphDrawSizePx * 0.42f
+                            !wordActive -> fillGlyphDrawSizePx * 0.40f
                             p.isEdge -> edgeGlyphDrawSizePx * 0.5f
                             else -> fillGlyphDrawSizePx * 0.5f
                         }
@@ -1214,49 +1215,32 @@ private fun ParticleSwarmLyricsView(
                             (p.x + drawHalf).toInt(),
                             (p.y + drawHalf).toInt()
                         )
-                        val useAccent = isCurrentWord || (wordActive && !p.isEdge && p.colorMix <= 0.36f)
                         atlasPaint.alpha = when {
-                            !wordActive -> 64
-                            p.isEdge || isCurrentWord -> 246
-                            else -> 218
+                            !wordActive -> 52
+                            p.isEdge -> 248
+                            else -> 206
                         }
-                        nc.drawBitmap(
-                            if (useAccent) accentGlyphAtlas else primaryGlyphAtlas,
-                            atlasSrcRect,
-                            atlasDstRect,
-                            atlasPaint
-                        )
+                        nc.drawBitmap(primaryGlyphAtlas, atlasSrcRect, atlasDstRect, atlasPaint)
                     }
                 }
             } else {
-                // Stardust luminous dot-matrix particles with contour-priority sizing
+                // Pure monochrome fine-powder live sand grains (Chladni sand texture, zero color tint)
                 for (i in particles.indices) {
                     val p = particles[i]
                     val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
-                    val isCurrentWord = wordActive && (p.wordIdx == currentWordIdx)
-                    val dotColor = when {
-                        !wordActive -> primaryInk
-                        isCurrentWord -> accentColor
-                        p.isEdge -> primaryInk
-                        p.colorMix > 0.38f -> primaryInk
-                        else -> secondaryAccent
-                    }
+                    val grainSize = fineSandMinPx + (fineSandMaxPx - fineSandMinPx) * p.colorMix
                     if (wordActive) {
-                        val rad = if (p.isEdge) edgeDotRadiusPx else fillDotRadiusPx
+                        val rad = if (p.isEdge) grainSize * 1.06f else grainSize * 0.88f
+                        val shimmer = 0.78f + 0.22f * p.colorMix
                         drawCircle(
-                            color = secondaryAccent.copy(alpha = if (p.isEdge) 0.22f else 0.14f),
-                            radius = rad * 2.0f,
-                            center = Offset(p.x, p.y)
-                        )
-                        drawCircle(
-                            color = dotColor.copy(alpha = if (p.isEdge) 0.96f else 0.88f),
+                            color = primaryInk.copy(alpha = if (p.isEdge) shimmer else shimmer * 0.84f),
                             radius = rad,
                             center = Offset(p.x, p.y)
                         )
                     } else {
                         drawCircle(
-                            color = dotColor.copy(alpha = 0.26f),
-                            radius = fillDotRadiusPx * 0.72f,
+                            color = primaryInk.copy(alpha = 0.16f + 0.12f * p.colorMix),
+                            radius = grainSize * 0.68f,
                             center = Offset(p.x, p.y)
                         )
                     }

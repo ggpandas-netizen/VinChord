@@ -67,6 +67,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -315,6 +317,10 @@ fun VinChordApp(
     val audioIdentities by container.audioIdentityRepository.observeAllIdentities().collectAsStateWithLifecycle(initialValue = emptyMap())
     val albums by container.database.trackDao().observeAlbums().collectAsStateWithLifecycle(initialValue = emptyList())
     val artists by container.database.trackDao().observeArtists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistProfilesList by container.database.artistProfileDao().observeAllProfiles().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistArtworksList by container.database.artistProfileDao().observeAllArtworkRecords().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artistProfilesMap = remember(artistProfilesList) { artistProfilesList.associateBy { it.canonicalKey } }
+    val artistArtworksMap = remember(artistArtworksList) { artistArtworksList.associateBy { it.canonicalKey } }
     val rawRecentlyAdded by container.database.trackDao().observeRecentlyAdded().collectAsStateWithLifecycle(initialValue = emptyList())
     val rawRecentlyPlayed by container.database.trackDao().observeRecentlyPlayed().collectAsStateWithLifecycle(initialValue = emptyList())
     val rawFavourites by container.database.trackDao().observeFavourites().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -1356,6 +1362,13 @@ fun VinChordApp(
                                                 isOverlayCovering = isPlayerVisible || showLyricsOverlay || showSettingsOverlay || showProfileOverlay,
                                                 albums = albums,
                                                 artists = artists,
+                                                artistProfiles = artistProfilesMap,
+                                                artistArtworks = artistArtworksMap,
+                                                onEnsureArtistEnriched = { name, trackTitles, albumTitles ->
+                                                    scope.launch {
+                                                        container.artistEnrichmentRepository.ensureArtistEnriched(name, trackTitles, albumTitles)
+                                                    }
+                                                },
                                                 recentlyAdded = recentlyAdded,
                                                 recentlyPlayed = recentlyPlayed,
                                                 favourites = favourites,
@@ -2168,6 +2181,7 @@ fun VinChordApp(
                                         },
                                         anchors = anchors,
                                         onSwipeDownDeltaPx = {
+                                            if (showLyricsOverlay) return@FullPlayerScreen
                                             if (songBridgeController.isFlying || songBridgeController.isClosing) {
                                                 songBridgeController.cancelFlightOnly()
                                             }
@@ -2176,6 +2190,7 @@ fun VinChordApp(
                                             songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
                                         },
                                         onSwipeDownEnded = { vy ->
+                                            if (showLyricsOverlay) return@FullPlayerScreen
                                             transition.release(vy, settings.reducedMotion)
                                         },
                                         onMinimizePlayer = { minimizePlayer() },
@@ -2324,6 +2339,14 @@ fun VinChordApp(
                                             alpha = (lyricsProgress.value * 0.44f).coerceIn(0f, 0.44f)
                                         }
                                         .background(Color.Black)
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        }
                                 )
                                 Box(
                                     modifier = Modifier
@@ -2333,6 +2356,14 @@ fun VinChordApp(
                                             translationY = size.height * (1f - p)
                                             alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
                                             shadowElevation = if (p > 0.01f && p < 0.99f) 28.dp.toPx() else 0f
+                                        }
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
                                         }
                                 ) {
                                     BackHandler(enabled = showLyricsOverlay) {

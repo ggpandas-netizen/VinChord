@@ -717,7 +717,13 @@ fun LyricsScreen(
                             showRomanization = romanizationEnabled,
                             reducedMotion = reducedMotion,
                             onSeekTo = onSeekTo,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .draggable(
+                                    orientation = Orientation.Vertical,
+                                    state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
+                                    onDragStopped = { vy -> onHeaderDragStopped(vy) }
+                                )
                         )
                     } else {
                     LazyColumn(
@@ -1144,6 +1150,11 @@ fun LyricsScreen(
                                     onSeekTo = onSeekTo,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .draggable(
+                                            orientation = Orientation.Vertical,
+                                            state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
+                                            onDragStopped = { vy -> onHeaderDragStopped(vy) }
+                                        )
                                         .padding(top = topPaddingDp, bottom = bottomPaddingDp)
                                 )
                             } else {

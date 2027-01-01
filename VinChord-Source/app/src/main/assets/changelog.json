@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 348,
+    "versionName": "1.0.0-beta.36",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Fixed Lyrics touch bleed-through and swipe-down gesture, refined monochrome Matrix & live fine-sand powder particles, and added offline-first Artist Portrait & Bio enrichment.",
+    "notes": "### What's New\n- **Fixed Lyrics Touch & Swipe-Down Bleed-Through:** Added a full pointer isolation barrier on the Lyrics overlay so taps never trigger Player controls underneath, and wired vertical swipe-down across kinetic lyrics modes to minimize the Lyrics page instead of the Player.\n- **Pure Monochrome Matrix & Live Fine-Sand Particles:** Removed color tinting from Matrix Glyph Swarm and Stardust Particles, and upgraded Stardust Particles to a `1,680`-grain ultra-fine live-sand powder engine (`0.62–1.04dp` organic grains).\n- **Offline-First Artist Name, Portrait & Bio Enrichment:** Added catalogue-verified artist identity enrichment (cross-checked against your local track and album titles so homonym artists never collide) with a flag-gated open-source portrait tier (`ENABLE_OPEN_SOURCE_ARTIST_SCRAPE`), Play-Store-safe Deezer & MusicBrainz/Wikipedia fallbacks, and 30-day Room caching."
+  },
+  {
     "versionCode": 347,
     "versionName": "1.0.0-beta.35",
     "channel": "beta",
