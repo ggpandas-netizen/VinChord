@@ -495,24 +495,35 @@ fun LibraryScreen(
         }
     }
 
-    LaunchedEffect(pendingNavigation?.first, allTracks.size, canonicalArtists.size) {
+    LaunchedEffect(pendingNavigation?.first, allTracks.size, albums.size, canonicalArtists.size) {
         val nav = pendingNavigation ?: return@LaunchedEffect
         val (_, kind, target) = nav
         if (target.isBlank()) {
             onConsumePendingNavigation()
             return@LaunchedEffect
         }
+        if (allTracks.isEmpty()) return@LaunchedEffect
         searchExpanded = false
         searchQuery = ""
         rootCategory = LibraryRootCategory.LOCAL_STORAGE
         artistShowAllSongs = false
         if (kind == "ALBUM") {
+            val existingAlbum = albums.firstOrNull { it.album.equals(target, ignoreCase = true) }
             val matched = allTracks.filter { it.album.equals(target, ignoreCase = true) }
-            if (matched.isNotEmpty()) {
+            val resolvedAlbum = existingAlbum ?: matched.firstOrNull()?.let { first ->
+                AlbumSummary(
+                    album = first.album,
+                    artist = first.artist,
+                    trackCount = matched.size,
+                    sampleArtworkUri = first.displaySleeveUri
+                )
+            }
+            if (resolvedAlbum != null) {
                 selectedSectionName = LibrarySection.ALBUMS.name
-                filteredSubset = matched
-                activeFilterTitle = matched.first().album
+                filteredSubset = null
+                activeFilterTitle = null
                 activeArtistFilter = null
+                openedAlbumDetail = resolvedAlbum
             }
         } else if (kind == "ARTIST") {
             val primaryRaw = ArtistMetadataParser.parseArtists(target).firstOrNull()?.ifBlank { target } ?: target
@@ -522,6 +533,7 @@ fun LibraryScreen(
                 ?: canonicalArtists.firstOrNull { it.normalizedKey == fullKey }
                 ?: canonicalArtists.firstOrNull { it.name.equals(primaryRaw, ignoreCase = true) }
             if (bucket != null) {
+                openedAlbumDetail = null
                 selectedSectionName = LibrarySection.ARTISTS.name
                 filteredSubset = bucket.primaryTracks + bucket.collaborationTracks
                 activeFilterTitle = bucket.name
@@ -952,18 +964,19 @@ fun LibraryScreen(
                         val heroView = LocalView.current
 
                         // Keep status bar icons crisp across both light & dark themes when bleeding a photo behind the status bar
-                        DisposableEffect(hasHeroPhoto, isDarkSurface, isOverlayCovering) {
+                        val heroCovered = isOverlayCovering || openedAlbumDetail != null
+                        DisposableEffect(hasHeroPhoto, isDarkSurface, heroCovered) {
                             val activity = generateSequence(heroView.context) { (it as? ContextWrapper)?.baseContext }
                                 .filterIsInstance<Activity>()
                                 .firstOrNull()
                             val window = activity?.window
                             if (window != null) {
                                 val controller = WindowCompat.getInsetsController(window, heroView)
-                                if (!isOverlayCovering) {
+                                if (!heroCovered) {
                                     // Dark top scrim over hero photo -> white status bar icons; monogram -> follow active theme
                                     controller.isAppearanceLightStatusBars = if (hasHeroPhoto) false else !isDarkSurface
                                 } else {
-                                    // Restore default theme status bar icons immediately when an overlay opens on top
+                                    // Restore default theme status bar icons immediately when an overlay or album detail opens on top
                                     controller.isAppearanceLightStatusBars = !isDarkSurface
                                 }
                             }
@@ -1507,10 +1520,14 @@ fun LibraryScreen(
                 },
                 onSeeMoreSongs = { artistShowAllSongs = true },
                 onOpenAlbum = { albumName, albumTracks ->
-                    filteredSubset = albumTracks
-                    activeFilterTitle = albumName
-                    activeArtistFilter = null
-                    artistShowAllSongs = false
+                    val existing = albums.firstOrNull { it.album.equals(albumName, ignoreCase = true) }
+                    val resolved = existing ?: AlbumSummary(
+                        album = albumName,
+                        artist = activeArtistFilter ?: albumTracks.firstOrNull()?.artist.orEmpty(),
+                        trackCount = albumTracks.size,
+                        sampleArtworkUri = albumTracks.firstOrNull()?.displaySleeveUri.orEmpty()
+                    )
+                    openedAlbumDetail = resolved
                 },
                 modifier = Modifier
                     .fillMaxSize()

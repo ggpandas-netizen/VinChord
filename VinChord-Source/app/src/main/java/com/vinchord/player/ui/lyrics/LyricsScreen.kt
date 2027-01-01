@@ -2,6 +2,10 @@ package com.vinchord.player.ui.lyrics
 import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import com.vinchord.player.ui.theme.rememberSmoothContrastColor
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.DisposableEffect
@@ -432,6 +436,24 @@ fun LyricsScreen(
     }
 
     val rootLyricsAdaptive = LocalVinylAdaptiveLayout.current
+    val isDarkLyricsStageGlobal = lyricsBackgroundStyle != LyricsBackgroundStyle.SIMPLE
+    val isAppDarkThemeGlobal = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val lyricsHostView = LocalView.current
+    DisposableEffect(isDarkLyricsStageGlobal, isAppDarkThemeGlobal) {
+        val activity = generateSequence(lyricsHostView.context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+        val window = activity?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, lyricsHostView).isAppearanceLightStatusBars = !isDarkLyricsStageGlobal
+        }
+        onDispose {
+            if (window != null) {
+                WindowCompat.getInsetsController(window, lyricsHostView).isAppearanceLightStatusBars = !isAppDarkThemeGlobal
+            }
+        }
+    }
+
     if (rootLyricsAdaptive.useDualPaneLyrics) {
         val safeDuration = playbackState.durationMs.coerceAtLeast(1L)
         val liveFraction = (playbackState.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
@@ -993,29 +1015,46 @@ fun LyricsScreen(
         val stagePillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.11f)
         val stagePillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
         val stageScrim = if (isCleanWhite) cleanWhiteCanvas else Color.Black
+        // Dedicated Lyrics-local backdrop sources so the top glass header ONLY blurs/refracts
+        // live lyrics, particles, or lyrics artwork — never the Player/Home screen behind the overlay.
+        val lyricsHazeState = rememberHazeState()
+        val lyricsLiquidBackdrop = rememberLayerBackdrop()
+
         // Full-screen lyrics stage (Original black default, Blurred Artwork, or Simple Clean)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(stageBgColor)
         ) {
-            if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
-                val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
-                if (artUri.isNotBlank()) {
-                    AsyncImage(
-                        model = rememberVinylArtRequest(artUri, VinylArtBucket.THUMB_160),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .blur(36.dp)
-                            .graphicsLayer { alpha = 0.44f; scaleX = 1.16f; scaleY = 1.16f }
+            // 1. Full-bleed lyrics & particles canvas captured into Lyrics-local backdrop
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(stageBgColor)
+                    .hazeSource(state = lyricsHazeState)
+                    .then(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Modifier.layerBackdrop(lyricsLiquidBackdrop)
+                        } else {
+                            Modifier
+                        }
                     )
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.50f)))
+            ) {
+                if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
+                    val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
+                    if (artUri.isNotBlank()) {
+                        AsyncImage(
+                            model = rememberVinylArtRequest(artUri, VinylArtBucket.THUMB_160),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .blur(36.dp)
+                                .graphicsLayer { alpha = 0.44f; scaleX = 1.16f; scaleY = 1.16f }
+                        )
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.50f)))
+                    }
                 }
-            }
-            // 1. Full-bleed pure-black synchronized lyrics canvas (underneath floating Ivory header & bottom dock)
-            Box(modifier = Modifier.fillMaxSize()) {
                 if (parsedLyrics.lines.isEmpty()) {
                     Column(
                         modifier = Modifier
@@ -1163,7 +1202,7 @@ fun LyricsScreen(
                                             state = rememberDraggableState { dy -> onHeaderDragDelta(dy) },
                                             onDragStopped = { vy -> onHeaderDragStopped(vy) }
                                         )
-                                        .padding(top = topPaddingDp, bottom = bottomPaddingDp)
+                                        .padding(bottom = bottomPaddingDp)
                                 )
                             } else {
                             LazyColumn(
@@ -1339,7 +1378,6 @@ fun LyricsScreen(
 
             // 3. Blurred Frosted / kyant0 Glassmorphism Upper Window with theme & live contrast-aware texts
             val isDarkLyricsHeader = stageScrim.luminance() < 0.5f
-            val isAppDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
             val headerRefSurface = if (isDarkLyricsHeader) Color(0xFF14161D) else Color(0xFFF5F3EC)
             val headerPrimaryInk = rememberSmoothContrastColor(
                 target = if (isDarkLyricsHeader) Color(0xFFF6F7FB) else Color(0xFF141312),
@@ -1361,21 +1399,6 @@ fun LyricsScreen(
             } else {
                 Color.Black.copy(alpha = 0.08f)
             }
-            val lyricsView = LocalView.current
-            DisposableEffect(isDarkLyricsHeader, isAppDarkTheme) {
-                val activity = generateSequence(lyricsView.context) { (it as? ContextWrapper)?.baseContext }
-                    .filterIsInstance<Activity>()
-                    .firstOrNull()
-                val window = activity?.window
-                if (window != null) {
-                    WindowCompat.getInsetsController(window, lyricsView).isAppearanceLightStatusBars = !isDarkLyricsHeader
-                }
-                onDispose {
-                    if (window != null) {
-                        WindowCompat.getInsetsController(window, lyricsView).isAppearanceLightStatusBars = !isAppDarkTheme
-                    }
-                }
-            }
 
             Column(
                 modifier = Modifier
@@ -1386,12 +1409,15 @@ fun LyricsScreen(
             ) {
                 QuietGlassSurface(
                     shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                    hazeState = lyricsHazeState,
+                    liquidBackdrop = lyricsLiquidBackdrop,
                     blurRadius = 22.dp,
-                    tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.64f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
+                    tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.62f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
                     fallbackColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.86f) else Color(0xFFF5F3EC).copy(alpha = 0.92f),
-                    borderColor = if (isDarkLyricsHeader) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f),
-                    borderWidth = 0.85.dp,
-                    shadowElevation = 8.dp,
+                    borderColor = Color.Transparent,
+                    borderWidth = 0.dp,
+                    showBorder = false,
+                    shadowElevation = 6.dp,
                     contentColor = headerPrimaryInk,
                     modifier = Modifier
                         .fillMaxWidth()

@@ -60,7 +60,13 @@ import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import com.vinchord.player.ui.theme.floatingAlbumShadow
 import androidx.compose.runtime.LaunchedEffect
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /**
  * Uniform Album Detail view used identically across Home, Library, Search, and Cloud.
@@ -131,6 +137,18 @@ fun UnifiedAlbumDetailScreen(
     val pillSurface = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     val pillBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
 
+    val albumView = LocalView.current
+    DisposableEffect(isDark) {
+        val activity = generateSequence(albumView.context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+        val window = activity?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, albumView).isAppearanceLightStatusBars = !isDark
+        }
+        onDispose {}
+    }
+
     Surface(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -140,6 +158,7 @@ fun UnifiedAlbumDetailScreen(
             flingBehavior = rememberAppleFling(),
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .padding(start = railStartInset),
             contentPadding = PaddingValues(top = 8.dp, bottom = 165.dp)
         ) {

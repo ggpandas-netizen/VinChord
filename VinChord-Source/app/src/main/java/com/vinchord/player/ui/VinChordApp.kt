@@ -2198,6 +2198,9 @@ fun VinChordApp(
                                         onDisconnectCast = { container.castManager.disconnect() },
                                         onSetCastVolume = { vol -> container.castManager.setVolume(vol) },
                                         onOpenAlbum = { albumName ->
+                                            showLyricsOverlay = false
+                                            showSettingsOverlay = false
+                                            showProfileOverlay = false
                                             minimizePlayer()
                                             val targetTab = when {
                                                 NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
@@ -2209,6 +2212,9 @@ fun VinChordApp(
                                             pendingLibraryNavigation = Triple(pendingNavNonce, "ALBUM", albumName)
                                         },
                                         onOpenArtist = { artistName ->
+                                            showLyricsOverlay = false
+                                            showSettingsOverlay = false
+                                            showProfileOverlay = false
                                             minimizePlayer()
                                             val targetTab = when {
                                                 NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
