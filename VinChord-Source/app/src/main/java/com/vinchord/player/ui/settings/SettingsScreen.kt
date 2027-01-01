@@ -187,7 +187,7 @@ import com.vinchord.player.playback.AudioRouteKind
 import com.vinchord.player.playback.BitPerfectStatus
 import com.vinchord.player.playback.ReplayGainMode
 import com.vinchord.player.playback.ResamplingPolicy
-import com.vinchord.player.ui.components.LinerCurtainHost
+import com.vinchord.player.ui.components.PushPopPageHost
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -409,13 +409,9 @@ fun SettingsScreen(
     var selectedDriverRoute by remember { mutableStateOf(AudioRouteKind.USB_DAC) }
     var showEqStudioFromSettings by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = searchExpanded || currentPage != SettingsPage.HUB) {
-        if (searchExpanded && currentPage == SettingsPage.HUB) {
-            searchExpanded = false
-            searchQuery = ""
-        } else {
-            currentPage = currentPage.parent ?: SettingsPage.HUB
-        }
+    BackHandler(enabled = searchExpanded && currentPage == SettingsPage.HUB) {
+        searchExpanded = false
+        searchQuery = ""
     }
 
 
@@ -496,12 +492,12 @@ fun SettingsScreen(
             .hazeSource(state = settingsHazeState)
             .then(if (isSettingsGlass) Modifier.layerBackdrop(settingsLiquidBackdrop) else Modifier)
     ) {
-        LinerCurtainHost(
+        PushPopPageHost(
             targetState = currentPage,
-            directionProvider = { from, to -> if (to.depth() >= from.depth()) 1 else -1 },
-            reducedMotion = settings.reducedMotion,
-            isHierarchical = true,
-            label = "settingsNested"
+            depthOf = { it.depth() },
+            onPop = { currentPage = it },
+            predictiveBackEnabled = !(searchExpanded && currentPage == SettingsPage.HUB),
+            reducedMotion = settings.reducedMotion
         ) { page ->
             pageStateHolder.SaveableStateProvider(page.name) {
                 val pageScrollState = rememberScrollState()

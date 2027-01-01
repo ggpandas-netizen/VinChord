@@ -1,5 +1,5 @@
 /*
- * Vendored from Kyant0/backdrop v2.0.0 (io.github.kyant0:backdrop)
+ * Vendored from Kyant0/backdrop v2.0.2 (io.github.kyant0:backdrop)
  * https://github.com/Kyant0/backdrop — Copyright 2025 Kyant0, Apache License 2.0
  *
  * Vendored so the library ships as source with this app (binary AARs compiled
@@ -14,8 +14,9 @@ package com.vinchord.player.ui.components.backdrop
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import android.graphics.ColorSpace
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun RuntimeShader(shaderString: String): RuntimeShader {
     val shader = android.graphics.RuntimeShader(shaderString)
@@ -70,7 +71,16 @@ internal class AndroidRuntimeShader(val shader: android.graphics.RuntimeShader) 
     }
 
     override fun setColorUniform(name: String, color: Color) {
-        shader.setColorUniform(name, color.toArgb())
+        // Synced from Kyant0/backdrop v2.0.2: preserve wide-gamut / HDR precision via Extended sRGB.
+        val extended = color.convert(ColorSpaces.ExtendedSrgb)
+        val packed = android.graphics.Color.pack(
+            extended.red,
+            extended.green,
+            extended.blue,
+            extended.alpha,
+            ColorSpace.get(ColorSpace.Named.EXTENDED_SRGB)
+        )
+        shader.setColorUniform(name, packed)
     }
 }
 

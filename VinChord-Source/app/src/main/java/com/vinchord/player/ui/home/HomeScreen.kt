@@ -17,7 +17,7 @@ import androidx.compose.runtime.snapshotFlow
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 
-import com.vinchord.player.ui.components.LinerCurtainHost
+import com.vinchord.player.ui.components.PushPopPageHost
 
 import android.content.Context
 import android.util.LruCache
@@ -335,15 +335,41 @@ fun HomeScreen(
     var expandedCategory by remember { mutableStateOf<HomeCategory?>(null) }
     var openedAlbum by remember { mutableStateOf<AlbumSummary?>(null) }
 
-    BackHandler(enabled = openedAlbum != null) {
-        openedAlbum = null
-    }
-    BackHandler(enabled = openedAlbum == null && expandedCategory != null) {
-        expandedCategory = null
+    val homeRoute: HomeNavRoute = when {
+        openedAlbum != null -> HomeNavRoute.Album(openedAlbum!!, expandedCategory)
+        expandedCategory != null -> HomeNavRoute.Category(expandedCategory!!)
+        else -> HomeNavRoute.Main
     }
 
-    val activeOpenedAlbum = openedAlbum
-    if (activeOpenedAlbum != null) {
+    PushPopPageHost(
+        targetState = homeRoute,
+        depthOf = { route ->
+            when (route) {
+                HomeNavRoute.Main -> 0
+                is HomeNavRoute.Category -> 1
+                is HomeNavRoute.Album -> if (route.fromCategory != null) 2 else 1
+            }
+        },
+        onPop = { poppedTo ->
+            when (poppedTo) {
+                HomeNavRoute.Main -> {
+                    openedAlbum = null
+                    expandedCategory = null
+                }
+                is HomeNavRoute.Category -> {
+                    openedAlbum = null
+                    expandedCategory = poppedTo.category
+                }
+                is HomeNavRoute.Album -> {
+                    openedAlbum = poppedTo.album
+                    expandedCategory = poppedTo.fromCategory
+                }
+            }
+        },
+        reducedMotion = reducedMotion
+    ) { route ->
+    if (route is HomeNavRoute.Album) {
+        val activeOpenedAlbum = route.album
         val albumTracks = remember(allTracks, activeOpenedAlbum.album) {
             allTracks.filter { it.album == activeOpenedAlbum.album }
         }
@@ -368,18 +394,8 @@ fun HomeScreen(
             }
         )
         }
-        return
-    }
-
-    LinerCurtainHost(
-        targetState = expandedCategory,
-        directionProvider = { from, to -> if (from == null && to != null) 1 else -1 },
-        reducedMotion = reducedMotion,
-        isHierarchical = true,
-        contentKey = { it?.name ?: "HOME_MAIN" },
-        label = "homeSeeAll"
-    ) { activeCat ->
-    if (activeCat != null) {
+    } else if (route is HomeNavRoute.Category) {
+        val activeCat = route.category
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         HomeCategoryFullView(
             category = activeCat,
@@ -2179,4 +2195,11 @@ private fun HomeCategoryFullView(
             }
         }
     }
+}
+
+
+private sealed interface HomeNavRoute {
+    data object Main : HomeNavRoute
+    data class Category(val category: HomeCategory) : HomeNavRoute
+    data class Album(val album: AlbumSummary, val fromCategory: HomeCategory? = null) : HomeNavRoute
 }

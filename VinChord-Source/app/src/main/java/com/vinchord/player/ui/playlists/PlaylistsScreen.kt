@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.ui.draw.alpha
 import com.vinchord.player.cloud.CloudTrackHelper
 import androidx.compose.material.icons.filled.AutoAwesome
+import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.library.VinylSubPageTopBar
@@ -818,87 +819,33 @@ fun PlaylistsScreen(
                 .padding(start = railStartInset, top = if (playlistsAdaptive.isShortLandscape) 6.dp else 12.dp)
         ) {
             val sleeveCountLabel = "$totalSleeves ${if (totalSleeves == 1) "record sleeve" else "record sleeves"}"
-            if (onBack != null) {
-                VinylSubPageTopBar(
-                    onBack = onBack,
-                    showSearch = false,
-                    searchExpanded = false,
-                    searchQuery = "",
-                    searchPlaceholder = "",
-                    onExpandSearch = {},
-                    onCollapseSearch = {},
-                    onQueryChange = {},
-                    trailingActions = {
-                        VinylTopBarCircleButton(
-                            onClick = { showSmartPlaylistsDialog = true },
-                            icon = Icons.Default.AutoAwesome,
-                            contentDescription = "Smart Playlists",
-                            highlighted = true
-                        )
-                        VinylTopBarCircleButton(
-                            onClick = { showCreateDialog = true },
-                            icon = Icons.Default.Add,
-                            contentDescription = "New Sleeve",
-                            iconSize = 20.dp
-                        )
-                    }
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)
-                ) {
-                    Text(
-                        text = "Playlists",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
+            RevampSectionTopChrome(
+                title = if (isFavouritesSelected) "Favourites" else selectedUserPlaylist?.name?.ifBlank { "Playlists" } ?: "Playlists",
+                onBack = onBack,
+                onTitlePillClick = { showSmartPlaylistsDialog = true },
+                showSearch = false,
+                showActionRow = true,
+                hasTracks = activeTracks.isNotEmpty(),
+                onPlayAll = { if (activeTracks.isNotEmpty()) onPlayTracks(activeTracks, 0) },
+                onShuffleAll = { if (activeTracks.isNotEmpty()) onShuffleTracks(activeTracks) },
+                showFolderButton = false,
+                extraRowActions = {
+                    VinylTopBarCircleButton(
+                        onClick = { showSmartPlaylistsDialog = true },
+                        icon = Icons.Default.AutoAwesome,
+                        contentDescription = "Smart Playlists",
+                        highlighted = true,
+                        size = 42.dp
                     )
-                    Text(
-                        text = sleeveCountLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    VinylTopBarCircleButton(
+                        onClick = { showCreateDialog = true },
+                        icon = Icons.Default.Add,
+                        contentDescription = "New Sleeve",
+                        iconSize = 20.dp,
+                        size = 42.dp
                     )
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Playlists",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = sleeveCountLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
-                    ) {
-                        VinylTopBarCircleButton(
-                            onClick = { showSmartPlaylistsDialog = true },
-                            icon = Icons.Default.AutoAwesome,
-                            contentDescription = "Smart Playlists",
-                            highlighted = true
-                        )
-                        VinylTopBarCircleButton(
-                            onClick = { showCreateDialog = true },
-                            icon = Icons.Default.Add,
-                            contentDescription = "New Sleeve",
-                            iconSize = 20.dp
-                        )
-                    }
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(if (playlistsAdaptive.isShortLandscape) 6.dp else 14.dp))
 

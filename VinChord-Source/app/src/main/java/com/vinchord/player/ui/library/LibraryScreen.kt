@@ -15,7 +15,7 @@ import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.theme.floatingAlbumShadow
 
 import androidx.activity.compose.BackHandler
-import com.vinchord.player.ui.components.LinerCurtainHost
+import com.vinchord.player.ui.components.PushPopPageHost
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.content.Intent
@@ -144,6 +144,7 @@ import com.vinchord.player.ui.components.AddToPlaylistDialog
 import com.vinchord.player.ui.components.TrackDeleteConfirmDialog
 import com.vinchord.player.ui.components.TrackHoldMenuDialog
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -317,7 +318,14 @@ fun LibraryScreen(
             onAddSafFolder(treeUri.toString())
         }
     }
-    var rootCategory by remember { mutableStateOf(LibraryRootSessionCache.activeCategory) }
+    var rootCategory by remember(initialSection) {
+        mutableStateOf<LibraryRootCategory?>(
+            when (initialSection) {
+                LibrarySection.CLOUD -> LibraryRootCategory.CLOUD
+                else -> LibraryRootSessionCache.activeCategory ?: LibraryRootCategory.LOCAL_STORAGE
+            }
+        )
+    }
     LaunchedEffect(rootCategory) { LibraryRootSessionCache.activeCategory = rootCategory }
     var localFolderLabel by remember { mutableStateOf(loadCustomFolderLabel(hubContext, "local_storage", "Local Storage")) }
     var cloudStorageLabel by remember { mutableStateOf(loadCustomFolderLabel(hubContext, "cloud_storage", "Cloud")) }
@@ -363,9 +371,7 @@ fun LibraryScreen(
     var hiddenFolders by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showFolderFilterSheet by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = !isOverlayCovering && rootCategory != null) {
-        rootCategory = null
-    }
+
     BackHandler(enabled = !isOverlayCovering && searchExpanded) {
         searchExpanded = false
         searchQuery = ""
@@ -1222,8 +1228,31 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        // Local Storage / Album / Folder unified Sub-Page Top Bar: [<] on left, [🔍] on top-right
-                        VinylSubPageTopBar(
+                        // Phase 3 Revamp: Unified 2-row floating glass header (replaces old 3-row header + in-page pills)
+                        val sectionHeaderTitle = activeFilterTitle ?: when (selectedSection) {
+                            LibrarySection.ALBUMS -> "Albums"
+                            LibrarySection.ARTISTS -> "Artists"
+                            LibrarySection.FOLDERS -> "Folders"
+                            LibrarySection.GENRES -> "Genres"
+                            LibrarySection.RECENTLY_ADDED -> "Recent"
+                            LibrarySection.FAVOURITES -> "Liked"
+                            else -> localTitleDisplay
+                        }
+                        val currentLayoutIcon = when (activeViewMode) {
+                            LibraryViewMode.LIST -> Icons.Default.ViewList
+                            LibraryViewMode.CARDS -> Icons.Default.ViewAgenda
+                            LibraryViewMode.GRID -> Icons.Default.GridView
+                            LibraryViewMode.GRID_3, LibraryViewMode.GRID_4 -> Icons.Default.Apps
+                        }
+                        val nextLayoutMode = when (activeViewMode) {
+                            LibraryViewMode.LIST -> LibraryViewMode.GRID
+                            LibraryViewMode.GRID -> LibraryViewMode.GRID_3
+                            LibraryViewMode.GRID_3 -> LibraryViewMode.GRID_4
+                            LibraryViewMode.GRID_4 -> LibraryViewMode.CARDS
+                            LibraryViewMode.CARDS -> LibraryViewMode.LIST
+                        }
+                        RevampSectionTopChrome(
+                            title = sectionHeaderTitle,
                             onBack = {
                                 if (filteredSubset != null) {
                                     filteredSubset = null
@@ -1233,94 +1262,46 @@ fun LibraryScreen(
                                     rootCategory = null
                                 }
                             },
+                            onTitlePillClick = { showOverflowMenu = true },
+                            onTitleAnchorPositioned = { overflowAnchorBounds = it },
+                            layoutIcon = currentLayoutIcon,
+                            layoutContentDescription = "Switch layout view",
+                            onLayoutClick = {
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                pinch.jumpTo(nextLayoutMode, reducedMotion = reducedMotion)
+                            },
                             showSearch = true,
                             searchExpanded = searchExpanded,
                             searchQuery = searchQuery,
-                            searchPlaceholder = "Find in $localTitleDisplay...",
+                            searchPlaceholder = "Find in $sectionHeaderTitle...",
                             onExpandSearch = { searchExpanded = true },
                             onCollapseSearch = {
                                 searchExpanded = false
                                 searchQuery = ""
                             },
-                            onQueryChange = { searchQuery = it }
+                            onQueryChange = { searchQuery = it },
+                            showActionRow = true,
+                            hasTracks = displayedTracks.isNotEmpty(),
+                            onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
+                            onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
+                            showFolderButton = true,
+                            folderHighlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty(),
+                            onFolderClick = { showFolderFilterSheet = true },
+                            modifier = Modifier.padding(top = 6.dp)
                         )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-                        // Title Row aligned with top bar edges: Title + count on left, [📁] + [≡] aligned right under Search
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = localTitleDisplay,
-                                    fontFamily = LocalVinylFontRoles.current.title,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 26.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Text(
-                                    text = countLabel,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            VinylTopBarCircleButton(
-                                onClick = { showFolderFilterSheet = true },
-                                icon = Icons.Default.Folder,
-                                contentDescription = "Local folders and scan",
-                                highlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty()
-                            )
-                            VinylTopBarCircleButton(
-                                onClick = { showOverflowMenu = true },
-                                icon = Icons.AutoMirrored.Filled.Sort,
-                                contentDescription = "Sort and view options",
-                                modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
-                            )
-                        }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LocalFolderPlaylistActionBar(
-                        folderKey = activeFilterTitle?.lowercase()?.replace(" ", "_") ?: "local_storage",
-                        defaultTitle = localTitleDisplay,
-                        hasTracks = displayedTracks.isNotEmpty(),
-                        onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
-                        onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
-                        onLookUpdated = {},
-                        showBioButton = activeBucket != null,
-                        onOpenBio = { showArtistBioDialog = true }
-                    )
-                    if (filteredSubset == null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val localPillItems = remember(allTracks.size, albums.size, canonicalArtists.size, folders.size, canonicalGenres.size, recentlyAdded.size, favourites.size) {
-                            listOf(
-                                LibraryCategoryPillItem(LibrarySection.ALL_SONGS.name, "Songs", allTracks.size),
-                                LibraryCategoryPillItem(LibrarySection.ALBUMS.name, "Albums", albums.size),
-                                LibraryCategoryPillItem(LibrarySection.ARTISTS.name, "Artists", canonicalArtists.size),
-                                LibraryCategoryPillItem(LibrarySection.FOLDERS.name, "Folders", folders.size),
-                                LibraryCategoryPillItem(LibrarySection.GENRES.name, "Genres", canonicalGenres.size),
-                                LibraryCategoryPillItem(LibrarySection.RECENTLY_ADDED.name, "Recent", recentlyAdded.size),
-                                LibraryCategoryPillItem(LibrarySection.FAVOURITES.name, "Liked", favourites.size)
-                            )
-                        }
-                        LibraryCategoryPillStrip(
-                            items = localPillItems,
-                            selectedId = selectedSection.name,
-                            onSelect = { secName ->
-                                selectedSectionName = secName
-                                filteredSubset = null
-                                activeFilterTitle = null
-                                activeArtistFilter = null
-                            }
+                    if (activeBucket != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LocalFolderPlaylistActionBar(
+                            folderKey = activeFilterTitle?.lowercase()?.replace(" ", "_") ?: "local_storage",
+                            defaultTitle = localTitleDisplay,
+                            hasTracks = displayedTracks.isNotEmpty(),
+                            onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
+                            onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
+                            onLookUpdated = {},
+                            showBioButton = true,
+                            onOpenBio = { showArtistBioDialog = true }
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
             }
@@ -1478,19 +1459,12 @@ fun LibraryScreen(
     ) {
         val railStartInset = LocalVinylRailStartInset.current
         Box(modifier = Modifier.fillMaxSize()) {
-        LinerCurtainHost(
+        PushPopPageHost(
             targetState = rootCategory,
-            directionProvider = { from, to ->
-                when {
-                    from == null && to != null -> 1
-                    from != null && to == null -> -1
-                    else -> 1
-                }
-            },
+            depthOf = { if (it == null) 0 else 1 },
+            onPop = { rootCategory = it },
+            predictiveBackEnabled = !isOverlayCovering && !searchExpanded && openedAlbumDetail == null && filteredSubset == null && !multiSelectActive && !artistShowAllSongs,
             reducedMotion = reducedMotion,
-            isHierarchical = true,
-            contentKey = { it?.name ?: "HUB" },
-            label = "libraryRootTransition",
             modifier = Modifier.fillMaxSize()
         ) { activeRootCategory ->
         val outerAdaptive = LocalVinylAdaptiveLayout.current
@@ -1575,7 +1549,6 @@ fun LibraryScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .pinchLayout(pinch, reducedMotion = reducedMotion)
                     .graphicsLayer {
                         if (!reducedMotion) {
                             val s = pinch.previewScale
