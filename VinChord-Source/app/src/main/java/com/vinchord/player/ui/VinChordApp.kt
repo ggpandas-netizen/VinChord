@@ -633,25 +633,6 @@ fun VinChordApp(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
-    // Authoritative app-wide status & navigation bar icon visibility guard:
-    // Ensures status bar icons always match the active light/dark theme across tab switches,
-    // Player expand/collapse, Settings, and Profile overlays (Lyrics & Artist Hero override locally while visible).
-    val rootView = LocalView.current
-    DisposableEffect(isDarkTheme, isPlayerVisible, showLyricsOverlay, showSettingsOverlay, showProfileOverlay, activeTab) {
-        if (!showLyricsOverlay) {
-            val activity = generateSequence(rootView.context) { (it as? ContextWrapper)?.baseContext }
-                .filterIsInstance<Activity>()
-                .firstOrNull()
-            val window = activity?.window
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, rootView)
-                controller.isAppearanceLightStatusBars = !isDarkTheme
-                controller.isAppearanceLightNavigationBars = !isDarkTheme
-            }
-        }
-        onDispose {}
-    }
-
     val activeNavTabs = settings.navBarTabs.ifEmpty {
         listOf(NavTabType.HOME, NavTabType.LIBRARY, NavTabType.SETTINGS)
     }
@@ -1025,6 +1006,25 @@ fun VinChordApp(
                 val isPlayerOpen by remember { derivedStateOf { transition.progress.value > 0.5f } }
                 val dockVisible by remember { derivedStateOf { transition.progress.value < 0.55f } }
                 val flightReady = !settings.reducedMotion && anchors.stage != null && anchors.mini != null
+
+                // Authoritative app-wide status & navigation bar icon visibility guard:
+                // Ensures status bar icons always match the active light/dark theme across tab switches,
+                // Player expand/collapse, Settings, and Profile overlays (Lyrics & Artist Hero override locally while visible).
+                val rootView = LocalView.current
+                DisposableEffect(isDark, isPlayerVisible, showLyricsOverlay, showSettingsOverlay, showProfileOverlay, activeTab) {
+                    if (!showLyricsOverlay) {
+                        val activity = generateSequence(rootView.context) { (it as? ContextWrapper)?.baseContext }
+                            .filterIsInstance<Activity>()
+                            .firstOrNull()
+                        val window = activity?.window
+                        if (window != null) {
+                            val controller = WindowCompat.getInsetsController(window, rootView)
+                            controller.isAppearanceLightStatusBars = !isDark
+                            controller.isAppearanceLightNavigationBars = !isDark
+                        }
+                    }
+                    onDispose {}
+                }
 
                 // Base BackHandler for Settings, Lyrics, and non-Home tabs
                 BackHandler(
@@ -2198,7 +2198,7 @@ fun VinChordApp(
                                         onDisconnectCast = { container.castManager.disconnect() },
                                         onSetCastVolume = { vol -> container.castManager.setVolume(vol) },
                                         onOpenAlbum = { albumName ->
-                                            collapsePlayer()
+                                            minimizePlayer()
                                             val targetTab = when {
                                                 NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
                                                 NavTabType.ALBUMS in activeNavTabs -> NavTabType.ALBUMS
@@ -2209,7 +2209,7 @@ fun VinChordApp(
                                             pendingLibraryNavigation = Triple(pendingNavNonce, "ALBUM", albumName)
                                         },
                                         onOpenArtist = { artistName ->
-                                            collapsePlayer()
+                                            minimizePlayer()
                                             val targetTab = when {
                                                 NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
                                                 NavTabType.ARTISTS in activeNavTabs -> NavTabType.ARTISTS

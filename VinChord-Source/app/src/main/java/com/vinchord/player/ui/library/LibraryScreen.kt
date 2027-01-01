@@ -515,7 +515,7 @@ fun LibraryScreen(
                 activeArtistFilter = null
             }
         } else if (kind == "ARTIST") {
-            val primaryRaw = ArtistMetadataParser.parseArtists(rawArtist = target).firstOrNull()?.ifBlank { target } ?: target
+            val primaryRaw = ArtistMetadataParser.parseArtists(target).firstOrNull()?.ifBlank { target } ?: target
             val primaryKey = ArtistMetadataParser.normalizeKey(primaryRaw)
             val fullKey = ArtistMetadataParser.normalizeKey(target)
             val bucket = canonicalArtists.firstOrNull { it.normalizedKey == primaryKey }
