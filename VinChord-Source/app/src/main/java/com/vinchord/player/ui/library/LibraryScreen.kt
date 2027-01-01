@@ -51,6 +51,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.layout.statusBarsPadding
+import android.content.ContextWrapper
+import android.app.Activity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -901,15 +906,36 @@ fun LibraryScreen(
                             ArtistEnrichmentRepository.resolvePortraitUri(activeArtistArtwork)
                         }
                         val surfaceBg = MaterialTheme.colorScheme.background
+                        val isDarkSurface = surfaceBg.luminance() < 0.5f
                         val heroAccent = LocalVinylDynamicAccent.current
                         val heroDisplayName = activeArtistProfile?.displayName?.ifBlank { activeBucket.name } ?: activeBucket.name
+                        val hasHeroPhoto = heroBackdropUri.isNotBlank()
+                        val heroView = LocalView.current
+
+                        // Keep status bar icons crisp across both light & dark themes when bleeding a photo behind the status bar
+                        DisposableEffect(hasHeroPhoto, isDarkSurface, isOverlayCovering) {
+                            val activity = generateSequence(heroView.context) { (it as? ContextWrapper)?.baseContext }
+                                .filterIsInstance<Activity>()
+                                .firstOrNull()
+                            val window = activity?.window
+                            if (window != null && !isOverlayCovering) {
+                                val controller = WindowCompat.getInsetsController(window, heroView)
+                                // Dark top scrim over hero photo -> light (white) status bar icons; monogram -> follow active theme
+                                controller.isAppearanceLightStatusBars = if (hasHeroPhoto) false else !isDarkSurface
+                            }
+                            onDispose {
+                                if (window != null) {
+                                    WindowCompat.getInsetsController(window, heroView).isAppearanceLightStatusBars = !isDarkSurface
+                                }
+                            }
+                        }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(258.dp)
+                                .height(390.dp)
                         ) {
-                            if (heroBackdropUri.isNotBlank()) {
+                            if (hasHeroPhoto) {
                                 AsyncImage(
                                     model = rememberVinylArtRequest(heroBackdropUri, VinylArtBucket.HERO_720),
                                     contentDescription = heroDisplayName,
@@ -917,17 +943,16 @@ fun LibraryScreen(
                                     alignment = Alignment.TopCenter,
                                     modifier = Modifier.fillMaxSize()
                                 )
-                                // Subtle top scrim so Back & Search circular glass buttons remain crisp
+                                // Adaptive top scrim behind status bar & floating circular glass buttons so white icons stay readable on any image
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(84.dp)
+                                        .height(124.dp)
                                         .background(
                                             Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Black.copy(alpha = 0.34f),
-                                                    Color.Transparent
-                                                )
+                                                0.0f to Color.Black.copy(alpha = 0.56f),
+                                                0.52f to Color.Black.copy(alpha = 0.24f),
+                                                1.0f to Color.Transparent
                                             )
                                         )
                                 )
@@ -938,9 +963,9 @@ fun LibraryScreen(
                                         .background(
                                             Brush.verticalGradient(
                                                 0.0f to Color.Transparent,
-                                                0.40f to Color.Transparent,
-                                                0.68f to surfaceBg.copy(alpha = 0.68f),
-                                                0.88f to surfaceBg.copy(alpha = 0.94f),
+                                                0.48f to Color.Transparent,
+                                                0.74f to surfaceBg.copy(alpha = 0.68f),
+                                                0.90f to surfaceBg.copy(alpha = 0.94f),
                                                 1.0f to surfaceBg
                                             )
                                         )
@@ -971,13 +996,13 @@ fun LibraryScreen(
                                         text = initials,
                                         fontFamily = LocalVinylFontRoles.current.title,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 68.sp,
+                                        fontSize = 80.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
                                     )
                                 }
                             }
 
-                            // Floating top bar (Back + Search) over the full-bleed hero
+                            // Floating top bar (Back + Search) inset safely below status bar over the full-bleed hero
                             VinylSubPageTopBar(
                                 onBack = {
                                     filteredSubset = null
@@ -996,10 +1021,11 @@ fun LibraryScreen(
                                 onQueryChange = { searchQuery = it },
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(top = 12.dp)
+                                    .statusBarsPadding()
+                                    .padding(top = 8.dp)
                             )
 
-                            // Title Row anchored to bottom of hero — identical typography & alignment to Albums/Playlists
+                            // Title Row anchored to bottom of hero — VinChord typography + Sort button (no folder icon)
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
@@ -1026,12 +1052,6 @@ fun LibraryScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                VinylTopBarCircleButton(
-                                    onClick = { showFolderFilterSheet = true },
-                                    icon = Icons.Default.Folder,
-                                    contentDescription = "Local folders and scan",
-                                    highlighted = hiddenFolders.isNotEmpty() || safFolderUris.isNotEmpty()
-                                )
                                 VinylTopBarCircleButton(
                                     onClick = { showOverflowMenu = true },
                                     icon = Icons.AutoMirrored.Filled.Sort,
@@ -1411,8 +1431,15 @@ fun LibraryScreen(
             label = "libraryRootTransition",
             modifier = Modifier.fillMaxSize()
         ) { activeRootCategory ->
+        val outerAdaptive = LocalVinylAdaptiveLayout.current
+        val isArtistHeroFullBleed = activeRootCategory == LibraryRootCategory.LOCAL_STORAGE &&
+            !outerAdaptive.isShortLandscape &&
+            activeArtistFilter != null
         Column(
-            modifier = Modifier.fillMaxSize().padding(start = railStartInset)
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (!isArtistHeroFullBleed) Modifier.statusBarsPadding() else Modifier)
+                .padding(start = railStartInset)
         ) {
             // Pinned Library header: never scrolls away and never scales/shifts during pinch or view changes.
             // Smoothly tucks away ONLY when a 3D Crate sleeve opens into full-screen Spotlight.

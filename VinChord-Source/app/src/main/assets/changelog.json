@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 351,
+    "versionName": "1.0.0-beta.39",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "True status bar bleed with adaptive icon contrast, enlarged artist hero portrait area, cleaner artist header, and 4-tier artist bio discovery.",
+    "notes": "### What's New\n- **True Edge-to-Edge Status Bar Bleed:** Artist Landing Page hero artwork now bleeds seamlessly behind the status bar with an adaptive top scrim and automatic status bar icon polarity so clock, battery, and notification icons stay crisp across light and dark themes.\n- **Larger Artist Hero & Cleaner Header:** Expanded the upper artist hero height (`390dp`) to showcase larger studio portraits and removed the redundant Folder button from Artist pages.\n- **4-Tier Artist Bio Discovery:** Expanded artist biography fetching to pull embedded Apple Music editorial bios (zero extra requests when the open-source flag is enabled), MusicBrainz \u2192 Wikidata \u2192 Wikipedia summaries, musician-verified direct Wikipedia summaries, and TheAudioDB public artist bios\u2014dramatically improving bio coverage for regional and independent artists."
+  },
+  {
     "versionCode": 350,
     "versionName": "1.0.0-beta.38",
     "channel": "beta",

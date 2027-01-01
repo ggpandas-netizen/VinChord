@@ -34,6 +34,7 @@ object OpenSourceAppleArtistPortraitProvider {
     data class ApplePortraitResult(
         val portraitUrl: String,
         val backdropUrl: String,
+        val bioText: String = "",
         val sourcePageUrl: String,
         val canonicalName: String,
         val widthPx: Int,
@@ -156,6 +157,7 @@ object OpenSourceAppleArtistPortraitProvider {
     ): ApplePortraitResult? {
         var portrait: ResolvedImage? = null
         var backdrop: ResolvedImage? = null
+        var bioText = "" 
 
         val marker = html.indexOf("id=\"serialized-server-data\"")
         if (marker >= 0) {
@@ -189,6 +191,7 @@ object OpenSourceAppleArtistPortraitProvider {
                         val anyArtistArtwork = findFirstMzStaticArtwork(root)
                         portrait = resolveArtworkNode(anyArtistArtwork, PORTRAIT_MAX_PX)
                     }
+                    bioText = extractEditorialBio(root)
                 }
             }
         }
@@ -207,11 +210,42 @@ object OpenSourceAppleArtistPortraitProvider {
         return ApplePortraitResult(
             portraitUrl = finalPortrait.url,
             backdropUrl = finalBackdrop.url,
+            bioText = bioText,
             sourcePageUrl = pageUrl,
             canonicalName = canonicalName,
             widthPx = finalPortrait.widthPx,
             heightPx = finalPortrait.heightPx
         )
+    }
+
+    private fun extractEditorialBio(root: Any): String {
+        val candidates = ArrayList<String>()
+        val notesHost = findFirstObjectWithKey(root, "editorialNotes")
+        notesHost?.optJSONObject("editorialNotes")?.let { notes ->
+            notes.optString("standard").takeIf { it.isNotBlank() }?.let(candidates::add)
+            notes.optString("short").takeIf { it.isNotBlank() }?.let(candidates::add)
+        }
+        val modalHost = findFirstObjectWithKey(root, "paragraphText")
+        modalHost?.optString("paragraphText")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+        val bioHost = findFirstObjectWithKey(root, "artistBio")
+        bioHost?.optString("artistBio")?.takeIf { it.isNotBlank() }?.let(candidates::add)
+
+        val raw = candidates.maxByOrNull { it.length } ?: return ""
+        val cleaned = raw
+            .replace(Regex("<br\s*/?>", RegexOption.IGNORE_CASE), "
+")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace("&amp;", "&")
+            .replace("&quot;", """)
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace(Regex("[ \t]+"), " ")
+            .replace(Regex("\n{3,}"), "
+
+")
+            .trim()
+        return if (cleaned.length >= 40) cleaned else ""
     }
 
     private fun extractOgImage(html: String): String? {

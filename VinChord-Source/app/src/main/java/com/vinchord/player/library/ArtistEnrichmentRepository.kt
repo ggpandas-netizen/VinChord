@@ -128,11 +128,12 @@ class ArtistEnrichmentRepository(
 
         if (!forceRefresh && existingProfile != null) {
             val hasRemoteArt = !existingArt?.originalUrl.isNullOrBlank()
-            val hasData = existingProfile.shortBio.isNotBlank() || hasRemoteArt || localFileValid
+            val hasBio = existingProfile.shortBio.isNotBlank()
+            val bioAlreadyChecked = hasBio || existingProfile.bioSource == "NONE_V2"
+            val hasData = hasBio || hasRemoteArt || localFileValid
             val age = now - existingProfile.lastAttemptedAt
             val ttl = if (hasData) HIT_TTL_MS else MISS_TTL_MS
-            // If we already have fresh data AND either local portrait is cached or there was no portrait URL to download, return immediately.
-            if (age in 0L..ttl && (localFileValid || !hasRemoteArt)) return@withContext
+            if (age in 0L..ttl && bioAlreadyChecked && (localFileValid || !hasRemoteArt)) return@withContext
         }
 
         val acquired = inFlightLock.withLock { inFlightKeys.add(canonicalKey) }
@@ -153,9 +154,10 @@ class ArtistEnrichmentRepository(
                 var portraitW = if (forceRefresh) 0 else (existingArt?.widthPx ?: 0)
                 var portraitH = if (forceRefresh) 0 else (existingArt?.heightPx ?: 0)
                 var canonicalDisplayName = existingProfile?.displayName?.ifBlank { cleanName } ?: cleanName
+                var appleEditorialBio = ""
 
-                if (forceRefresh || portraitUrl.isBlank()) {
-                    // Tier 1: Flag-gated open-source Apple portrait & backdrop provider
+                if (forceRefresh || portraitUrl.isBlank() || existingProfile?.shortBio.isNullOrBlank()) {
+                    // Tier 1: Flag-gated open-source Apple portrait, backdrop & editorial bio provider
                     if (BuildConfig.ENABLE_OPEN_SOURCE_ARTIST_SCRAPE) {
                         val apple = OpenSourceAppleArtistPortraitProvider.fetchVerifiedPortrait(
                             artistName = cleanName,
@@ -163,12 +165,15 @@ class ArtistEnrichmentRepository(
                             localAlbumTitles = localAlbumTitles
                         )
                         if (apple != null) {
-                            portraitUrl = apple.portraitUrl
-                            backdropUrl = apple.backdropUrl
-                            portraitProvider = "apple_public_oss"
-                            portraitSourcePage = apple.sourcePageUrl
-                            portraitW = apple.widthPx
-                            portraitH = apple.heightPx
+                            if (forceRefresh || portraitUrl.isBlank()) {
+                                portraitUrl = apple.portraitUrl
+                                backdropUrl = apple.backdropUrl
+                                portraitProvider = "apple_public_oss"
+                                portraitSourcePage = apple.sourcePageUrl
+                                portraitW = apple.widthPx
+                                portraitH = apple.heightPx
+                            }
+                            if (apple.bioText.isNotBlank()) appleEditorialBio = apple.bioText
                             canonicalDisplayName = apple.canonicalName
                         }
                     }
@@ -188,19 +193,31 @@ class ArtistEnrichmentRepository(
                     }
                 }
 
-                // 2. Resolve verified artist bio (MusicBrainz -> Wikidata -> Wikipedia REST Summary)
+                // 2. Resolve verified artist bio:
+                //    Tier 1 (OSS flag): Apple Music embedded editorial bio (zero extra network call)
+                //    Tier 2 (Play-Store-safe): MusicBrainz -> Wikidata -> Wikipedia REST Summary
+                //    Tier 3 (Play-Store-safe): Musician-verified direct Wikipedia summary fallback
+                //    Tier 4 (Play-Store-safe): TheAudioDB public artist bio fallback
                 var shortBio = if (forceRefresh) "" else existingProfile?.shortBio.orEmpty()
                 var fullBio = if (forceRefresh) "" else existingProfile?.fullBio.orEmpty()
-                var bioSource = if (forceRefresh) "" else existingProfile?.bioSource.orEmpty()
+                var bioSource = if (forceRefresh) "" else existingProfile?.bioSource.orEmpty().takeIf { it != "NONE_V2" }.orEmpty()
                 var mbid = existingProfile?.musicBrainzId.orEmpty()
                 var wikidataId = existingProfile?.wikidataId.orEmpty()
+
+                if (shortBio.isBlank() && appleEditorialBio.isNotBlank()) {
+                    fullBio = appleEditorialBio
+                    shortBio = if (appleEditorialBio.length > 260) {
+                        appleEditorialBio.substring(0, 257).substringBeforeLast(' ') + "…"
+                    } else appleEditorialBio
+                    bioSource = "Apple Music"
+                }
 
                 if (forceRefresh || shortBio.isBlank() || portraitUrl.isBlank()) {
                     val mbBio = fetchVerifiedMusicBrainzWikiBio(cleanName, localProofs)
                     if (mbBio != null) {
                         if (mbBio.mbid.isNotBlank()) mbid = mbBio.mbid
                         if (mbBio.wikidataId.isNotBlank()) wikidataId = mbBio.wikidataId
-                        if (mbBio.shortBio.isNotBlank()) {
+                        if (shortBio.isBlank() && mbBio.shortBio.isNotBlank()) {
                             shortBio = mbBio.shortBio
                             fullBio = mbBio.fullBio.ifBlank { mbBio.shortBio }
                             bioSource = "Wikipedia"
@@ -214,6 +231,34 @@ class ArtistEnrichmentRepository(
                             portraitW = 800
                             portraitH = 800
                         }
+                    }
+                }
+
+                if (shortBio.isBlank()) {
+                    val directWiki = fetchMusicianVerifiedWikipediaSummary(cleanName)
+                    if (directWiki != null) {
+                        shortBio = directWiki.shortBio
+                        fullBio = directWiki.fullBio
+                        bioSource = "Wikipedia"
+                        if (portraitUrl.isBlank() && directWiki.thumbnailUrl.isNotBlank()) {
+                            portraitUrl = directWiki.thumbnailUrl
+                            backdropUrl = directWiki.thumbnailUrl
+                            portraitProvider = "wikimedia_summary"
+                            portraitSourcePage = directWiki.wikipediaUrl
+                            portraitW = 800
+                            portraitH = 800
+                        }
+                    }
+                }
+
+                if (shortBio.isBlank()) {
+                    val audioDbBio = fetchAudioDbArtistBio(cleanName)
+                    if (audioDbBio != null) {
+                        fullBio = audioDbBio
+                        shortBio = if (audioDbBio.length > 260) {
+                            audioDbBio.substring(0, 257).substringBeforeLast(' ') + "…"
+                        } else audioDbBio
+                        bioSource = "TheAudioDB"
                     }
                 }
 
@@ -242,8 +287,13 @@ class ArtistEnrichmentRepository(
                     wikidataId = wikidataId,
                     shortBio = shortBio,
                     fullBio = fullBio,
-                    bioSource = bioSource,
-                    bioAttribution = if (bioSource == "Wikipedia") "CC BY-SA 4.0 · Wikipedia" else "",
+                    bioSource = bioSource.ifBlank { "NONE_V2" },
+                    bioAttribution = when (bioSource) {
+                        "Wikipedia" -> "CC BY-SA 4.0 · Wikipedia"
+                        "Apple Music" -> "Editorial Bio · Apple Music"
+                        "TheAudioDB" -> "Artist Bio · TheAudioDB"
+                        else -> ""
+                    },
                     bioRetrievedAt = if (shortBio.isNotBlank()) now else existingProfile?.bioRetrievedAt ?: 0L,
                     identityConfidence = if (succeeded) "CATALOGUE_VERIFIED" else "UNRESOLVED",
                     identitySource = portraitProvider.ifBlank { bioSource },
@@ -478,6 +528,68 @@ class ArtistEnrichmentRepository(
             if (OpenSourceAppleArtistPortraitProvider.matchesAnyProof(key, localProofs)) return true
         }
         return false
+    }
+
+    private val musicKeywords = listOf(
+        "singer", "musician", "composer", "vocalist", "songwriter", "rapper",
+        "playback", "band", "music", "record producer", "dj", "lyricist",
+        "guitarist", "pianist", "drummer", "artist", "album", "discography"
+    )
+
+    private fun fetchMusicianVerifiedWikipediaSummary(artistName: String): MusicBrainzWikiBio? {
+        return runCatching {
+            val candidates = listOf(
+                artistName.trim(),
+                "${artistName.trim()} (singer)",
+                "${artistName.trim()} (musician)"
+            )
+            for (title in candidates) {
+                val encoded = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
+                val sumBody = httpGet("https://en.wikipedia.org/api/rest_v1/page/summary/$encoded") ?: continue
+                val sumJson = JSONObject(sumBody)
+                if (sumJson.optString("type") == "disambiguation") continue
+                val extract = sumJson.optString("extract").trim()
+                if (extract.length < 40) continue
+                val desc = sumJson.optString("description").lowercase()
+                val lowerExtract = extract.lowercase()
+                val isMusicEntity = musicKeywords.any { kw -> desc.contains(kw) || lowerExtract.contains(kw) }
+                if (!isMusicEntity) continue
+
+                val shortExtract = if (extract.length > 260) {
+                    extract.substring(0, 257).substringBeforeLast(' ') + "…"
+                } else extract
+                val thumb = sumJson.optJSONObject("originalimage")?.optString("source").orEmpty()
+                    .ifBlank { sumJson.optJSONObject("thumbnail")?.optString("source").orEmpty() }
+                val pageUrl = sumJson.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
+                return MusicBrainzWikiBio(
+                    mbid = "",
+                    wikidataId = "",
+                    shortBio = shortExtract,
+                    fullBio = extract,
+                    thumbnailUrl = thumb,
+                    wikipediaUrl = pageUrl
+                )
+            }
+            null
+        }.getOrNull()
+    }
+
+    private fun fetchAudioDbArtistBio(artistName: String): String? {
+        val targetKey = OpenSourceAppleArtistPortraitProvider.normalizeIdentityKey(artistName)
+        if (targetKey.isEmpty()) return null
+        return runCatching {
+            val encoded = URLEncoder.encode(artistName.trim(), "UTF-8")
+            val body = httpGet("https://www.theaudiodb.com/api/v1/json/2/search.php?s=$encoded") ?: return null
+            val artists = JSONObject(body).optJSONArray("artists") ?: return null
+            for (i in 0 until artists.length()) {
+                val a = artists.optJSONObject(i) ?: continue
+                val name = a.optString("strArtist").trim()
+                if (OpenSourceAppleArtistPortraitProvider.normalizeIdentityKey(name) != targetKey) continue
+                val bio = a.optString("strBiographyEN").trim()
+                if (bio.length >= 40) return bio
+            }
+            null
+        }.getOrNull()
     }
 
     private fun httpGet(urlString: String): String? {

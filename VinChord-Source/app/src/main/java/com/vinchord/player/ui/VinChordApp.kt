@@ -1304,7 +1304,14 @@ fun VinChordApp(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .then(if (tab != NavTabType.HOME) Modifier.statusBarsPadding() else Modifier)
+                                                .then(
+                                                    if (tab != NavTabType.HOME &&
+                                                        tab != NavTabType.LIBRARY &&
+                                                        tab != NavTabType.ALBUMS &&
+                                                        tab != NavTabType.FOLDERS &&
+                                                        tab != NavTabType.ARTISTS
+                                                    ) Modifier.statusBarsPadding() else Modifier
+                                                )
                                         ) {
                                         when (tab) {
                                             NavTabType.HOME -> HomeScreen(
