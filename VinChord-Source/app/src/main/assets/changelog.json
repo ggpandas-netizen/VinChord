@@ -1,5 +1,21 @@
 [
   {
+    "versionCode": 360,
+    "versionName": "1.0.0-beta.48",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Layout Revamp (Phases 1–3): Haze 2.3.0 & Kyant0 2.0.2 glass upgrades, permanent 3-part floating dock with Gooey Melt expanding nav orb, live Distortion Wave page switching from the tapped orb, and unified 2-row floating glass headers.",
+    "notes": "### What's New\n- **Glass Engine Upgrades:** Upgraded Chris Banes Haze to `2.3.0` for frosted glass and ported Kyant0 `2.0.2` extended-sRGB `RuntimeShader` and uneven rounded-rect SDF fixes into VinChord's liquid glass engine.\n- **Permanent 3-Part Floating Dock & Gooey Melt Nav:** Retired the wide bottom navbar and expanded mini-player so the compact mini-player stays permanently nested between the left expanding nav orb and right Settings orb. Tapping or swiping up on the left orb melts out Playlists, Artists, Albums, Library, and Home orbs via a live AGSL metaball shader.\n- **Live Distortion Wave Page Transitions:** Switching tabs from any expanded orb or the Settings orb ripples a live optical distortion wave directly from the tapped orb's screen coordinates into the destination page.\n- **Unified 2-Row Floating Glass Headers:** Replaced old multi-row headers and in-page library pills across Local Storage, Albums, Artists, Playlists, and Cloud with a clean 2-row glass header (Back, centered Title/Sort pill, dedicated Layout switcher button, Search; Play, Shuffle, Folder button) and removed pinch-to-layout."
+  },
+  {
+    "versionCode": 359,
+    "versionName": "1.0.0-beta.47",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Migrated Settings, Home, and Library hierarchical pages to PushPopPageHost + PredictiveBackHandler so rapid back gestures and finger-tracked swipes work identically to Profile.",
+    "notes": "### What's New\n- **Unbreakable Rapid Back Gestures Across All Sub-Pages:** Added `PushPopPageHost` (backed by a single continuous `Animatable<Float>` stack and velocity-carrying `PredictiveBackHandler`) and migrated **Settings**, **Home** (See All categories & Album Detail), and **Library** categories off `AnimatedContent` (`LinerCurtainHost`) so rapid back-and-forth swipes never clip, snap, or flip z-index.\n- **Smooth Home Album Detail Transitions:** Unified Home's `UnifiedAlbumDetailScreen` and `HomeCategoryFullView` into a single `HomeNavRoute` stack inside `PushPopPageHost`, replacing the previous hard cut with fluid push/pop transitions and live finger-tracked predictive back.\n- **Bug Fix Run:** Handled rapid pop-then-immediate-push transitions cleanly inside `PushPopPageHost` by comparing depth against the effective post-pop target, aligned theme-aware receding backdrop dimming (`0.28f` dark / `0.14f` light), and respected `LocalMotionPrefs` low-power and reduced-motion states."
+  },
+  {
     "versionCode": 358,
     "versionName": "1.0.0-beta.46",
     "channel": "beta",

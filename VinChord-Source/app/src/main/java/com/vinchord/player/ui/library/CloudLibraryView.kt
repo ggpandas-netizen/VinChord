@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
+import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import com.vinchord.player.ui.components.VinylSpinLoader
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -853,7 +855,8 @@ fun CloudLibraryView(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (!isShowingAlbumDetail) {
-            VinylSubPageTopBar(
+            RevampSectionTopChrome(
+                title = dynamicCloudTitle,
                 onBack = {
                     if (searchExpanded) {
                         searchExpanded = false
@@ -877,6 +880,11 @@ fun CloudLibraryView(
                         openedServerId = null
                     }
                 },
+                onTitlePillClick = { showCloudSortDropdown = true },
+                onTitleAnchorPositioned = { cloudSortAnchorBounds = it },
+                layoutIcon = if (cloudAlbumListMode) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
+                layoutContentDescription = "Switch Cloud layout",
+                onLayoutClick = { cloudAlbumListMode = !cloudAlbumListMode },
                 showSearch = activeServer.type != CloudProviderType.WEBDAV,
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
@@ -887,65 +895,16 @@ fun CloudLibraryView(
                     searchQuery = ""
                     searchResult = null
                 },
-                onQueryChange = { searchQuery = it }
+                onQueryChange = { searchQuery = it },
+                showActionRow = true,
+                hasTracks = currentVisibleTracks.isNotEmpty(),
+                onPlayAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks, 0) },
+                onShuffleAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks.shuffled(), 0) },
+                showFolderButton = true,
+                folderContentDescription = "Cloud server and rescan options",
+                onFolderClick = { showCloudFolderMenu = true },
+                onFolderAnchorPositioned = { cloudFolderAnchorBounds = it }
             )
-
-            // Title Row 1:1 aligned with Local Storage: Title + subtitle on left, [📁] + [≡] aligned right under Search
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = dynamicCloudTitle,
-                        fontFamily = LocalVinylFontRoles.current.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = dynamicCloudSubtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                VinylTopBarCircleButton(
-                    onClick = { showCloudFolderMenu = true },
-                    icon = Icons.Default.Folder,
-                    contentDescription = "Cloud server and rescan options",
-                    modifier = Modifier.onGloballyPositioned { coords -> cloudFolderAnchorBounds = coords.boundsInRoot() }
-                )
-                VinylTopBarCircleButton(
-                    onClick = { showCloudSortDropdown = true },
-                    icon = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = "Sort and view options",
-                    highlighted = sortMode != CloudSortMode.DEFAULT || cloudAlbumListMode,
-                    modifier = Modifier.onGloballyPositioned { coords -> cloudSortAnchorBounds = coords.boundsInRoot() }
-                )
-            }
-
-            if (activeServer.type != CloudProviderType.WEBDAV && openedTitle == null && openedArtistName == null) {
-                val cloudPillItems = remember(sortedAllSongs.size, sortedAlbums.size, sortedArtists.size, cloudPlaylists.size) {
-                    listOf(
-                        LibraryCategoryPillItem(CloudBrowseTab.ALL_SONGS.name, "Songs", sortedAllSongs.size.takeIf { it > 0 }),
-                        LibraryCategoryPillItem(CloudBrowseTab.ALBUMS.name, "Albums", sortedAlbums.size.takeIf { it > 0 }),
-                        LibraryCategoryPillItem(CloudBrowseTab.ARTISTS.name, "Artists", sortedArtists.size.takeIf { it > 0 }),
-                        LibraryCategoryPillItem(CloudBrowseTab.PLAYLISTS.name, "Playlists", cloudPlaylists.size.takeIf { it > 0 })
-                    )
-                }
-                LibraryCategoryPillStrip(
-                    items = cloudPillItems,
-                    selectedId = activeTab.name,
-                    onSelect = { tabName -> activeTabName = tabName }
-                )
-            }
 
             // Folder icon menu: Refresh library + Manage cloud servers (no standalone rescan outside!)
             QuietGlassDropdownPanel(
@@ -978,9 +937,27 @@ fun CloudLibraryView(
                 expanded = showCloudSortDropdown,
                 anchorBounds = cloudSortAnchorBounds,
                 onDismissRequest = { showCloudSortDropdown = false },
-                menuWidth = 210.dp,
-                alignEnd = true
+                menuWidth = 216.dp,
+                alignEnd = false
             ) {
+                if (activeServer.type != CloudProviderType.WEBDAV && openedTitle == null && openedArtistName == null) {
+                    CloudBrowseTab.entries.forEach { tab ->
+                        val isCur = activeTab == tab
+                        QuietGlassMenuRow(
+                            label = tab.label,
+                            selected = isCur,
+                            trailingText = if (isCur) "✓" else null,
+                            onClick = {
+                                activeTabName = tab.name
+                                showCloudSortDropdown = false
+                            }
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                    )
+                }
                 if (activeServer.type != CloudProviderType.WEBDAV && activeTab != CloudBrowseTab.PLAYLISTS) {
                     QuietGlassMenuRow(
                         label = if (cloudAlbumListMode) "Switch to Cards View" else "Switch to List View",

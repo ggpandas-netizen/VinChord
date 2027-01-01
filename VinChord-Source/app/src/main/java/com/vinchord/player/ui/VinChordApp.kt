@@ -141,6 +141,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.vinchord.player.playback.CloudNoticeKind
+import com.vinchord.player.ui.components.DistortionWaveTransitionHost
+import com.vinchord.player.ui.components.GooeyMeltOrbStack
+import com.vinchord.player.ui.components.GooeyOrbItem
 import com.vinchord.player.ui.components.NavTabItem
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Album
@@ -638,27 +641,56 @@ fun VinChordApp(
     val activeNavTabs = settings.navBarTabs.ifEmpty {
         listOf(NavTabType.HOME, NavTabType.LIBRARY, NavTabType.SETTINGS)
     }
+    // Phase 2 Revamp: Vertically expanding Gooey Melt left nav orb + Distortion Wave live page switch
+    var navOrbMenuExpanded by remember { mutableStateOf(false) }
+    var leftNavOrbCenterInRoot by remember { mutableStateOf(Offset.Unspecified) }
+    var rightSettingsOrbCenterInRoot by remember { mutableStateOf(Offset.Unspecified) }
+    var waveOriginInRoot by remember { mutableStateOf<Offset?>(null) }
+
+    fun switchTabWithWave(target: NavTabType, origin: Offset? = null) {
+        waveOriginInRoot = origin ?: if (target == NavTabType.SETTINGS) {
+            rightSettingsOrbCenterInRoot.takeIf { it != Offset.Unspecified }
+        } else {
+            leftNavOrbCenterInRoot.takeIf { it != Offset.Unspecified }
+        }
+        navOrbMenuExpanded = false
+        activeTab = target
+    }
+
+    val alwaysAllowedOrbTabs = remember {
+        setOf(
+            NavTabType.HOME,
+            NavTabType.LIBRARY,
+            NavTabType.ALBUMS,
+            NavTabType.ARTISTS,
+            NavTabType.PLAYLISTS,
+            NavTabType.SETTINGS,
+            NavTabType.FOLDERS,
+            NavTabType.SEARCH
+        )
+    }
     LaunchedEffect(activeNavTabs) {
-        if (activeTab !in activeNavTabs) {
+        if (activeTab !in activeNavTabs && activeTab !in alwaysAllowedOrbTabs) {
             activeTab = NavTabType.HOME
         }
     }
     LaunchedEffect(activeTab, settings.autoHideNavBar) {
         navBarHidden = false
+        navOrbMenuExpanded = false
         libraryMultiSelectActive = false
         crateSpotlightProgress.floatValue = 0f
     }
     LaunchedEffect(libraryMultiSelectActive) {
-        if (libraryMultiSelectActive) navBarHidden = false
+        if (libraryMultiSelectActive) {
+            navBarHidden = false
+            navOrbMenuExpanded = false
+        }
     }
     val navHideProgressState = animateFloatAsState(
         targetValue = if (settings.autoHideNavBar && navBarHidden && !libraryMultiSelectActive) 1f else 0f,
         animationSpec = Motion.smooth(),
         label = "navAutoHide"
     )
-    val showCollapsedOrbs by remember {
-        derivedStateOf { navHideProgressState.value > 0.05f && !libraryMultiSelectActive }
-    }
     val autoHideScrollConnection = remember(settings.autoHideNavBar) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -1004,6 +1036,7 @@ fun VinChordApp(
                 val isPlayerVisible by remember { derivedStateOf { transition.progress.value > 0.02f } }
                 LaunchedEffect(isPlayerVisible, isLyricsVisible) {
                     playerActiveForParallax = isPlayerVisible && !isLyricsVisible
+                    if (isPlayerVisible) navOrbMenuExpanded = false
                 }
                 val isPlayerOpen by remember { derivedStateOf { transition.progress.value > 0.5f } }
                 val dockVisible by remember { derivedStateOf { transition.progress.value < 0.55f } }
@@ -1028,10 +1061,11 @@ fun VinChordApp(
                     onDispose {}
                 }
 
-                // Base BackHandler for Settings, Lyrics, and non-Home tabs
+                // Base BackHandler for Gooey Melt orb menu, Settings, Lyrics, Player, and non-Home tabs
                 BackHandler(
                     enabled = settings.onboardingCompleted && (
-                        showProfileOverlay ||
+                        navOrbMenuExpanded ||
+                            showProfileOverlay ||
                             showSettingsOverlay ||
                             showLyricsOverlay ||
                             isPlayerVisible ||
@@ -1039,11 +1073,12 @@ fun VinChordApp(
                         )
                 ) {
                     when {
+                        navOrbMenuExpanded -> navOrbMenuExpanded = false
                         showProfileOverlay -> showProfileOverlay = false
                         showSettingsOverlay -> showSettingsOverlay = false
                         showLyricsOverlay -> closeLyrics()
                         isPlayerVisible -> minimizePlayer()
-                        activeTab != NavTabType.HOME -> activeTab = NavTabType.HOME
+                        activeTab != NavTabType.HOME -> switchTabWithWave(NavTabType.HOME)
                     }
                 }
 
@@ -1312,14 +1347,9 @@ fun VinChordApp(
                                     LocalQuietGlassHazeState provides null,
                                     LocalLiquidGlassBackdrop provides null
                                 ) {
-                                LinerCurtainHost(
+                                DistortionWaveTransitionHost(
                                     targetState = activeTab,
-                                    directionProvider = { from, to ->
-                                        if (activeNavTabs.indexOf(to) >= activeNavTabs.indexOf(from)) 1 else -1
-                                    },
-                                    reducedMotion = settings.reducedMotion,
-                                    isHierarchical = false,
-                                    label = "tabs",
+                                    waveOriginInRoot = waveOriginInRoot,
                                     modifier = Modifier.fillMaxSize()
                                 ) { tab ->
                                     saveable.SaveableStateProvider(tab.name) {
@@ -1353,9 +1383,7 @@ fun VinChordApp(
                                                     expandPlayer()
                                                 },
                                                 onOpenPlaylists = {
-                                                    if (NavTabType.PLAYLISTS in activeNavTabs) {
-                                                        activeTab = NavTabType.PLAYLISTS
-                                                    }
+                                                    switchTabWithWave(NavTabType.PLAYLISTS)
                                                 },
                                                 onOpenProfile = { showProfileOverlay = true },
                                                 onHoldTracks = { holdTitle, tracks ->
@@ -1466,7 +1494,7 @@ fun VinChordApp(
                                                 onSaveCloudServers = { updated ->
                                                     scope.launch { container.preferencesRepository.setCloudServers(updated) }
                                                 },
-                                                onOpenCloudSettings = { activeTab = NavTabType.SETTINGS },
+                                                onOpenCloudSettings = { switchTabWithWave(NavTabType.SETTINGS) },
                                                 onOpenProfile = { showProfileOverlay = true },
                                                 onRequestPermission = onRequestPermission,
                                                 onScanLibrary = {
@@ -1790,7 +1818,7 @@ fun VinChordApp(
                                             NavTabType.SETTINGS -> SettingsScreen(
                                                 settings = settings,
                                                 updateManager = container.updateManager,
-                                                onBack = { activeTab = NavTabType.HOME },
+                                                onBack = { switchTabWithWave(NavTabType.HOME) },
                                                 onThemeModeChanged = { scope.launch { container.preferencesRepository.setThemeMode(it) } },
                                                 onGlassSurfaceStyleChanged = { scope.launch { container.preferencesRepository.setGlassSurfaceStyle(it) } },
                                                 onHighRefreshRateChanged = { scope.launch { container.preferencesRepository.setHighRefreshRate(it) } },
@@ -1930,7 +1958,7 @@ fun VinChordApp(
                                 QuietGlassNavRail(
                                     items = navItems,
                                     selectedIndex = selectedIdx,
-                                    onSelect = { idx -> activeNavTabs.getOrNull(idx)?.let { activeTab = it } },
+                                    onSelect = { idx -> activeNavTabs.getOrNull(idx)?.let { switchTabWithWave(it) } },
                                     compact = adaptiveLayout.isCompactRail,
                                     activeAccentColor = if (currentTrack != null || cachedMiniTrack != null) activeNavAccent else null,
                                     modifier = Modifier
@@ -1951,6 +1979,55 @@ fun VinChordApp(
                             }
 
                             CompositionLocalProvider(LocalQuietGlassInteractiveMotion provides isInteractiveMotionActive) {
+                            // Phase 2 Revamp: Gooey Melt vertical nav stack emerging upward from the left orb
+                            if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover) {
+                                val gooeyNavItems = remember(activeTab) {
+                                    listOf(
+                                        GooeyOrbItem(
+                                            id = NavTabType.PLAYLISTS.name,
+                                            label = "Playlists",
+                                            icon = Icons.Default.QueueMusic,
+                                            isSelected = activeTab == NavTabType.PLAYLISTS
+                                        ),
+                                        GooeyOrbItem(
+                                            id = NavTabType.ARTISTS.name,
+                                            label = "Artists",
+                                            icon = Icons.Default.Person,
+                                            isSelected = activeTab == NavTabType.ARTISTS
+                                        ),
+                                        GooeyOrbItem(
+                                            id = NavTabType.ALBUMS.name,
+                                            label = "Albums",
+                                            icon = Icons.Default.Album,
+                                            isSelected = activeTab == NavTabType.ALBUMS
+                                        ),
+                                        GooeyOrbItem(
+                                            id = NavTabType.LIBRARY.name,
+                                            label = "Library",
+                                            icon = Icons.Default.LibraryMusic,
+                                            isSelected = activeTab == NavTabType.LIBRARY
+                                        ),
+                                        GooeyOrbItem(
+                                            id = NavTabType.HOME.name,
+                                            label = "Home",
+                                            icon = Icons.Default.Home,
+                                            isSelected = activeTab == NavTabType.HOME
+                                        )
+                                    )
+                                }
+                                GooeyMeltOrbStack(
+                                    expanded = navOrbMenuExpanded && !isPlayerVisible && !libraryMultiSelectActive,
+                                    anchorCenterInRoot = leftNavOrbCenterInRoot,
+                                    items = gooeyNavItems,
+                                    onSelect = { orbItem, orbCenter ->
+                                        val target = runCatching { NavTabType.valueOf(orbItem.id) }
+                                            .getOrDefault(NavTabType.LIBRARY)
+                                        switchTabWithWave(target, orbCenter)
+                                    },
+                                    onDismiss = { navOrbMenuExpanded = false }
+                                )
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .align(if (adaptiveLayout.useNavRail) Alignment.BottomEnd else Alignment.BottomCenter)
@@ -1969,7 +2046,7 @@ fun VinChordApp(
                                             adaptiveLayout.isFlipCover -> 62.dp
                                             adaptiveLayout.isShortLandscape -> 58.dp
                                             adaptiveLayout.useNavRail -> 70.dp
-                                            else -> 132.dp
+                                            else -> 64.dp
                                         }
                                     )
                                     .graphicsLayer {
@@ -1981,9 +2058,15 @@ fun VinChordApp(
                                         translationY = sp * 34.dp.toPx()
                                     }
                             ) {
-                                val dynamicLeftItem = navItems.getOrNull(selectedIdx)
-                                    ?.takeUnless { activeTab == NavTabType.SETTINGS }
-                                    ?: navItems.firstOrNull()
+                                val activeLeftOrbIcon = when {
+                                    navOrbMenuExpanded -> Icons.Default.Close
+                                    activeTab == NavTabType.PLAYLISTS -> Icons.Default.QueueMusic
+                                    activeTab == NavTabType.ARTISTS -> Icons.Default.Person
+                                    activeTab == NavTabType.ALBUMS -> Icons.Default.Album
+                                    activeTab == NavTabType.LIBRARY -> Icons.Default.LibraryMusic
+                                    else -> Icons.Default.Home
+                                }
+                                val activeLeftOrbLabel = if (navOrbMenuExpanded) "Close navigation" else activeTab.title
 
                                 val navBarInteractive by remember {
                                     derivedStateOf { !libraryMultiSelectActive && multiSelectDockHideState.value < 0.85f }
@@ -1991,57 +2074,37 @@ fun VinChordApp(
                                 val showDockChrome by remember {
                                     derivedStateOf { multiSelectDockHideState.value < 0.96f }
                                 }
-                                val showLeftCollapsedOrb by remember {
-                                    derivedStateOf { multiSelectDockHideState.value < 0.5f }
-                                }
 
-                                // Phone Portrait floating bottom glass navbar (morphs out when multi-select takes this exact slot)
+                                // Permanent Left Navigation Orb (58.dp): tap or swipe up to melt out Library/Albums/Artists/Playlists/Home
                                 if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
-                                    BouncyFloatingNavBar(
-                                        items = navItems,
-                                        selectedIndex = selectedIdx,
-                                        onSelect = { idx ->
+                                    FloatingNavOrb(
+                                        icon = activeLeftOrbIcon,
+                                        contentDescription = activeLeftOrbLabel,
+                                        highlighted = activeTab != NavTabType.SETTINGS || navOrbMenuExpanded,
+                                        onClick = {
                                             if (navBarInteractive) {
-                                                activeNavTabs.getOrNull(idx)?.let { activeTab = it }
+                                                navOrbMenuExpanded = !navOrbMenuExpanded
                                             }
                                         },
-                                        activeAccentColor = if (currentTrack != null || cachedMiniTrack != null) activeNavAccent else null,
-                                        showRightSettingsOrb = false,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .graphicsLayer {
-                                                val collapse = navHideProgressState.value.coerceIn(0f, 1f)
-                                                val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
-                                                val combinedHide = maxOf(collapse, msHide)
-                                                val playerP = effectivePlayerVisualProgress()
-                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                                val s = lerp(1f, 0.92f, combinedHide)
-                                                scaleX = s
-                                                scaleY = s
-                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
-                                                alpha = ((1f - combinedHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                        onSwipeUp = {
+                                            if (navBarInteractive && !navOrbMenuExpanded) {
+                                                navOrbMenuExpanded = true
                                             }
-                                    )
-                                }
-
-                                // Collapsed State B left orb: hidden whenever multi-select owns the bottom slot
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && dynamicLeftItem != null && showCollapsedOrbs && showLeftCollapsedOrb) {
-                                    FloatingNavOrb(
-                                        icon = dynamicLeftItem.icon,
-                                        contentDescription = dynamicLeftItem.label,
-                                        highlighted = activeTab != NavTabType.SETTINGS,
-                                        onClick = { if (navBarInteractive) navBarHidden = false },
+                                        },
+                                        onCenterPositioned = { center ->
+                                            leftNavOrbCenterInRoot = center
+                                        },
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .padding(start = 16.dp, bottom = 0.dp)
                                             .graphicsLayer {
-                                                val c = ((navHideProgressState.value - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                                                val msVis = (1f - multiSelectDockHideState.value * 2f).coerceIn(0f, 1f)
-                                                alpha = c * msVis
-                                                val s = lerp(0.88f, 1f, c)
+                                                val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
+                                                val playerP = effectivePlayerVisualProgress()
+                                                val s = lerp(1f, 0.88f, msHide)
                                                 scaleX = s
                                                 scaleY = s
-                                                translationY = effectivePlayerVisualProgress() * 100f
+                                                alpha = ((1f - msHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
+                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
                                             }
                                     )
                                 }
@@ -2054,13 +2117,15 @@ fun VinChordApp(
                                         highlighted = activeTab == NavTabType.SETTINGS,
                                         onClick = {
                                             if (navBarInteractive) {
-                                                navBarHidden = false
-                                                if (NavTabType.SETTINGS in activeNavTabs) {
-                                                    activeTab = NavTabType.SETTINGS
-                                                } else {
-                                                    showSettingsOverlay = true
-                                                }
+                                                navOrbMenuExpanded = false
+                                                switchTabWithWave(
+                                                    NavTabType.SETTINGS,
+                                                    rightSettingsOrbCenterInRoot.takeIf { it != Offset.Unspecified }
+                                                )
                                             }
+                                        },
+                                        onCenterPositioned = { center ->
+                                            rightSettingsOrbCenterInRoot = center
                                         },
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
@@ -3428,26 +3493,25 @@ fun VinChordApp(
 
 @Composable
 private fun MiniPlayerDockSlot(
-    navHideProgressState: State<Float>,
+    @Suppress("UNUSED_PARAMETER") navHideProgressState: State<Float>,
     isFlipCover: Boolean,
     useNavRail: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable (compactBetweenOrbs: Boolean, dockModifier: Modifier) -> Unit
 ) {
-    val compactBetweenOrbs by remember(navHideProgressState) {
-        derivedStateOf { navHideProgressState.value > 0.45f }
-    }
+    // Phase 2 Revamp: Mini-player is permanently squeezed compactly between the left nav orb
+    // and right Settings orb on phone portrait (expanded mini-player state retired).
+    val compactBetweenOrbs = !isFlipCover && !useNavRail
     val slotModifier = modifier.layout { measurable, constraints ->
-        val collapse = navHideProgressState.value.coerceIn(0f, 1f)
         val hPadPx = when {
             isFlipCover -> 12.dp.roundToPx()
             useNavRail -> 16.dp.roundToPx()
-            else -> lerp(16f, 82f, collapse).dp.roundToPx()
+            else -> 82.dp.roundToPx()
         }
         val bPadPx = when {
             isFlipCover -> 4.dp.roundToPx()
             useNavRail -> 4.dp.roundToPx()
-            else -> lerp(66f, 0f, collapse).dp.roundToPx()
+            else -> 0
         }
         val maxW = (constraints.maxWidth - hPadPx * 2).coerceAtLeast(0)
         val minW = (constraints.minWidth - hPadPx * 2).coerceIn(0, maxW)

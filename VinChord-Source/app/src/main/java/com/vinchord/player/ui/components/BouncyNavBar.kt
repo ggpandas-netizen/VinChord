@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -402,7 +405,9 @@ fun FloatingNavOrb(
     contentDescription: String,
     highlighted: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSwipeUp: (() -> Unit)? = null,
+    onCenterPositioned: ((Offset) -> Unit)? = null
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val activeAccent = LocalVinylDynamicAccent.current.readableAccentOnGlass(isDarkSurface = isDark)
@@ -427,6 +432,13 @@ fun FloatingNavOrb(
         label = "orbPressScale_$contentDescription"
     )
 
+    val orbHaptics = LocalHapticFeedback.current
+    val orbHapticsEnabled = LocalVinylHapticsEnabled.current
+    val orbDensity = LocalDensity.current
+    val latestOnSwipeUp by rememberUpdatedState(onSwipeUp)
+    val latestOnCenterPositioned by rememberUpdatedState(onCenterPositioned)
+    val swipeUpThresholdPx = with(orbDensity) { 20.dp.toPx() }
+
     QuietGlassSurface(
         shape = CircleShape,
         shadowElevation = 6.dp,
@@ -434,6 +446,18 @@ fun FloatingNavOrb(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(58.dp)
+            .then(
+                if (onCenterPositioned != null) {
+                    Modifier.onGloballyPositioned { coords ->
+                        val topLeft = coords.positionInRoot()
+                        val center = Offset(
+                            topLeft.x + coords.size.width * 0.5f,
+                            topLeft.y + coords.size.height * 0.5f
+                        )
+                        latestOnCenterPositioned?.invoke(center)
+                    }
+                } else Modifier
+            )
             .graphicsLayer {
                 val s = orbScaleState.value
                 if (s != 1f) {
@@ -442,6 +466,31 @@ fun FloatingNavOrb(
                 }
             }
             .clip(CircleShape)
+            .then(
+                if (onSwipeUp != null) {
+                    Modifier.pointerInput(swipeUpThresholdPx) {
+                        var dragSumY = 0f
+                        var fired = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragSumY = 0f
+                                fired = false
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                dragSumY += dragAmount
+                                if (!fired && dragSumY <= -swipeUpThresholdPx) {
+                                    fired = true
+                                    change.consume()
+                                    if (orbHapticsEnabled) {
+                                        orbHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    latestOnSwipeUp?.invoke()
+                                }
+                            }
+                        )
+                    }
+                } else Modifier
+            )
             .clickable(
                 interactionSource = orbInteraction,
                 indication = null,
