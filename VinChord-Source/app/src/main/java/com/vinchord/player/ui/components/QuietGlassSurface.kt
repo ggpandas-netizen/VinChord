@@ -70,6 +70,7 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalMotionPrefs
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.theme.Motion
+import com.vinchord.player.ui.theme.rememberSmoothContrastColor
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
@@ -273,26 +274,36 @@ fun QuietGlassSurface(
         GlassSurfaceStyle.MATERIAL -> QuietGlassMode.FROSTED_BLUR
     }
 
+    val glassRefSurface = if (isDarkSurface) Color(0xFF1E2028) else Color(0xFFECEAE3)
+    val smoothGlassOnSurface = rememberSmoothContrastColor(
+        target = if (isDarkSurface) Color(0xFFF6F7FB) else MaterialTheme.colorScheme.onSurface,
+        surface = glassRefSurface,
+        minContrast = 6.5f
+    )
+    val smoothGlassOnVariant = rememberSmoothContrastColor(
+        target = if (isDarkSurface) Color(0xFFD0D5E2) else MaterialTheme.colorScheme.onSurfaceVariant,
+        surface = glassRefSurface,
+        minContrast = 4.5f
+    )
+    val smoothContentColor = rememberSmoothContrastColor(
+        target = if (contentColor == MaterialTheme.colorScheme.onSurface) smoothGlassOnSurface else contentColor,
+        surface = glassRefSurface,
+        minContrast = 4.6f
+    )
+
+    // In Glassmorphism mode, ALWAYS render authentic kyant0 liquid glass texture on buttons,
+    // windows, menus, and searchbars (even when legacy Haze blurEnabled=false was passed).
     val useKyantLiquidGlass = surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
-        blurEnabled &&
         !lowPower &&
         liquidBackdrop != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     if (useKyantLiquidGlass && liquidBackdrop != null) {
-        val glassColorScheme = if (isDarkSurface) {
-            MaterialTheme.colorScheme.copy(
-                onSurface = Color(0xFFF6F7FB),
-                onSurfaceVariant = Color(0xFFCED3DF)
-            )
-        } else {
-            MaterialTheme.colorScheme
-        }
-        val resolvedContentColor = if (isDarkSurface && contentColor == MaterialTheme.colorScheme.onSurface) {
-            Color(0xFFF6F7FB)
-        } else {
-            contentColor
-        }
+        val glassColorScheme = MaterialTheme.colorScheme.copy(
+            onSurface = smoothGlassOnSurface,
+            onSurfaceVariant = smoothGlassOnVariant,
+            onBackground = smoothGlassOnSurface
+        )
         Box(
             modifier = modifier.vinChordLiquidGlass(
                 shape = shape,
@@ -305,7 +316,7 @@ fun QuietGlassSurface(
             contentAlignment = contentAlignment
         ) {
             MaterialTheme(colorScheme = glassColorScheme) {
-                CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+                CompositionLocalProvider(LocalContentColor provides smoothContentColor) {
                     content()
                 }
             }

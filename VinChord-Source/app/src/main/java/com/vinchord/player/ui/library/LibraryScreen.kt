@@ -233,6 +233,8 @@ fun LibraryScreen(
     artistProfiles: Map<String, ArtistProfileEntity> = emptyMap(),
     artistArtworks: Map<String, ArtistArtworkRecordEntity> = emptyMap(),
     onEnsureArtistEnriched: (String, List<String>, List<String>, Boolean) -> Unit = { _, _, _, _ -> },
+    pendingNavigation: Triple<Long, String, String>? = null,
+    onConsumePendingNavigation: () -> Unit = {},
     recentlyAdded: List<TrackEntity>,
     recentlyPlayed: List<TrackEntity>,
     favourites: List<TrackEntity>,
@@ -291,6 +293,7 @@ fun LibraryScreen(
     val selectedSection = runCatching { LibrarySection.valueOf(selectedSectionName) }.getOrDefault(initialSection)
     var activeFilterTitle by remember(initialSection) { mutableStateOf<String?>(null) }
     var activeArtistFilter by remember(initialSection) { mutableStateOf<String?>(null) }
+    var artistShowAllSongs by remember(activeArtistFilter) { mutableStateOf(false) }
     var filteredSubset by remember(initialSection) { mutableStateOf<List<TrackEntity>?>(null) }
     var openedAlbumDetail by remember(initialSection) { mutableStateOf<AlbumSummary?>(null) }
     var addToPlaylistTracks by remember { mutableStateOf<List<TrackEntity>?>(null) }
@@ -490,6 +493,42 @@ fun LibraryScreen(
                 indexLetter = firstIndexChar(alb.album)
             )
         }
+    }
+
+    LaunchedEffect(pendingNavigation?.first, allTracks.size, canonicalArtists.size) {
+        val nav = pendingNavigation ?: return@LaunchedEffect
+        val (_, kind, target) = nav
+        if (target.isBlank()) {
+            onConsumePendingNavigation()
+            return@LaunchedEffect
+        }
+        searchExpanded = false
+        searchQuery = ""
+        rootCategory = LibraryRootCategory.LOCAL_STORAGE
+        artistShowAllSongs = false
+        if (kind == "ALBUM") {
+            val matched = allTracks.filter { it.album.equals(target, ignoreCase = true) }
+            if (matched.isNotEmpty()) {
+                selectedSectionName = LibrarySection.ALBUMS.name
+                filteredSubset = matched
+                activeFilterTitle = matched.first().album
+                activeArtistFilter = null
+            }
+        } else if (kind == "ARTIST") {
+            val primaryRaw = ArtistMetadataParser.parseArtists(rawArtist = target).firstOrNull()?.ifBlank { target } ?: target
+            val primaryKey = ArtistMetadataParser.normalizeKey(primaryRaw)
+            val fullKey = ArtistMetadataParser.normalizeKey(target)
+            val bucket = canonicalArtists.firstOrNull { it.normalizedKey == primaryKey }
+                ?: canonicalArtists.firstOrNull { it.normalizedKey == fullKey }
+                ?: canonicalArtists.firstOrNull { it.name.equals(primaryRaw, ignoreCase = true) }
+            if (bucket != null) {
+                selectedSectionName = LibrarySection.ARTISTS.name
+                filteredSubset = bucket.primaryTracks + bucket.collaborationTracks
+                activeFilterTitle = bucket.name
+                activeArtistFilter = bucket.name
+            }
+        }
+        onConsumePendingNavigation()
     }
 
     val artistCrateItems = remember(canonicalArtists, artistArtworks) {
@@ -918,10 +957,15 @@ fun LibraryScreen(
                                 .filterIsInstance<Activity>()
                                 .firstOrNull()
                             val window = activity?.window
-                            if (window != null && !isOverlayCovering) {
+                            if (window != null) {
                                 val controller = WindowCompat.getInsetsController(window, heroView)
-                                // Dark top scrim over hero photo -> light (white) status bar icons; monogram -> follow active theme
-                                controller.isAppearanceLightStatusBars = if (hasHeroPhoto) false else !isDarkSurface
+                                if (!isOverlayCovering) {
+                                    // Dark top scrim over hero photo -> white status bar icons; monogram -> follow active theme
+                                    controller.isAppearanceLightStatusBars = if (hasHeroPhoto) false else !isDarkSurface
+                                } else {
+                                    // Restore default theme status bar icons immediately when an overlay opens on top
+                                    controller.isAppearanceLightStatusBars = !isDarkSurface
+                                }
                             }
                             onDispose {
                                 if (window != null) {
@@ -1005,9 +1049,13 @@ fun LibraryScreen(
                             // Floating top bar (Back + Search) inset safely below status bar over the full-bleed hero
                             VinylSubPageTopBar(
                                 onBack = {
-                                    filteredSubset = null
-                                    activeFilterTitle = null
-                                    activeArtistFilter = null
+                                    if (artistShowAllSongs) {
+                                        artistShowAllSongs = false
+                                    } else {
+                                        filteredSubset = null
+                                        activeFilterTitle = null
+                                        activeArtistFilter = null
+                                    }
                                 },
                                 showSearch = true,
                                 searchExpanded = searchExpanded,
@@ -1435,6 +1483,40 @@ fun LibraryScreen(
         val isArtistHeroFullBleed = activeRootCategory == LibraryRootCategory.LOCAL_STORAGE &&
             !outerAdaptive.isShortLandscape &&
             activeArtistFilter != null
+        val showArtistOverviewScroll = isArtistHeroFullBleed &&
+            !artistShowAllSongs &&
+            !(searchExpanded && searchQuery.isNotBlank()) &&
+            displayedTracks.isNotEmpty()
+
+        BackHandler(enabled = !isOverlayCovering && artistShowAllSongs) {
+            artistShowAllSongs = false
+        }
+
+        if (showArtistOverviewScroll) {
+            ArtistLandingPageScrollView(
+                artistKey = activeArtistFilter.orEmpty(),
+                songs = displayedTracks,
+                currentTrackId = currentTrackId,
+                isPlaying = isPlaying,
+                headerContent = { libraryHeaderBlock(activeRootCategory) },
+                onPlaySongs = { list, idx -> onPlayTracks(list, idx) },
+                onHoldTrack = { track ->
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    holdMenuTitle = track.title
+                    holdMenuTracks = listOf(track)
+                },
+                onSeeMoreSongs = { artistShowAllSongs = true },
+                onOpenAlbum = { albumName, albumTracks ->
+                    filteredSubset = albumTracks
+                    activeFilterTitle = albumName
+                    activeArtistFilter = null
+                    artistShowAllSongs = false
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = railStartInset)
+            )
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2484,6 +2566,7 @@ fun LibraryScreen(
                 }
                 }
             }
+        }
         }
         }
 

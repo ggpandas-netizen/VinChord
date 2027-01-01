@@ -1,4 +1,6 @@
 package com.vinchord.player.ui.components
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import androidx.compose.material3.MaterialTheme
 
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
@@ -288,12 +290,36 @@ fun Modifier.vinChordGlassButtonSurface(
     activeTint: Color? = null,
     rimWidth: Dp = 1.05.dp,
     rainbowIntensity: Float = 0.28f
-): Modifier = this
-    .clip(shape)
-    .background(activeTint ?: vinChordGlassButtonFill(isDarkSurface), shape)
-    .liquidGlassRimOverlay(
-        shape = shape,
-        isDarkSurface = isDarkSurface,
-        rimWidth = rimWidth,
-        rainbowIntensity = rainbowIntensity
-    )
+): Modifier = composed {
+    val surfaceStyle = LocalGlassSurfaceStyle.current
+    val liquidBackdrop = LocalLiquidGlassBackdrop.current
+    val lowPower = LocalPowerRenderPolicy.current.isLowBatteryMode
+    val pageBg = MaterialTheme.colorScheme.background
+
+    if (surfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
+        !lowPower &&
+        liquidBackdrop != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        this
+            .vinChordLiquidGlass(
+                shape = shape,
+                page = liquidBackdrop,
+                isDarkSurface = isDarkSurface,
+                pageBgColor = pageBg,
+                lens = true,
+                rim = true
+            )
+            .then(if (activeTint != null) Modifier.background(activeTint.copy(alpha = 0.22f), shape) else Modifier)
+    } else {
+        this
+            .clip(shape)
+            .background(activeTint ?: vinChordGlassButtonFill(isDarkSurface), shape)
+            .liquidGlassRimOverlay(
+                shape = shape,
+                isDarkSurface = isDarkSurface,
+                rimWidth = rimWidth,
+                rainbowIntensity = rainbowIntensity
+            )
+    }
+}

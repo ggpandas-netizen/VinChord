@@ -1,4 +1,5 @@
 package com.vinchord.player.ui
+import androidx.core.view.WindowCompat
 
 import androidx.compose.ui.graphics.TransformOrigin
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
@@ -60,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -347,6 +349,9 @@ fun VinChordApp(
         if (!settings.skipShortTracks) rawFavourites else rawFavourites.filter { it.durationMs == 0L || it.durationMs >= 60_000L }
     }
 
+    var pendingNavNonce by remember { mutableLongStateOf(0L) }
+    var pendingLibraryNavigation by remember { mutableStateOf<Triple<Long, String, String>?>(null) }
+
     var activeTab by remember {
         mutableStateOf(
             when (initialSettings.startupScreen) {
@@ -626,6 +631,25 @@ fun VinChordApp(
         ThemeMode.DARK, ThemeMode.AMOLED -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    // Authoritative app-wide status & navigation bar icon visibility guard:
+    // Ensures status bar icons always match the active light/dark theme across tab switches,
+    // Player expand/collapse, Settings, and Profile overlays (Lyrics & Artist Hero override locally while visible).
+    val rootView = LocalView.current
+    DisposableEffect(isDarkTheme, isPlayerVisible, showLyricsOverlay, showSettingsOverlay, showProfileOverlay, activeTab) {
+        if (!showLyricsOverlay) {
+            val activity = generateSequence(rootView.context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>()
+                .firstOrNull()
+            val window = activity?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, rootView)
+                controller.isAppearanceLightStatusBars = !isDarkTheme
+                controller.isAppearanceLightNavigationBars = !isDarkTheme
+            }
+        }
+        onDispose {}
     }
 
     val activeNavTabs = settings.navBarTabs.ifEmpty {
@@ -1371,6 +1395,8 @@ fun VinChordApp(
                                                 artists = artists,
                                                 artistProfiles = artistProfilesMap,
                                                 artistArtworks = artistArtworksMap,
+                                                pendingNavigation = pendingLibraryNavigation,
+                                                onConsumePendingNavigation = { pendingLibraryNavigation = null },
                                                 onEnsureArtistEnriched = { name, trackTitles, albumTitles, forceRefresh ->
                                                     scope.launch {
                                                         container.artistEnrichmentRepository.ensureArtistEnriched(
@@ -2171,6 +2197,28 @@ fun VinChordApp(
                                         onSelectCastDevice = { routeId -> container.castManager.selectDevice(routeId) },
                                         onDisconnectCast = { container.castManager.disconnect() },
                                         onSetCastVolume = { vol -> container.castManager.setVolume(vol) },
+                                        onOpenAlbum = { albumName ->
+                                            collapsePlayer()
+                                            val targetTab = when {
+                                                NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
+                                                NavTabType.ALBUMS in activeNavTabs -> NavTabType.ALBUMS
+                                                else -> activeNavTabs.firstOrNull() ?: NavTabType.LIBRARY
+                                            }
+                                            activeTab = targetTab
+                                            pendingNavNonce += 1L
+                                            pendingLibraryNavigation = Triple(pendingNavNonce, "ALBUM", albumName)
+                                        },
+                                        onOpenArtist = { artistName ->
+                                            collapsePlayer()
+                                            val targetTab = when {
+                                                NavTabType.LIBRARY in activeNavTabs -> NavTabType.LIBRARY
+                                                NavTabType.ARTISTS in activeNavTabs -> NavTabType.ARTISTS
+                                                else -> activeNavTabs.firstOrNull() ?: NavTabType.LIBRARY
+                                            }
+                                            activeTab = targetTab
+                                            pendingNavNonce += 1L
+                                            pendingLibraryNavigation = Triple(pendingNavNonce, "ARTIST", artistName)
+                                        },
                                         currentLyricLine = currentLyricLine,
                                         hasLyrics = parsedLyrics.lines.isNotEmpty(),
                                         parsedLyrics = parsedLyrics,

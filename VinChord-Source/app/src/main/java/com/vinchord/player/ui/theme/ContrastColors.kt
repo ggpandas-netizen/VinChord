@@ -1,6 +1,14 @@
 package com.vinchord.player.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import kotlin.math.max
@@ -80,4 +88,91 @@ fun Color.readableAccentOnGlass(
 ): Color {
     val glassReference = if (isDarkSurface) Color(0xFF28282E) else Color(0xFFE7E4DC)
     return readableAccentOn(surface = glassReference, minContrast = minContrast)
+}
+
+/**
+ * Ensures any text or icon color achieves at least [minContrast] WCAG contrast against [surface].
+ * If [this] is translucent, it composites over [surface] before evaluating contrast so muted
+ * secondary labels never wash out on tinted, glass, or dynamic backgrounds.
+ */
+fun Color.ensureTextContrastOn(
+    surface: Color,
+    minContrast: Float = 4.5f
+): Color {
+    val opaqueSurface = surface.copy(alpha = 1f)
+    val effective = if (this.alpha < 0.999f) this.compositeOver(opaqueSurface) else this
+    if (effective.contrastRatioAgainst(opaqueSurface) >= minContrast) {
+        return this
+    }
+    return effective.readableAccentOn(surface = opaqueSurface, minContrast = minContrast)
+}
+
+/**
+ * Audits a Material3 [ColorScheme] and corrects any text/accent roles that fall below WCAG
+ * readability thresholds against their corresponding background/surface colors.
+ */
+fun ColorScheme.withVerifiedContrast(): ColorScheme {
+    val safeOnBg = onBackground.ensureTextContrastOn(background, minContrast = 7.0f)
+    val safeOnSurface = onSurface.ensureTextContrastOn(surface, minContrast = 7.0f)
+    val safeOnSurfaceVariant = onSurfaceVariant.ensureTextContrastOn(surface, minContrast = 4.5f)
+    val safePrimary = primary.readableAccentOn(background, minContrast = 4.5f)
+    val safeOnPrimary = safePrimary.contrastInkOnFill()
+    return copy(
+        primary = safePrimary,
+        onPrimary = safeOnPrimary,
+        onBackground = safeOnBg,
+        onSurface = safeOnSurface,
+        onSurfaceVariant = safeOnSurfaceVariant
+    )
+}
+
+/**
+ * Live, flicker-free dynamic contrast color adjuster.
+ * Computes the WCAG-verified version of [target] against [surface] and smoothly interpolates
+ * changes over [durationMs] so page transitions, theme switches, and dynamic artwork tints
+ * never snap or flicker.
+ */
+@Composable
+fun rememberSmoothContrastColor(
+    target: Color,
+    surface: Color,
+    minContrast: Float = 4.5f,
+    durationMs: Int = 260
+): Color {
+    val corrected = remember(target, surface, minContrast) {
+        target.ensureTextContrastOn(surface = surface, minContrast = minContrast)
+    }
+    val animated by animateColorAsState(
+        targetValue = corrected,
+        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+        label = "smoothContrastColor"
+    )
+    return animated
+}
+
+/**
+ * Live, flicker-free dynamic accent color adjuster for both standard surfaces and glass pills.
+ */
+@Composable
+fun rememberSmoothReadableAccent(
+    accent: Color,
+    surface: Color,
+    isGlass: Boolean = false,
+    minContrast: Float = 4.6f,
+    durationMs: Int = 260
+): Color {
+    val isDarkSurface = surface.luminance() < 0.5f
+    val corrected = remember(accent, surface, isGlass, isDarkSurface, minContrast) {
+        if (isGlass) {
+            accent.readableAccentOnGlass(isDarkSurface = isDarkSurface, minContrast = minContrast)
+        } else {
+            accent.readableAccentOn(surface = surface, minContrast = minContrast)
+        }
+    }
+    val animated by animateColorAsState(
+        targetValue = corrected,
+        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+        label = "smoothReadableAccent"
+    )
+    return animated
 }

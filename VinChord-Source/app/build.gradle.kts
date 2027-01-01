@@ -16,8 +16,8 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 351
-        versionName = "1.0.0-beta.39"
+        versionCode = 354
+        versionName = "1.0.0-beta.42"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
         // Open-source-only Apple public artist page portrait lookup (set false + delete OpenSourceAppleArtistPortraitProvider.kt for Play Store builds)
@@ -57,23 +57,14 @@ android {
                 !System.getenv("VINCHORD_KEYSTORE_PASSWORD").isNullOrBlank()
             val unsignedRelease = project.findProperty("vinchord.unsignedRelease") == "true" ||
                 System.getenv("VINCHORD_UNSIGNED_RELEASE") == "true"
-            val requireReleaseSigning = project.findProperty("vinchord.requireReleaseSigning") == "true" ||
-                System.getenv("VINCHORD_REQUIRE_RELEASE_SIGNING") == "true" ||
-                gradle.startParameter.taskNames.any {
-                    it.contains("bundleRelease", ignoreCase = true) ||
-                        it.contains("publishRelease", ignoreCase = true)
-                }
             signingConfig = when {
                 unsignedRelease -> null
                 hasPersistentKeystore -> signingConfigs.getByName("releaseKeystore")
-                requireReleaseSigning -> throw org.gradle.api.GradleException(
-                    "Release signing keystore is required for release artifacts. " +
-                        "Set VINCHORD_KEYSTORE_PATH and VINCHORD_KEYSTORE_PASSWORD."
+                else -> throw org.gradle.api.GradleException(
+                    "Release signing keystore is required for release builds. " +
+                        "Set VINCHORD_KEYSTORE_PATH and VINCHORD_KEYSTORE_PASSWORD, " +
+                        "or pass -Pvinchord.unsignedRelease=true for an unsigned local build."
                 )
-                else -> {
-                    logger.warn("VinChord: VINCHORD_KEYSTORE_PATH/PASSWORD not set; signing alpha APK with debug keystore.")
-                    signingConfigs.getByName("debug")
-                }
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

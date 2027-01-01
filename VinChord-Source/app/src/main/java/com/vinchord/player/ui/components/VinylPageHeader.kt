@@ -57,6 +57,7 @@ import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.tactileIconBounce
+import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 
@@ -280,15 +281,17 @@ fun VinylUnifiedPageHeader(
                             )
                     ) { searchPillContent() }
                 } else {
-                    QuietGlassSurface(
+                    Surface(
                         shape = searchPillShape,
-                        shadowElevation = 4.dp,
-                        blurEnabled = false,
-                        contentAlignment = Alignment.CenterStart,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
                             .width(animatedSearchWidth)
                             .height(pillSize)
-                    ) { searchPillContent() }
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize()) {
+                            searchPillContent()
+                        }
+                    }
                 }
             }
 
@@ -321,20 +324,17 @@ fun VinylUnifiedPageHeader(
                             )
                     ) { addIcon() }
                 } else {
-                    QuietGlassSurface(
+                    Surface(
+                        onClick = onAddAction,
+                        interactionSource = addInteraction,
                         shape = CircleShape,
-                        shadowElevation = 4.dp,
-                        blurEnabled = false,
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(pillSize)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = addInteraction,
-                                indication = LocalIndication.current,
-                                onClick = onAddAction
-                            )
-                    ) { addIcon() }
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(pillSize)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            addIcon()
+                        }
+                    }
                 }
             }
 
@@ -384,14 +384,55 @@ fun VinylTopBarCircleButton(
     tint: Color? = null
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val smoothAccent = rememberSmoothReadableAccent(
+        accent = accent,
+        surface = MaterialTheme.colorScheme.background,
+        isGlass = isGlassmorphism
+    )
     val containerColor = if (highlighted) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant
-    val iconTint = tint ?: if (highlighted) accent else MaterialTheme.colorScheme.onBackground
+    val iconTint = tint ?: if (highlighted) smoothAccent else MaterialTheme.colorScheme.onBackground
+    val circleInteraction = remember { MutableInteractionSource() }
+    val circlePressed by circleInteraction.collectIsPressedAsState()
+
+    if (isGlassmorphism) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(size)
+                .tactileIconBounce(pressed = circlePressed)
+                .vinChordGlassButtonSurface(
+                    shape = CircleShape,
+                    isDarkSurface = isDarkSurface,
+                    activeTint = if (highlighted) accent else null
+                )
+                .clickable(
+                    interactionSource = circleInteraction,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    onClick = onClick
+                )
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        return
+    }
+
     Surface(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = circleInteraction,
         shape = CircleShape,
         color = containerColor,
-        modifier = modifier.size(size)
+        modifier = modifier
+            .size(size)
+            .tactileIconBounce(pressed = circlePressed)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(

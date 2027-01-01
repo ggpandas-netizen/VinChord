@@ -1,4 +1,12 @@
 package com.vinchord.player.ui.lyrics
+import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
+import com.vinchord.player.ui.theme.rememberSmoothContrastColor
+import com.vinchord.player.ui.components.QuietGlassSurface
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
+import android.content.ContextWrapper
+import android.app.Activity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.components.rememberLyricsFling
@@ -1329,7 +1337,46 @@ fun LyricsScreen(
                     )
             )
 
-            // 3. Floating Ivory White Upper Card (always VinylIvory, elevated above pure-black lyrics)
+            // 3. Blurred Frosted / kyant0 Glassmorphism Upper Window with theme & live contrast-aware texts
+            val isDarkLyricsHeader = stageScrim.luminance() < 0.5f
+            val isAppDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val headerRefSurface = if (isDarkLyricsHeader) Color(0xFF14161D) else Color(0xFFF5F3EC)
+            val headerPrimaryInk = rememberSmoothContrastColor(
+                target = if (isDarkLyricsHeader) Color(0xFFF6F7FB) else Color(0xFF141312),
+                surface = headerRefSurface,
+                minContrast = 7.0f
+            )
+            val headerSecondaryInk = rememberSmoothContrastColor(
+                target = if (isDarkLyricsHeader) Color(0xFFC2C7D4) else Color(0xFF57534E),
+                surface = headerRefSurface,
+                minContrast = 4.5f
+            )
+            val headerAccentInk = rememberSmoothReadableAccent(
+                accent = LocalVinylDynamicAccent.current,
+                surface = headerRefSurface,
+                isGlass = true
+            )
+            val headerPillBg = if (isDarkLyricsHeader) {
+                Color.White.copy(alpha = 0.14f)
+            } else {
+                Color.Black.copy(alpha = 0.08f)
+            }
+            val lyricsView = LocalView.current
+            DisposableEffect(isDarkLyricsHeader, isAppDarkTheme) {
+                val activity = generateSequence(lyricsView.context) { (it as? ContextWrapper)?.baseContext }
+                    .filterIsInstance<Activity>()
+                    .firstOrNull()
+                val window = activity?.window
+                if (window != null) {
+                    WindowCompat.getInsetsController(window, lyricsView).isAppearanceLightStatusBars = !isDarkLyricsHeader
+                }
+                onDispose {
+                    if (window != null) {
+                        WindowCompat.getInsetsController(window, lyricsView).isAppearanceLightStatusBars = !isAppDarkTheme
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1337,12 +1384,15 @@ fun LyricsScreen(
                     .zIndex(2f)
                     .onGloballyPositioned { coords -> headerHeightPx = coords.size.height }
             ) {
-                Surface(
-                    color = if (isCleanWhite) Color.White else VinylIvory,
-                    contentColor = VinylCharcoal,
+                QuietGlassSurface(
                     shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
-                    border = if (isCleanWhite) BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.08f)) else null,
-                    shadowElevation = if (isCleanWhite) 6.dp else 14.dp,
+                    blurRadius = 22.dp,
+                    tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.64f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
+                    fallbackColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.86f) else Color(0xFFF5F3EC).copy(alpha = 0.92f),
+                    borderColor = if (isDarkLyricsHeader) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f),
+                    borderWidth = 0.85.dp,
+                    shadowElevation = 8.dp,
+                    contentColor = headerPrimaryInk,
                     modifier = Modifier
                         .fillMaxWidth()
                         .draggable(
@@ -1365,12 +1415,12 @@ fun LyricsScreen(
                             Surface(
                                 onClick = onClose,
                                 shape = RoundedCornerShape(16.dp),
-                                color = VinylPill
+                                color = headerPillBg
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Close lyrics",
-                                    tint = VinylCharcoal,
+                                    tint = headerPrimaryInk,
                                     modifier = Modifier
                                         .padding(horizontal = 9.dp, vertical = 4.dp)
                                         .size(20.dp)
@@ -1387,7 +1437,7 @@ fun LyricsScreen(
                                     text = track?.title ?: "Lyrics",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = VinylCharcoal,
+                                    color = headerPrimaryInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center
@@ -1395,7 +1445,7 @@ fun LyricsScreen(
                                 Text(
                                     text = track?.artist.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = VinylMuted,
+                                    color = headerSecondaryInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1412,7 +1462,7 @@ fun LyricsScreen(
                                     Icon(
                                         Icons.Default.Search,
                                         contentDescription = "Search lyrics",
-                                        tint = VinylCharcoal,
+                                        tint = headerPrimaryInk,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -1424,7 +1474,7 @@ fun LyricsScreen(
                                     Icon(
                                         imageVector = Icons.Default.Fingerprint,
                                         contentDescription = "Identify audio",
-                                        tint = VinylCharcoal,
+                                        tint = headerPrimaryInk,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -1453,7 +1503,7 @@ fun LyricsScreen(
                                     if (parsedLyrics.attribution.isNotBlank()) append(" · ${parsedLyrics.attribution}")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (attributionUrl != null) LocalVinylDynamicAccent.current else VinylMuted,
+                                color = if (attributionUrl != null) headerAccentInk else headerSecondaryInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -1473,7 +1523,7 @@ fun LyricsScreen(
                             ) {
                                 Text(
                                     text = "-0.25s",
-                                    color = VinylCharcoal,
+                                    color = headerPrimaryInk,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
@@ -1483,7 +1533,7 @@ fun LyricsScreen(
                                 )
                                 Text(
                                     text = "+0.25s",
-                                    color = VinylCharcoal,
+                                    color = headerPrimaryInk,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
@@ -1492,10 +1542,10 @@ fun LyricsScreen(
                                         .padding(horizontal = 7.dp, vertical = 4.dp)
                                 )
                                 IconButton(onClick = onImportLrc, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = VinylCharcoal, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.UploadFile, contentDescription = "Import LRC", tint = headerPrimaryInk, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(onClick = onDownloadLyrics, enabled = track != null, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = VinylCharcoal, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Download, contentDescription = "Download or save lyrics", tint = headerPrimaryInk, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }

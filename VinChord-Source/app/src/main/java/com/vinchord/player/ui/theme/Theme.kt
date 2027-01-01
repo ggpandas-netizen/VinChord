@@ -14,6 +14,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -370,17 +375,46 @@ fun VinChordTheme(
     val adaptiveFontScale = (baseDensity.fontScale * uiWidthScale).coerceIn(0.85f, 1.24f)
     val adaptiveDensity = Density(density = baseDensity.density, fontScale = adaptiveFontScale)
 
+    val baseScheme = when {
+        themeMode == ThemeMode.AMOLED -> AmoledColors
+        useDark -> DarkColors
+        else -> LightColors
+    }
+    val verifiedScheme = remember(baseScheme) { baseScheme.withVerifiedContrast() }
+    val smoothOnBg by animateColorAsState(
+        targetValue = verifiedScheme.onBackground,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "themeOnBg"
+    )
+    val smoothOnSurface by animateColorAsState(
+        targetValue = verifiedScheme.onSurface,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "themeOnSurface"
+    )
+    val smoothOnSurfaceVariant by animateColorAsState(
+        targetValue = verifiedScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "themeOnSurfaceVariant"
+    )
+    val smoothPrimary by animateColorAsState(
+        targetValue = verifiedScheme.primary,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "themePrimary"
+    )
+    val liveContrastScheme = verifiedScheme.copy(
+        primary = smoothPrimary,
+        onBackground = smoothOnBg,
+        onSurface = smoothOnSurface,
+        onSurfaceVariant = smoothOnSurfaceVariant
+    )
+
     CompositionLocalProvider(
         LocalDensity provides adaptiveDensity,
         LocalVinylHapticsEnabled provides hapticsEnabled,
         LocalVinylFontRoles provides roles
     ) {
         MaterialTheme(
-            colorScheme = when {
-                themeMode == ThemeMode.AMOLED -> AmoledColors
-                useDark -> DarkColors
-                else -> LightColors
-            },
+            colorScheme = liveContrastScheme,
             typography = buildVinylTypography(roles),
             content = content
         )

@@ -290,7 +290,9 @@ fun PlayerScreen(
     onStopCastDiscovery: () -> Unit = {},
     onSelectCastDevice: (String) -> Unit = {},
     onDisconnectCast: () -> Unit = {},
-    onSetCastVolume: (Float) -> Unit = {}
+    onSetCastVolume: (Float) -> Unit = {},
+    onOpenAlbum: (String) -> Unit = {},
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -511,14 +513,25 @@ fun PlayerScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                    track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                }
+                                .basicMarquee(iterations = Int.MAX_VALUE)
                         )
                         Text(
                             text = track?.artist.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                    track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                }
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         MinimalGlowProgressBar(
@@ -661,7 +674,13 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                        track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                    }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track?.artist.orEmpty(),
@@ -669,7 +688,13 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                        track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1204,7 +1229,13 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.album.isNotBlank()) {
+                                        track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                                    }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track?.artist.orEmpty(),
@@ -1212,7 +1243,13 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                                        track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             MinimalGlowProgressBar(
@@ -1456,7 +1493,11 @@ fun PlayerScreen(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(0.92f).basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track.album.isNotBlank()) { onOpenAlbum(track.album) }
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = track.artist,
@@ -1464,7 +1505,12 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(0.92f).basicMarquee(iterations = Int.MAX_VALUE)
+                                modifier = Modifier
+                                    .fillMaxWidth(0.92f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = track.artist.isNotBlank()) { onOpenArtist(track.artist) }
+                                    .padding(vertical = 2.dp)
+                                    .basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             if (!currentBadges.isEmpty) {
@@ -2280,6 +2326,10 @@ fun PlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = track != null && track.album.isNotBlank()) {
+                            track?.album?.takeIf { it.isNotBlank() }?.let(onOpenAlbum)
+                        }
                         .basicMarquee(iterations = Int.MAX_VALUE)
                 )
 
@@ -2300,6 +2350,11 @@ fun PlayerScreen(
                     maxLines = 1,
                     modifier = Modifier
                         .fillMaxWidth(0.90f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = track != null && track.artist.isNotBlank()) {
+                            track?.artist?.takeIf { it.isNotBlank() }?.let(onOpenArtist)
+                        }
+                        .padding(vertical = 2.dp)
                         .basicMarquee(iterations = Int.MAX_VALUE)
                 )
 

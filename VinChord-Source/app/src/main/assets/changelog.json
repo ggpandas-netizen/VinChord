@@ -1,5 +1,29 @@
 [
   {
+    "versionCode": 354,
+    "versionName": "1.0.0-beta.42",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Blurred frosted & kyant0 glassmorphism Lyrics header with contrast-aware text and app-wide status bar icon visibility fix.",
+    "notes": "### What's New\n- **Blurred Frosted & kyant0 Glassmorphism Lyrics Header:** Replaced the opaque ivory top bar in Lyrics with a blurred frosted glass window (and authentic kyant0 liquid glass texture in Glassmorphism mode) that adapts cleanly to dark kinetic stages and light classic lyrics.\n- **Theme & Live Contrast-Aware Lyrics Header Text:** All titles, artist subtitles, sync offset buttons, and action icons inside the Lyrics header now use VinChord's smooth contrast-aware color engine for crisp readability across every background.\n- **App-Wide Status Bar Icon Visibility Fix:** Fixed invisible white-on-white and dark-on-dark status bar icons across the entire app\u2014including Lyrics, Artist Landing Pages, Player, Settings, and Profile overlays\u2014with instant automatic polarity syncing."
+  },
+  {
+    "versionCode": 353,
+    "versionName": "1.0.0-beta.41",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Unified kyant0 Glassmorphism texture, restored original Frosted Glass buttons, and live flicker-free contrast-aware text correction.",
+    "notes": "### What's New\n- **Unified kyant0 Glassmorphism Texture:** Glassmorphism buttons, top-bar circles, search bars, player transport controls, menus, and floating dialogs now consistently render with authentic kyant0 liquid glass texture.\n- **Original Frosted Glass Buttons Restored:** Frosted Glass mode cleanly reverts header buttons, search bars, and action pills back to VinChord's original soft frosted buttons.\n- **Live Smooth Contrast-Aware Text & Correction:** Added app-wide WCAG 2.1 contrast auditing and smooth `260ms` animated color correction across themes, pages, dynamic accents, and translucent glass surfaces so text and icons always stay razor-sharp without snapping or flickering."
+  },
+  {
+    "versionCode": 352,
+    "versionName": "1.0.0-beta.40",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Side-by-side 5x5 artist songs carousel, sortable artist albums, latest release spotlight, interactive player title/artist navigation, and strict release signing.",
+    "notes": "### What's New\n- **Side-by-Side Artist Songs Carousel:** Artist Landing Pages now group songs into clean 5-song columns laid out side-by-side (up to 5 columns / 25 songs), with a tactile **See More** pill appearing automatically whenever an artist has more than 25 songs.\n- **Sortable Artist Albums Section:** Added an **Albums** shelf under each artist with a circular Frosted Glass / Glassmorphism Up/Down arrow button to toggle sorting between **Release Year** and **Name**.\n- **Latest Release Spotlight:** Added a **Latest Release** card below Albums showcasing the artist's newest release available in your local library with instant playback and album navigation.\n- **Interactive Song & Artist Navigation in Player:** Tapping the song title in the Player now minimizes the player and opens its Album, and tapping the artist name opens the Artist Landing Page using VinChord's existing page animations.\n- **Strict Release Signing:** Removed the automatic debug-keystore fallback from release builds so CI releases always fail fast unless signed with the release keystore (or explicitly built unsigned)."
+  },
+  {
     "versionCode": 351,
     "versionName": "1.0.0-beta.39",
     "channel": "beta",

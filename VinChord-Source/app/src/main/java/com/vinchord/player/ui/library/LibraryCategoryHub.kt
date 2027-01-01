@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.vinchord.player.ui.theme.tactileIconBounce
+import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -352,15 +353,8 @@ fun VinylSubPageTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showSearch) {
-                QuietGlassSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    shadowElevation = 4.dp,
-                    blurEnabled = false,
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .width(searchW)
-                        .height(pillSize)
-                ) {
+                val isSubGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+                val searchBarInner: @Composable () -> Unit = {
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -438,6 +432,28 @@ fun VinylSubPageTopBar(
                         }
                     }
                 }
+                if (isSubGlassmorphism) {
+                    QuietGlassSurface(
+                        shape = RoundedCornerShape(999.dp),
+                        shadowElevation = 4.dp,
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .width(searchW)
+                            .height(pillSize)
+                    ) { searchBarInner() }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .width(searchW)
+                            .height(pillSize)
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize()) {
+                            searchBarInner()
+                        }
+                    }
+                }
             }
             if (!searchExpanded) {
                 trailingActions()
@@ -466,11 +482,11 @@ fun LocalFolderPlaylistActionBar(
     val accent = LocalVinylDynamicAccent.current
     val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val playAccentFg = if (isGlassmorphism) {
-        accent.readableAccentOnGlass(isDarkSurface = isDarkSurface)
-    } else {
-        accent.readableAccentOn(MaterialTheme.colorScheme.background)
-    }
+    val playAccentFg = rememberSmoothReadableAccent(
+        accent = accent,
+        surface = MaterialTheme.colorScheme.background,
+        isGlass = isGlassmorphism
+    )
 
     val playInteraction = remember { MutableInteractionSource() }
     val shuffleInteraction = remember { MutableInteractionSource() }
