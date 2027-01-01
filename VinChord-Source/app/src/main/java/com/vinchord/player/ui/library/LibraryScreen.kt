@@ -2581,6 +2581,27 @@ fun LibraryScreen(
                 }
                 }
             }
+            // Pure floating transparent header overlay (no background bar behind pills)
+            if (activeRootCategory != LibraryRootCategory.PLAYLISTS && activeRootCategory != LibraryRootCategory.CLOUD) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .zIndex(4f)
+                        .then(if (!isArtistHeroFullBleed) Modifier.statusBarsPadding() else Modifier)
+                        .onSizeChanged { sz ->
+                            if (sz.height > 0 && localSpotlightProgress <= 0.001f) {
+                                crateHeaderHeightPx = sz.height.toFloat()
+                            }
+                        }
+                        .graphicsLayer {
+                            translationY = -localSpotlightProgress * 24.dp.toPx()
+                            alpha = (1f - localSpotlightProgress * 1.45f).coerceIn(0f, 1f)
+                        }
+                ) {
+                    libraryHeaderBlock(activeRootCategory)
+                }
+            }
         }
         }
         }
@@ -2723,27 +2744,6 @@ fun LibraryScreen(
                 }
             }
 
-            // Pure floating transparent header overlay (no background bar behind pills)
-            if (activeRootCategory != LibraryRootCategory.PLAYLISTS && activeRootCategory != LibraryRootCategory.CLOUD) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .zIndex(4f)
-                        .then(if (!isArtistHeroFullBleed) Modifier.statusBarsPadding() else Modifier)
-                        .onSizeChanged { sz ->
-                            if (sz.height > 0 && localSpotlightProgress <= 0.001f) {
-                                crateHeaderHeightPx = sz.height.toFloat()
-                            }
-                        }
-                        .graphicsLayer {
-                            translationY = -localSpotlightProgress * 24.dp.toPx()
-                            alpha = (1f - localSpotlightProgress * 1.45f).coerceIn(0f, 1f)
-                        }
-                ) {
-                    libraryHeaderBlock(activeRootCategory)
-                }
-            }
         }
         }
     }
