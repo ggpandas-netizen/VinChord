@@ -676,7 +676,7 @@ private fun chunkLyricLine(
     overrideText: String? = null
 ): List<LyricChunk> {
     val sourceText = (overrideText?.takeIf { it.isNotBlank() } ?: line.text).trim()
-    val rawWords = sourceText.split(Regex("\s+")).filter { it.isNotBlank() }
+    val rawWords = sourceText.split(Regex("\\s+")).filter { it.isNotBlank() }
     if (rawWords.isEmpty()) return emptyList()
 
     val maxCharsCompact = if (containsComplexTallScript(sourceText)) 10 else 12
