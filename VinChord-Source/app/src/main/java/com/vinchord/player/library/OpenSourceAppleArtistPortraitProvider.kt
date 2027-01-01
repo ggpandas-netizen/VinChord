@@ -232,18 +232,15 @@ object OpenSourceAppleArtistPortraitProvider {
 
         val raw = candidates.maxByOrNull { it.length } ?: return ""
         val cleaned = raw
-            .replace(Regex("<br\s*/?>", RegexOption.IGNORE_CASE), "
-")
-            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<[^>]+>"""), " ")
             .replace("&amp;", "&")
-            .replace("&quot;", """)
+            .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&apos;", "'")
             .replace("&nbsp;", " ")
-            .replace(Regex("[ \t]+"), " ")
-            .replace(Regex("\n{3,}"), "
-
-")
+            .replace(Regex("""[ \t]+"""), " ")
+            .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
         return if (cleaned.length >= 40) cleaned else ""
     }
