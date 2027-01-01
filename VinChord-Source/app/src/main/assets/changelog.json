@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 357,
+    "versionName": "1.0.0-beta.45",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Vocal-locked Matrix Glyph Swarm timing (word-by-word removed) and new Alien Dust Particles lyrics mode that integrates into solid, crystal-clear words and disintegrates back into fine powdered dust.",
+    "notes": "### What's New\n- **Matrix Glyph Swarm Vocal-Sync Refinement:** Preserved the exact Matrix micro-glyph visual style while removing word-by-word sync, restricting playback to timed lyrics, pre-sampling upcoming lines in the background for 0ms bitmap latency, and adding a 220ms anticipatory pre-roll with faster spring convergence so every line locks dead-on to the vocals.\n- **New Alien Dust Particles Lyrics Mode:** Rebuilt Particles lyrics (`AlienDustParticlesLyricsView`) with ultra-fine suspended alien dust motes that float weightlessly until lyrics appear, integrate tightly into 100% solid, fully clear words right at vocal onset (zero gaps between particles), and disintegrate quickly back into fine powdered dust while the next line simultaneously integrates.\n- **Word-by-Word Preserved Elsewhere:** Classic and all other lyrics modes keep their existing word-by-word and karaoke animations completely untouched.\n- **Bug Fix Run:** Keyed pre-sampled dust caches to `(timeline, viewportSize, showRomanization)` so orientation changes, track switches, and Romanization toggles never reuse stale glyph coordinates, and guarded untimed lyrics cleanly."
+  },
+  {
     "versionCode": 356,
     "versionName": "1.0.0-beta.44",
     "channel": "beta",

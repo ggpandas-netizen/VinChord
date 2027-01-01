@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.data.local.LyricsDisplayMode
 import com.vinchord.player.lyrics.LyricsPlaybackClock
+import com.vinchord.player.lyrics.LyricsSyncType
 import com.vinchord.player.lyrics.LyricsTimeline
 import com.vinchord.player.lyrics.TimedLyricLine
 import com.vinchord.player.ui.theme.RefreshRateManager
@@ -165,17 +167,12 @@ fun KineticLyricsStage(
             modifier = modifier
         )
 
-        LyricsDisplayMode.STARDUST_PARTICLES -> ParticleSwarmLyricsView(
-            isMatrixLetters = false,
+        LyricsDisplayMode.STARDUST_PARTICLES -> AlienDustParticlesLyricsView(
             timeline = timeline,
             playbackClock = playbackClock,
             activeIndex = activeIndex,
             isPlaying = isPlaying,
             primaryInk = primaryInk,
-            accentColor = accentColor,
-            secondaryAccent = secondaryAccent,
-            songTitle = songTitle,
-            artistName = artistName,
             translatedMap = translatedMap,
             romanizedMap = romanizedMap,
             showTranslation = showTranslation,
@@ -939,6 +936,38 @@ private fun sampleChunkTargets(
     )
 }
 
+private fun buildFullLineChunk(line: TimedLyricLine, romanizedOverride: String?): LyricChunk? {
+    val sourceText = (romanizedOverride?.takeIf { it.isNotBlank() } ?: line.text).trim()
+    val rawWords = sourceText.split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (rawWords.isEmpty()) return null
+    val maxChars = if (containsComplexTallScript(sourceText)) 12 else 16
+    return LyricChunk(
+        wordRows = splitCompactRows(rawWords, maxChars),
+        startMs = line.startMs,
+        endMs = line.endMs,
+        rawText = sourceText
+    )
+}
+
+private fun findLookaheadLineIndex(
+    timeline: LyricsTimeline,
+    nowMs: Long,
+    preRollMs: Long,
+    fallbackIndex: Int
+): Int {
+    if (timeline.lines.isEmpty()) return -1
+    if (timeline.syncType == LyricsSyncType.PLAIN) {
+        return fallbackIndex.coerceIn(0, timeline.lines.lastIndex)
+    }
+    val probeMs = nowMs + preRollMs
+    val idx = timeline.lines.indexOfLast { it.startMs <= probeMs }
+    return idx.coerceIn(-1, timeline.lines.lastIndex)
+}
+
+/**
+ * MATRIX GLYPH SWARM (Current visual setup preserved verbatim; word-by-word sync removed,
+ * timed lyrics only, pre-sampled lookahead + 220ms anticipatory pre-roll for dead-on vocal lock).
+ */
 @Composable
 private fun ParticleSwarmLyricsView(
     isMatrixLetters: Boolean,
@@ -960,25 +989,35 @@ private fun ParticleSwarmLyricsView(
 ) {
     val density = LocalDensity.current
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    val safeIdx = activeIndex.coerceIn(0, (timeline.lines.size - 1).coerceAtLeast(0))
-    val activeLine = timeline.lines.getOrNull(safeIdx)
-    val romanizedOverride = if (showRomanization) romanizedMap[safeIdx] else null
+    val isTimedLyrics = timeline.syncType != LyricsSyncType.PLAIN
+
+    // Lookahead line & chunk index driven directly by the native frame clock (~220ms pre-roll)
+    var lookaheadLineIdx by remember(timeline) {
+        mutableIntStateOf(if (isTimedLyrics) -1 else activeIndex.coerceIn(0, (timeline.lines.size - 1).coerceAtLeast(0)))
+    }
+    var activeChunkIdx by remember(timeline) { mutableIntStateOf(0) }
+    var isInstrumentalGap by remember { mutableStateOf(false) }
+    var currentSampled by remember { mutableStateOf(SampledChunkResult(emptyList(), 1, emptyList(), 36f)) }
+    var currentChunkDurationMs by remember { mutableStateOf(2000L) }
+    var lineSettledProgress by remember { mutableFloatStateOf(1f) }
+
+    val safeIdx = lookaheadLineIdx.coerceIn(0, (timeline.lines.size - 1).coerceAtLeast(0))
+    val activeLine = if (lookaheadLineIdx in timeline.lines.indices) timeline.lines[lookaheadLineIdx] else null
+    val romanizedOverride = if (showRomanization && lookaheadLineIdx in timeline.lines.indices) romanizedMap[lookaheadLineIdx] else null
     val chunks = remember(activeLine?.index, activeLine?.text, activeLine?.startMs, activeLine?.endMs, romanizedOverride) {
         activeLine?.let { chunkLyricLine(it, romanizedOverride) }.orEmpty()
     }
-
-    var activeChunkIdx by remember(safeIdx, chunks) { mutableIntStateOf(0) }
-    var isInstrumentalGap by remember { mutableStateOf(false) }
-    var currentSampled by remember { mutableStateOf(SampledChunkResult(emptyList(), 1, emptyList(), 36f)) }
-    var currentChunkStartMs by remember { mutableStateOf(0L) }
-    var currentChunkDurationMs by remember { mutableStateOf(2400L) }
-    var currentChunkProgress by remember { mutableStateOf(1f) }
 
     val trackGlyphPool = remember(songTitle, artistName, activeLine?.text) {
         buildTrackGlyphPool(songTitle, artistName, activeLine?.text.orEmpty())
     }
 
-    // Pure monochrome glyph sprite atlas (zero color tinting)
+    // In-memory pre-sample cache keyed by (lineIdx, chunkIdx) for 0ms transition latency
+    val sampleCache = remember(timeline, viewportSize, showRomanization) {
+        HashMap<Long, SampledChunkResult>(16)
+    }
+
+    // Pure monochrome glyph sprite atlas (unchanged Matrix look)
     val primaryGlyphAtlas = remember(isMatrixLetters, primaryInk) {
         if (isMatrixLetters) buildGlyphSpriteAtlas(primaryInk.toArgb()) else null
     }
@@ -988,7 +1027,6 @@ private fun ParticleSwarmLyricsView(
         }
     }
 
-    // Reusable fixed particle pool (920 for Matrix glyphs, 1680 ultra-fine grains for Live Sand)
     val poolSize = if (isMatrixLetters) MATRIX_POOL_SIZE else SAND_POOL_SIZE
     val particles = remember(isMatrixLetters) {
         val rng = Random(42)
@@ -1004,36 +1042,50 @@ private fun ParticleSwarmLyricsView(
     }
     var poolInitialized by remember { mutableStateOf(false) }
 
-    // Track active chunk, chunk progress (for Word-by-Word reveal), and instrumental gaps
-    LaunchedEffect(chunks, safeIdx, timeline.syncOffsetMs) {
+    // Frame-locked timed lyrics lookahead (~220ms anticipatory pre-roll, NO word-by-word sync)
+    LaunchedEffect(timeline, isTimedLyrics, activeIndex) {
         while (true) {
             withFrameNanos {
-                val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
-                if (chunks.isEmpty() || activeLine == null) {
+                if (!isTimedLyrics || timeline.lines.isEmpty()) {
                     isInstrumentalGap = true
-                    currentChunkProgress = 0f
+                    lineSettledProgress = 0f
                 } else {
-                    val gapAfterLine = nowMs > activeLine.endMs + 1500L
-                    val gapBeforeLine = nowMs < activeLine.startMs - 1500L
-                    isInstrumentalGap = gapAfterLine || gapBeforeLine
-                    val nextChunk = chunks.indexOfLast { nowMs >= it.startMs }.coerceIn(0, chunks.lastIndex)
-                    if (nextChunk != activeChunkIdx) {
-                        activeChunkIdx = nextChunk
+                    val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
+                    val preRollMs = 220L
+                    val nextLine = findLookaheadLineIndex(timeline, nowMs, preRollMs, activeIndex)
+                    if (nextLine != lookaheadLineIdx) {
+                        lookaheadLineIdx = nextLine
+                        activeChunkIdx = 0
                     }
-                    val chunk = chunks.getOrNull(nextChunk)
-                    if (chunk != null) {
-                        val dur = (chunk.endMs - chunk.startMs).coerceAtLeast(450L)
-                        currentChunkStartMs = chunk.startMs
-                        currentChunkDurationMs = dur
-                        currentChunkProgress = ((nowMs - chunk.startMs).toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    val line = timeline.lines.getOrNull(nextLine)
+                    if (line == null) {
+                        isInstrumentalGap = true
+                        lineSettledProgress = 0f
+                    } else {
+                        val gapBefore = nowMs < line.startMs - preRollMs - 80L
+                        val gapAfter = nowMs > line.endMs + 1100L
+                        isInstrumentalGap = gapBefore || gapAfter
+                        val lineChunks = chunkLyricLine(
+                            line,
+                            if (showRomanization) romanizedMap[nextLine] else null
+                        )
+                        if (lineChunks.isNotEmpty()) {
+                            val probeChunkMs = nowMs + 180L
+                            val cIdx = lineChunks.indexOfLast { probeChunkMs >= it.startMs }.coerceIn(0, lineChunks.lastIndex)
+                            if (cIdx != activeChunkIdx) activeChunkIdx = cIdx
+                            val ch = lineChunks[cIdx]
+                            val dur = (ch.endMs - ch.startMs).coerceAtLeast(420L)
+                            currentChunkDurationMs = dur
+                            lineSettledProgress = ((nowMs - (ch.startMs - preRollMs)).toFloat() / 360f).coerceIn(0f, 1f)
+                        }
                     }
                 }
             }
         }
     }
 
-    // Off-screen contour-priority bitmap sampling on Dispatchers.Default whenever chunk or viewport changes
-    LaunchedEffect(chunks, activeChunkIdx, viewportSize, isInstrumentalGap) {
+    // Load current chunk (cache hit = 0ms) + pre-sample upcoming chunk/line in background
+    LaunchedEffect(lookaheadLineIdx, chunks, activeChunkIdx, viewportSize, isInstrumentalGap, isTimedLyrics) {
         if (viewportSize.width < 60 || viewportSize.height < 60) return@LaunchedEffect
         if (!poolInitialized) {
             val rng = Random(99)
@@ -1046,26 +1098,72 @@ private fun ParticleSwarmLyricsView(
             poolInitialized = true
         }
         val chunk = chunks.getOrNull(activeChunkIdx)
-        if (isInstrumentalGap || chunk == null) {
+        if (!isTimedLyrics || isInstrumentalGap || chunk == null) {
             currentSampled = SampledChunkResult(emptyList(), 1, emptyList(), 36f)
             return@LaunchedEffect
         }
-        currentChunkStartMs = chunk.startMs
-        currentChunkDurationMs = (chunk.endMs - chunk.startMs).coerceAtLeast(450L)
-        val sampled = withContext(Dispatchers.Default) {
-            sampleChunkTargets(
-                wordRows = chunk.wordRows,
-                rawText = chunk.rawText,
-                viewportW = viewportSize.width.toFloat(),
-                viewportH = viewportSize.height.toFloat(),
-                seed = safeIdx * 31 + activeChunkIdx,
-                isFineSand = !isMatrixLetters
-            )
+        val cacheKey = (lookaheadLineIdx.toLong() shl 16) or activeChunkIdx.toLong()
+        val cached = sampleCache[cacheKey]
+        if (cached != null) {
+            currentSampled = cached
+        } else {
+            val sampled = withContext(Dispatchers.Default) {
+                sampleChunkTargets(
+                    wordRows = chunk.wordRows,
+                    rawText = chunk.rawText,
+                    viewportW = viewportSize.width.toFloat(),
+                    viewportH = viewportSize.height.toFloat(),
+                    seed = safeIdx * 31 + activeChunkIdx,
+                    isFineSand = !isMatrixLetters
+                )
+            }
+            sampleCache[cacheKey] = sampled
+            currentSampled = sampled
         }
-        currentSampled = sampled
+
+        // Pre-sample next chunk or next line's first chunk so next transition has 0ms bitmap latency
+        val nextChunkInLine = chunks.getOrNull(activeChunkIdx + 1)
+        if (nextChunkInLine != null) {
+            val nextKey = (lookaheadLineIdx.toLong() shl 16) or (activeChunkIdx + 1).toLong()
+            if (!sampleCache.containsKey(nextKey)) {
+                val pre = withContext(Dispatchers.Default) {
+                    sampleChunkTargets(
+                        wordRows = nextChunkInLine.wordRows,
+                        rawText = nextChunkInLine.rawText,
+                        viewportW = viewportSize.width.toFloat(),
+                        viewportH = viewportSize.height.toFloat(),
+                        seed = safeIdx * 31 + (activeChunkIdx + 1),
+                        isFineSand = !isMatrixLetters
+                    )
+                }
+                sampleCache[nextKey] = pre
+            }
+        } else {
+            val nextLineIdx = lookaheadLineIdx + 1
+            val nextLineObj = timeline.lines.getOrNull(nextLineIdx)
+            val nextFirstChunk = nextLineObj?.let {
+                chunkLyricLine(it, if (showRomanization) romanizedMap[nextLineIdx] else null).firstOrNull()
+            }
+            if (nextFirstChunk != null) {
+                val nextKey = (nextLineIdx.toLong() shl 16)
+                if (!sampleCache.containsKey(nextKey)) {
+                    val pre = withContext(Dispatchers.Default) {
+                        sampleChunkTargets(
+                            wordRows = nextFirstChunk.wordRows,
+                            rawText = nextFirstChunk.rawText,
+                            viewportW = viewportSize.width.toFloat(),
+                            viewportH = viewportSize.height.toFloat(),
+                            seed = nextLineIdx * 31,
+                            isFineSand = !isMatrixLetters
+                        )
+                    }
+                    sampleCache[nextKey] = pre
+                }
+            }
+        }
     }
 
-    // Smoothly retarget particles from their live positions using the Song + Artist glyph pool
+    // Retarget all anchored Matrix particles together (full line, zero word-by-word gating)
     LaunchedEffect(currentSampled, trackGlyphPool, viewportSize) {
         if (viewportSize.width < 60 || viewportSize.height < 60) return@LaunchedEffect
         val maxAnchored = (particles.size * 0.87f).toInt()
@@ -1098,7 +1196,7 @@ private fun ParticleSwarmLyricsView(
         }
     }
 
-    // Critically damped continuous spring simulation with Word-by-Word sequential release
+    // Snappy critically damped spring tuned to finish right at vocal onset (zero word-by-word lag)
     var frameTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(isPlaying, reducedMotion) {
         var prevNanos = 0L
@@ -1110,29 +1208,20 @@ private fun ParticleSwarmLyricsView(
                 val w = viewportSize.width.toFloat().coerceAtLeast(1f)
                 val h = viewportSize.height.toFloat().coerceAtLeast(1f)
 
-                val totalWords = currentSampled.totalWords.coerceAtLeast(1)
-                val unlockedWordFloat = if (reducedMotion) {
-                    totalWords + 1f
-                } else {
-                    currentChunkProgress * 1.95f * totalWords + 0.35f
-                }
-
-                // Adaptive omega: snappy on fast lines, silky dreamy on slow ballads
-                val durFactor = (currentChunkDurationMs.toFloat() / 2200f).coerceIn(0.45f, 1.55f)
-                val omega = (10.2f / durFactor).coerceIn(6.8f, 17.5f)
+                val durFactor = (currentChunkDurationMs.toFloat() / 2000f).coerceIn(0.65f, 1.30f)
+                val omega = (17.8f / durFactor).coerceIn(14.0f, 22.0f)
                 val damping = 2.0f * omega
 
                 for (i in particles.indices) {
                     val p = particles[i]
-                    val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
-                    if (wordActive && !reducedMotion) {
+                    if (p.anchored && !reducedMotion) {
                         val ax = (p.tx - p.x) * (omega * omega) - p.vx * damping
                         val ay = (p.ty - p.y) * (omega * omega) - p.vy * damping
                         p.vx += ax * dtSec
                         p.vy += ay * dtSec
                         p.x += p.vx * dtSec
                         p.y += p.vy * dtSec
-                    } else if (!wordActive && !reducedMotion) {
+                    } else if (!p.anchored && !reducedMotion) {
                         p.driftAngle += 0.55f * dtSec
                         val speedScale = if (isPlaying) 22f else 8f
                         p.vx = p.vx * 0.94f + cos(p.driftAngle) * p.driftSpeed * speedScale * 0.06f
@@ -1150,8 +1239,6 @@ private fun ParticleSwarmLyricsView(
         }
     }
 
-    val fineSandMinPx = with(density) { 0.62.dp.toPx() }
-    val fineSandMaxPx = with(density) { 1.04.dp.toPx() }
     val edgeGlyphDrawSizePx = with(density) { 7.4.dp.toPx() }
     val fillGlyphDrawSizePx = with(density) { 6.4.dp.toPx() }
     val atlasSrcRect = remember { AndroidRect() }
@@ -1173,39 +1260,29 @@ private fun ParticleSwarmLyricsView(
             @Suppress("UNUSED_VARIABLE")
             val tick = frameTick
             val sampled = currentSampled
-            val totalWords = sampled.totalWords.coerceAtLeast(1)
-            val unlockedWordFloat = if (reducedMotion) {
-                totalWords + 1f
-            } else {
-                currentChunkProgress * 1.95f * totalWords + 0.35f
-            }
 
-            // Whisper-soft 8% monochrome backing halo once words settle for effortless multilingual readability
-            if (sampled.placedWords.isNotEmpty() && currentChunkProgress > 0.14f) {
-                val haloAlpha = min(0.082f, ((currentChunkProgress - 0.14f) / 0.25f) * 0.082f)
+            // Whisper-soft 8% monochrome backing halo for full line readability
+            if (sampled.placedWords.isNotEmpty() && lineSettledProgress > 0.25f) {
+                val haloAlpha = min(0.082f, ((lineSettledProgress - 0.25f) / 0.35f) * 0.082f)
                 drawIntoCanvas { canvas ->
                     haloPaint.color = primaryInk.copy(alpha = haloAlpha).toArgb()
                     haloPaint.textSize = sampled.haloFontSizePx
                     for (pw in sampled.placedWords) {
-                        if (pw.wordIdx <= unlockedWordFloat) {
-                            canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, haloPaint)
-                        }
+                        canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, haloPaint)
                     }
                 }
             }
 
-            if (isMatrixLetters && primaryGlyphAtlas != null) {
-                // Pure monochrome Matrix micro-letters (zero colored letters)
+            if (primaryGlyphAtlas != null) {
                 drawIntoCanvas { canvas ->
                     val nc = canvas.nativeCanvas
                     for (i in particles.indices) {
                         val p = particles[i]
-                        val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
                         val srcLeft = p.charIndex * ATLAS_CELL_PX
                         atlasSrcRect.set(srcLeft, 0, srcLeft + ATLAS_CELL_PX, ATLAS_CELL_PX)
 
                         val drawHalf = when {
-                            !wordActive -> fillGlyphDrawSizePx * 0.40f
+                            !p.anchored -> fillGlyphDrawSizePx * 0.40f
                             p.isEdge -> edgeGlyphDrawSizePx * 0.5f
                             else -> fillGlyphDrawSizePx * 0.5f
                         }
@@ -1216,40 +1293,408 @@ private fun ParticleSwarmLyricsView(
                             (p.y + drawHalf).toInt()
                         )
                         atlasPaint.alpha = when {
-                            !wordActive -> 52
+                            !p.anchored -> 52
                             p.isEdge -> 248
                             else -> 206
                         }
                         nc.drawBitmap(primaryGlyphAtlas, atlasSrcRect, atlasDstRect, atlasPaint)
                     }
                 }
-            } else {
-                // Pure monochrome fine-powder live sand grains (Chladni sand texture, zero color tint)
-                for (i in particles.indices) {
-                    val p = particles[i]
-                    val wordActive = p.anchored && (p.wordIdx <= unlockedWordFloat)
-                    val grainSize = fineSandMinPx + (fineSandMaxPx - fineSandMinPx) * p.colorMix
-                    if (wordActive) {
-                        val rad = if (p.isEdge) grainSize * 1.06f else grainSize * 0.88f
-                        val shimmer = 0.78f + 0.22f * p.colorMix
-                        drawCircle(
-                            color = primaryInk.copy(alpha = if (p.isEdge) shimmer else shimmer * 0.84f),
-                            radius = rad,
-                            center = Offset(p.x, p.y)
-                        )
-                    } else {
-                        drawCircle(
-                            color = primaryInk.copy(alpha = 0.16f + 0.12f * p.colorMix),
-                            radius = grainSize * 0.68f,
-                            center = Offset(p.x, p.y)
-                        )
+            }
+        }
+
+        val trans = if (showTranslation && lookaheadLineIdx in timeline.lines.indices) translatedMap[lookaheadLineIdx] else null
+        if (!trans.isNullOrBlank()) {
+            Text(
+                text = trans,
+                color = primaryInk.copy(alpha = 0.68f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 28.dp, vertical = 48.dp)
+            )
+        }
+    }
+}
+
+private class AmbientDustMote(
+    var xFrac: Float,
+    var yFrac: Float,
+    var vx: Float,
+    var vy: Float,
+    val radiusScale: Float,
+    val alphaScale: Float,
+    val phase: Float
+)
+
+private class AlienDustGrain(
+    val tx: Float,
+    val ty: Float,
+    val airX: Float,
+    val airY: Float,
+    val disX: Float,
+    val disY: Float,
+    val normX: Float,
+    val seed: Float
+)
+
+private data class PreparedDustLine(
+    val lineIndex: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val placedWords: List<PlacedSwarmWord>,
+    val fontSizePx: Float,
+    val grains: List<AlienDustGrain>
+)
+
+private fun easeOutCubicFast(t: Float): Float {
+    val inv = 1f - t.coerceIn(0f, 1f)
+    return 1f - inv * inv * inv
+}
+
+private fun easeInCubicFast(t: Float): Float {
+    val c = t.coerceIn(0f, 1f)
+    return c * c * c
+}
+
+/**
+ * ALIEN DUST PARTICLES (Suspended zero-gravity fine powdered dust -> integrates into a
+ * SOLID, 100% fully clear lyric line right at vocal onset -> disintegrates quickly back into
+ * fine powdered dust while the next line simultaneously integrates). Timed lyrics only, no word-by-word.
+ */
+@Composable
+private fun AlienDustParticlesLyricsView(
+    timeline: LyricsTimeline,
+    playbackClock: LyricsPlaybackClock,
+    activeIndex: Int,
+    isPlaying: Boolean,
+    primaryInk: Color,
+    translatedMap: Map<Int, String>,
+    romanizedMap: Map<Int, String> = emptyMap(),
+    showTranslation: Boolean,
+    showRomanization: Boolean = false,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val isTimedLyrics = timeline.syncType != LyricsSyncType.PLAIN
+
+    // Pre-sampled cache of PreparedDustLine keyed by line index (0ms latency on line transitions)
+    val preparedCache = remember(timeline, viewportSize, showRomanization) {
+        HashMap<Int, PreparedDustLine>(12)
+    }
+
+    var liveNowMs by remember { mutableStateOf(0L) }
+    var currentLineIdx by remember(timeline) { mutableIntStateOf(-1) }
+    var currentPrepared by remember(timeline, viewportSize) { mutableStateOf<PreparedDustLine?>(null) }
+    var outgoingPrepared by remember(timeline, viewportSize) { mutableStateOf<PreparedDustLine?>(null) }
+    var nextPrepared by remember(timeline, viewportSize) { mutableStateOf<PreparedDustLine?>(null) }
+
+    // 220 suspended alien fine dust motes floating weightlessly across the stage
+    val ambientMotes = remember {
+        val rng = Random(7331)
+        List(220) {
+            AmbientDustMote(
+                xFrac = rng.nextFloat(),
+                yFrac = rng.nextFloat(),
+                vx = (rng.nextFloat() - 0.5f) * 0.016f,
+                vy = (rng.nextFloat() - 0.5f) * 0.014f,
+                radiusScale = 0.55f + rng.nextFloat() * 0.75f,
+                alphaScale = 0.14f + rng.nextFloat() * 0.34f,
+                phase = rng.nextFloat() * (2f * PI.toFloat())
+            )
+        }
+    }
+
+    suspend fun getOrSampleDustLine(idx: Int): PreparedDustLine? {
+        if (idx !in timeline.lines.indices || viewportSize.width < 60 || viewportSize.height < 60) return null
+        preparedCache[idx]?.let { return it }
+        val line = timeline.lines[idx]
+        val rom = if (showRomanization) romanizedMap[idx] else null
+        val chunk = buildFullLineChunk(line, rom) ?: return null
+        val w = viewportSize.width.toFloat()
+        val h = viewportSize.height.toFloat()
+        val prepared = withContext(Dispatchers.Default) {
+            val sampled = sampleChunkTargets(
+                wordRows = chunk.wordRows,
+                rawText = chunk.rawText,
+                viewportW = w,
+                viewportH = h,
+                seed = idx * 97 + 13,
+                isFineSand = true
+            )
+            val rng = Random(idx * 131 + 7)
+            val minX = w * 0.08f
+            val spanX = (w * 0.84f).coerceAtLeast(1f)
+            val grains = sampled.points.map { pt ->
+                val ang = rng.nextFloat() * (2f * PI.toFloat())
+                val rad = (48f + rng.nextFloat() * 140f) * (w / 420f).coerceIn(0.75f, 1.45f)
+                val disAng = rng.nextFloat() * (2f * PI.toFloat())
+                val disRad = (55f + rng.nextFloat() * 165f) * (w / 420f).coerceIn(0.75f, 1.45f)
+                AlienDustGrain(
+                    tx = pt.x,
+                    ty = pt.y,
+                    airX = pt.x + cos(ang) * rad,
+                    airY = pt.y + sin(ang) * rad * 0.72f,
+                    disX = pt.x + cos(disAng) * disRad + (rng.nextFloat() - 0.35f) * 60f,
+                    disY = pt.y + sin(disAng) * disRad * 0.65f - 28f,
+                    normX = ((pt.x - minX) / spanX).coerceIn(0f, 1f),
+                    seed = rng.nextFloat()
+                )
+            }
+            PreparedDustLine(
+                lineIndex = idx,
+                startMs = line.startMs,
+                endMs = line.endMs,
+                placedWords = sampled.placedWords,
+                fontSizePx = sampled.haloFontSizePx,
+                grains = grains
+            )
+        }
+        preparedCache[idx] = prepared
+        return prepared
+    }
+
+    // 60/120Hz frame clock: drives suspended alien dust drift + exact vocal-locked lookahead
+    var frameTick by remember { mutableIntStateOf(0) }
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(timeline, isPlaying, isTimedLyrics, reducedMotion) {
+        var prevNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                val dtSec = if (prevNanos == 0L) 0.016f else ((frameNanos - prevNanos) / 1_000_000_000f).coerceIn(0.001f, 0.04f)
+                prevNanos = frameNanos
+                elapsedSec += dtSec
+
+                if (!reducedMotion) {
+                    val driftMult = if (isPlaying) 1.0f else 0.38f
+                    for (m in ambientMotes) {
+                        m.xFrac = (m.xFrac + m.vx * dtSec * driftMult + 1f) % 1f
+                        m.yFrac = (m.yFrac + m.vy * dtSec * driftMult + 1f) % 1f
                     }
+                }
+
+                if (isTimedLyrics && timeline.lines.isNotEmpty()) {
+                    val nowMs = playbackClock.positionMs + timeline.syncOffsetMs
+                    liveNowMs = nowMs
+                    val nextIdx = findLookaheadLineIndex(timeline, nowMs, 240L, activeIndex)
+                    if (nextIdx != currentLineIdx) {
+                        if (currentPrepared != null && currentPrepared?.lineIndex != nextIdx) {
+                            outgoingPrepared = currentPrepared
+                        }
+                        currentLineIdx = nextIdx
+                        // Instant 0ms swap from pre-sampled cache if already ready
+                        preparedCache[nextIdx]?.let { currentPrepared = it }
+                    }
+                } else {
+                    liveNowMs = 0L
+                    currentLineIdx = -1
+                }
+                frameTick++
+            }
+        }
+    }
+
+    // Background sampler: keeps current + next line pre-sampled in RAM (0ms transition lag)
+    LaunchedEffect(currentLineIdx, viewportSize, isTimedLyrics, showRomanization) {
+        if (!isTimedLyrics || viewportSize.width < 60 || viewportSize.height < 60) return@LaunchedEffect
+        if (currentLineIdx in timeline.lines.indices) {
+            currentPrepared = getOrSampleDustLine(currentLineIdx)
+            nextPrepared = getOrSampleDustLine(currentLineIdx + 1)
+        } else {
+            currentPrepared = null
+            // Pre-warm line 0 while waiting during song intro
+            nextPrepared = getOrSampleDustLine(0)
+        }
+    }
+
+    val dustGrainMinPx = with(density) { 0.56.dp.toPx() }
+    val dustGrainMaxPx = with(density) { 1.02.dp.toPx() }
+    val solidTextPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = AndroidPaint.Align.CENTER
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { viewportSize = it }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            @Suppress("UNUSED_VARIABLE")
+            val tick = frameTick
+            val w = size.width
+            val h = size.height
+            val nowMs = liveNowMs
+            val tSec = elapsedSec
+
+            // 1. Always-present suspended alien fine dust motes floating in zero-gravity air
+            for (m in ambientMotes) {
+                val pulse = 0.72f + 0.28f * sin(tSec * 1.8f + m.phase)
+                val rad = dustGrainMinPx + (dustGrainMaxPx - dustGrainMinPx) * m.radiusScale
+                drawCircle(
+                    color = primaryInk.copy(alpha = (m.alphaScale * pulse).coerceIn(0.05f, 0.55f)),
+                    radius = rad,
+                    center = Offset(m.xFrac * w, m.yFrac * h)
+                )
+            }
+
+            if (!isTimedLyrics) return@Canvas
+
+            // Helper: draws disintegrating fine powdered dust cloud for a line
+            fun drawDisintegratingDust(line: PreparedDustLine, disT: Float) {
+                val cT = disT.coerceIn(0f, 1f)
+                // Solid text dissolves quickly during first 38% of disintegration
+                val solidAlpha = (1f - (cT / 0.38f)).coerceIn(0f, 1f)
+                if (solidAlpha > 0.01f && line.placedWords.isNotEmpty()) {
+                    drawIntoCanvas { canvas ->
+                        solidTextPaint.color = primaryInk.copy(alpha = solidAlpha).toArgb()
+                        solidTextPaint.textSize = line.fontSizePx
+                        for (pw in line.placedWords) {
+                            canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, solidTextPaint)
+                        }
+                    }
+                }
+                // Fine powdered dust erupts directly from the solid letter strokes and scatters back into air
+                val dustPresence = sin((cT * 0.92f + 0.08f).coerceIn(0f, 1f) * PI.toFloat()).coerceIn(0f, 1f)
+                if (dustPresence > 0.02f) {
+                    for (g in line.grains) {
+                        val staggered = ((cT * 1.38f) - g.normX * 0.22f - g.seed * 0.14f).coerceIn(0f, 1f)
+                        val e = easeInCubicFast(staggered)
+                        val curl = sin(g.seed * 16f + tSec * 4.5f) * 18f * e
+                        val px = g.tx + (g.disX - g.tx) * e + curl * 0.5f
+                        val py = g.ty + (g.disY - g.ty) * e
+                        val a = (1f - e) * 0.92f
+                        if (a > 0.02f) {
+                            val r = dustGrainMinPx + (dustGrainMaxPx - dustGrainMinPx) * g.seed
+                            drawCircle(
+                                color = primaryInk.copy(alpha = a),
+                                radius = r,
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Helper: draws integrating fine dust -> SOLID, 100% fully clear word (zero particle gaps!)
+            fun drawIntegratingOrSolidLine(line: PreparedDustLine) {
+                val dur = (line.endMs - line.startMs).coerceAtLeast(450L)
+                val preRollMs = (dur * 0.14f).toLong().coerceIn(160L, 250L)
+                val exitMs = (dur * 0.16f).toLong().coerceIn(150L, 230L)
+                val enterStartMs = line.startMs - preRollMs
+                val exitStartMs = (line.endMs - exitMs).coerceAtLeast(line.startMs + 220L)
+
+                if (nowMs < enterStartMs - 60L || nowMs > line.endMs + 260L) return
+
+                if (reducedMotion) {
+                    val alpha = if (nowMs in line.startMs..line.endMs) 1f else 0f
+                    if (alpha > 0.01f) {
+                        drawIntoCanvas { canvas ->
+                            solidTextPaint.color = primaryInk.copy(alpha = alpha).toArgb()
+                            solidTextPaint.textSize = line.fontSizePx
+                            for (pw in line.placedWords) {
+                                canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, solidTextPaint)
+                            }
+                        }
+                    }
+                    return
+                }
+
+                when {
+                    // PHASE 1: PRE-ROLL INTEGRATE (fine suspended dust accumulates tightly into solid clear word right at startMs!)
+                    nowMs < line.startMs -> {
+                        val integrateT = ((nowMs - enterStartMs).toFloat() / preRollMs.toFloat()).coerceIn(0f, 1f)
+                        // Solid clear word materializes smoothly in the final 42% of pre-roll -> 100% SOLID at startMs!
+                        val solidAlpha = ((integrateT - 0.56f) / 0.44f).coerceIn(0f, 1f)
+                        // Dust grains fade cleanly into the solid word as it locks so zero dotted gaps remain
+                        val dustFade = (1f - ((integrateT - 0.72f) / 0.28f).coerceIn(0f, 1f))
+                        if (dustFade > 0.02f) {
+                            for (g in line.grains) {
+                                val staggered = ((integrateT * 1.28f) - g.seed * 0.26f).coerceIn(0f, 1f)
+                                val e = easeOutCubicFast(staggered)
+                                val inv = 1f - e
+                                val swirlX = cos(g.seed * 14f + tSec * 2.6f) * 20f * inv
+                                val swirlY = sin(g.seed * 11f + tSec * 2.2f) * 16f * inv
+                                val px = g.tx + (g.airX - g.tx) * inv + swirlX
+                                val py = g.ty + (g.airY - g.ty) * inv + swirlY
+                                val a = (0.22f + 0.74f * e) * dustFade
+                                if (a > 0.02f) {
+                                    val r = dustGrainMinPx + (dustGrainMaxPx - dustGrainMinPx) * g.seed
+                                    drawCircle(
+                                        color = primaryInk.copy(alpha = a),
+                                        radius = r,
+                                        center = Offset(px, py)
+                                    )
+                                }
+                            }
+                        }
+                        if (solidAlpha > 0.01f && line.placedWords.isNotEmpty()) {
+                            drawIntoCanvas { canvas ->
+                                solidTextPaint.color = primaryInk.copy(alpha = solidAlpha).toArgb()
+                                solidTextPaint.textSize = line.fontSizePx
+                                for (pw in line.placedWords) {
+                                    canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, solidTextPaint)
+                                }
+                            }
+                        }
+                    }
+
+                    // PHASE 2: VOCAL HOLD (100% SOLID, FULLY CLEAR WORD — zero gaps between particles!)
+                    nowMs < exitStartMs -> {
+                        if (line.placedWords.isNotEmpty()) {
+                            drawIntoCanvas { canvas ->
+                                solidTextPaint.color = primaryInk.toArgb()
+                                solidTextPaint.textSize = line.fontSizePx
+                                for (pw in line.placedWords) {
+                                    canvas.nativeCanvas.drawText(pw.text, pw.cx, pw.cy, solidTextPaint)
+                                }
+                            }
+                        }
+                    }
+
+                    // PHASE 3: QUICK DISINTEGRATE INTO FINE POWDERED DUST
+                    else -> {
+                        val disDur = (exitMs + 160L).toFloat().coerceAtLeast(220f)
+                        val disT = ((nowMs - exitStartMs).toFloat() / disDur).coerceIn(0f, 1f)
+                        drawDisintegratingDust(line, disT)
+                    }
+                }
+            }
+
+            // 2. Render outgoing line's tail disintegration if it's still dispersing into air while the new line integrates
+            val out = outgoingPrepared
+            if (out != null && out.lineIndex != currentPrepared?.lineIndex && !reducedMotion) {
+                val outDur = (out.endMs - out.startMs).coerceAtLeast(450L)
+                val outExitMs = (outDur * 0.16f).toLong().coerceIn(150L, 230L)
+                val outExitStart = (out.endMs - outExitMs).coerceAtLeast(out.startMs + 220L)
+                val disDur = (outExitMs + 160L).toFloat().coerceAtLeast(220f)
+                val outDisT = ((nowMs - outExitStart).toFloat() / disDur)
+                if (outDisT in 0f..1f) {
+                    drawDisintegratingDust(out, outDisT)
+                }
+            }
+
+            // 3. Render current active line (integrate -> solid clear hold -> disintegrate)
+            currentPrepared?.let { drawIntegratingOrSolidLine(it) }
+
+            // 4. Simultaneous next-line integration if next line's pre-roll overlaps current line's disintegration
+            val nxt = nextPrepared
+            if (nxt != null && nxt.lineIndex != currentPrepared?.lineIndex) {
+                val nxtDur = (nxt.endMs - nxt.startMs).coerceAtLeast(450L)
+                val nxtPreRoll = (nxtDur * 0.14f).toLong().coerceIn(160L, 250L)
+                if (nowMs >= nxt.startMs - nxtPreRoll && nowMs < nxt.startMs) {
+                    drawIntegratingOrSolidLine(nxt)
                 }
             }
         }
 
-        // Optional translation subtitle quietly anchored below the particle stage
-        val trans = if (showTranslation) translatedMap[safeIdx] else null
+        val trans = if (showTranslation && currentLineIdx in timeline.lines.indices) translatedMap[currentLineIdx] else null
         if (!trans.isNullOrBlank()) {
             Text(
                 text = trans,
