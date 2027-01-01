@@ -2181,17 +2181,19 @@ fun VinChordApp(
                                         },
                                         anchors = anchors,
                                         onSwipeDownDeltaPx = {
-                                            if (showLyricsOverlay) return@FullPlayerScreen
-                                            if (songBridgeController.isFlying || songBridgeController.isClosing) {
-                                                songBridgeController.cancelFlightOnly()
+                                            if (!showLyricsOverlay) {
+                                                if (songBridgeController.isFlying || songBridgeController.isClosing) {
+                                                    songBridgeController.cancelFlightOnly()
+                                                }
+                                                transition.dragBy(it)
+                                                val p = transition.progress.value
+                                                songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
                                             }
-                                            transition.dragBy(it)
-                                            val p = transition.progress.value
-                                            songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
                                         },
                                         onSwipeDownEnded = { vy ->
-                                            if (showLyricsOverlay) return@FullPlayerScreen
-                                            transition.release(vy, settings.reducedMotion)
+                                            if (!showLyricsOverlay) {
+                                                transition.release(vy, settings.reducedMotion)
+                                            }
                                         },
                                         onMinimizePlayer = { minimizePlayer() },
                                         onTogglePlayPause = { container.playbackController.togglePlayPause() },
