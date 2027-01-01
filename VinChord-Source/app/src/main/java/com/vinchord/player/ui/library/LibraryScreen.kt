@@ -319,7 +319,7 @@ fun LibraryScreen(
         }
     }
     var rootCategory by remember(initialSection) {
-        mutableStateOf(
+        mutableStateOf<LibraryRootCategory?>(
             when (initialSection) {
                 LibrarySection.CLOUD -> LibraryRootCategory.CLOUD
                 else -> LibraryRootSessionCache.activeCategory ?: LibraryRootCategory.LOCAL_STORAGE

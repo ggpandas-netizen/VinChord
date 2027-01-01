@@ -402,7 +402,7 @@ fun GooeyMeltOrbStack(
                         shape = CircleShape,
                         shadowElevation = 6.dp,
                         borderWidth = if (item.isSelected) 1.25.dp else 0.8.dp,
-                        borderColor = if (item.isSelected) primaryAccent.copy(alpha = 0.65f) else null,
+                        borderColor = if (item.isSelected) primaryAccent.copy(alpha = 0.65f) else Color.Unspecified,
                         contentColor = iconTint,
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
