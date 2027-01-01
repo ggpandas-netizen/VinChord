@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 361,
+    "versionName": "1.0.0-beta.49",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "Pure floating transparent pill headers with full-bleed scrolling underneath, bouncy spring Local/Cloud source pill, stretching search bar, 3-dot multi-function orb (tap menu / long-press cycle layout), label-free 120fps Gooey Melt & Distortion Wave, full-bleed Album/Artist/Playlist covers under name pills, and floating Settings pills.",
+    "notes": "### What's New\n- **Pure Floating Transparent Pill Headers:** Removed solid header strips behind top pills across Library, Albums, Artists, Playlists, Cloud, and Settings so songs, covers, and cards scroll full-bleed underneath the floating glass pills.\n- **Bouncy Source Pill & Stretching Search:** Centered `Local Storage ⌄` / `Cloud ⌄` pill expands with a bouncy spring to switch sources; tapping Search smoothly stretches the glass search pill across Row 1 while fading out the title pill.\n- **Multi-Function `⋯` Orb:** Replaced the Row 1 layout button and Row 2 folder button with a sleek `⋯` floating glass orb — tap to open a compact floating glass menu (Folders, View Mode, Sort), or long-press to quick-cycle layouts.\n- **Label-Free 120fps Gooey Melt & Distortion Wave:** Removed floating side text labels from the nav orb stack and moved all Gooey Melt and Distortion Wave animation reads strictly into deferred GPU draw/graphicsLayer phases to eliminate per-frame recompositions and jitters.\n- **Full-Bleed Album, Artist & Playlist Detail + Settings Pills:** Album, Artist, and Playlist names now sit cleanly on the centered floating glass pill above full-bleed cover artwork and song lists with 3-dot track menus; Settings HUB and sub-page titles also float on centered glass pills over full-screen scroll."
+  },
+  {
     "versionCode": 360,
     "versionName": "1.0.0-beta.48",
     "channel": "beta",

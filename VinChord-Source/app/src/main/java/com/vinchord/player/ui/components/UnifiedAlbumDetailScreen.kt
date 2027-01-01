@@ -44,6 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -150,107 +153,85 @@ fun UnifiedAlbumDetailScreen(
         onDispose {}
     }
 
+    val surfaceBg = MaterialTheme.colorScheme.background
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = surfaceBg,
         contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.fillMaxSize()
     ) {
-        LazyColumn(
-            flingBehavior = rememberAppleFling(),
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .padding(start = railStartInset),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 165.dp)
+                .padding(start = railStartInset)
         ) {
-            // Unified Top Bar: 36.dp circular Back on left + circular action buttons on top-right
-            item(key = "album_top_bar") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(VinylPageHeaderSpec.RowHeight)
-                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VinylBackButton(
-                        onClick = onBack,
-                        size = VinylPageHeaderSpec.PillSize
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap),
-                        verticalAlignment = Alignment.CenterVertically
+            LazyColumn(
+                flingBehavior = rememberAppleFling(),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 0.dp, bottom = 165.dp)
+            ) {
+                // Full-bleed Album Cover directly underneath the floating Album Name pill
+                item(key = "album_hero") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (onToggleFavouriteAlbum != null) {
-                            VinylTopBarCircleButton(
-                                onClick = { onToggleFavouriteAlbum(orderedTracks) },
-                                icon = if (allFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = if (allFav) "Remove from favourites" else "Add to favourites",
-                                highlighted = allFav
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(390.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (artworkUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = rememberVinylArtRequest(artworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320),
+                                    contentDescription = albumTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(120.dp)
+                                        .align(Alignment.TopCenter)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Black.copy(alpha = 0.50f),
+                                                0.55f to Color.Black.copy(alpha = 0.18f),
+                                                1.0f to Color.Transparent
+                                            )
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                0.52f to Color.Transparent,
+                                                0.78f to surfaceBg.copy(alpha = 0.72f),
+                                                0.93f to surfaceBg.copy(alpha = 0.96f),
+                                                1.0f to surfaceBg
+                                            )
+                                        )
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(72.dp)
+                                )
+                            }
                         }
-                        if (isCloudAlbum && onDownloadAlbum != null) {
-                            VinylTopBarCircleButton(
-                                onClick = { onDownloadAlbum(orderedTracks) },
-                                icon = Icons.Default.Download,
-                                contentDescription = "Download album"
-                            )
-                        } else if (onAddAlbumToQueue != null) {
-                            VinylTopBarCircleButton(
-                                onClick = { onAddAlbumToQueue(orderedTracks) },
-                                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = "Add album to queue"
-                            )
-                        }
-                        VinylTopBarCircleButton(
-                            onClick = { onHoldAlbum(albumTitle, orderedTracks) },
-                            icon = Icons.Default.MoreVert,
-                            contentDescription = "More album options"
-                        )
-                    }
-                }
-            }
 
-            // Centered Album Hero (Clean Sleeve — No Disc Peeking)
-            item(key = "album_hero") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(248.dp)
-                            .floatingAlbumShadow(cornerRadius = VinylSleeveCornerRadius, isDark = isDark)
-                            .clip(VinylSleeveShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(
-                                width = 0.75.dp,
-                                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
-                                shape = VinylSleeveShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (artworkUri.isNotBlank()) {
-                            AsyncImage(
-                                model = rememberVinylArtRequest(artworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320),
-                                contentDescription = albumTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(64.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                        Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         text = albumTitle.ifBlank { "Unknown Album" },
@@ -379,10 +360,9 @@ fun UnifiedAlbumDetailScreen(
                             }
                         }
                     }
-
-
+                        }
+                    }
                 }
-            }
 
             if (orderedTracks.isEmpty()) {
                 item(key = "album_empty") {
@@ -467,6 +447,56 @@ fun UnifiedAlbumDetailScreen(
                             )
                         }
                     }
+                }
+            }
+            }
+
+            // Pure floating transparent header: [<] Back · [Album Name] centered pill · [⋯] Album Options
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .zIndex(4f)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VinylBackButton(
+                        onClick = onBack,
+                        size = 42.dp
+                    )
+                    QuietGlassSurface(
+                        shape = CircleShape,
+                        shadowElevation = 5.dp,
+                        glassMode = QuietGlassMode.FROSTED_BLUR,
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = albumTitle.ifBlank { "Unknown Album" },
+                            fontFamily = LocalVinylFontRoles.current.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    VinylTopBarCircleButton(
+                        onClick = { onHoldAlbum(albumTitle, orderedTracks) },
+                        icon = Icons.Default.MoreHoriz,
+                        contentDescription = "More album options",
+                        size = 42.dp
+                    )
                 }
             }
         }

@@ -56,6 +56,11 @@ import androidx.compose.ui.draw.alpha
 import com.vinchord.player.cloud.CloudTrackHelper
 import androidx.compose.material.icons.filled.AutoAwesome
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.zIndex
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
 import com.vinchord.player.ui.library.VinylSubPageTopBar
@@ -813,41 +818,17 @@ fun PlaylistsScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         val railStartInset = LocalVinylRailStartInset.current
+        val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = railStartInset)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = railStartInset, top = if (playlistsAdaptive.isShortLandscape) 6.dp else 12.dp)
+                .padding(top = statusBarTopDp + if (playlistsAdaptive.isShortLandscape) 96.dp else 108.dp)
         ) {
-            val sleeveCountLabel = "$totalSleeves ${if (totalSleeves == 1) "record sleeve" else "record sleeves"}"
-            RevampSectionTopChrome(
-                title = if (isFavouritesSelected) "Favourites" else selectedUserPlaylist?.name?.ifBlank { "Playlists" } ?: "Playlists",
-                onBack = onBack,
-                onTitlePillClick = { showSmartPlaylistsDialog = true },
-                showSearch = false,
-                showActionRow = true,
-                hasTracks = activeTracks.isNotEmpty(),
-                onPlayAll = { if (activeTracks.isNotEmpty()) onPlayTracks(activeTracks, 0) },
-                onShuffleAll = { if (activeTracks.isNotEmpty()) onShuffleTracks(activeTracks) },
-                showFolderButton = false,
-                extraRowActions = {
-                    VinylTopBarCircleButton(
-                        onClick = { showSmartPlaylistsDialog = true },
-                        icon = Icons.Default.AutoAwesome,
-                        contentDescription = "Smart Playlists",
-                        highlighted = true,
-                        size = 42.dp
-                    )
-                    VinylTopBarCircleButton(
-                        onClick = { showCreateDialog = true },
-                        icon = Icons.Default.Add,
-                        contentDescription = "New Sleeve",
-                        iconSize = 20.dp,
-                        size = 42.dp
-                    )
-                }
-            )
-
-            Spacer(modifier = Modifier.height(if (playlistsAdaptive.isShortLandscape) 6.dp else 14.dp))
 
             if (playlistsAdaptive.isTabletPortrait) {
                 // Dedicated Tablet Portrait Playlists: 1:1 square sleeve left + title/actions right, and 2-col track grid on 720dp+
@@ -1011,6 +992,41 @@ fun PlaylistsScreen(
                         .fillMaxWidth()
                 )
             }
+        }
+
+        // Pure floating transparent header overlay: Playlist name on centered pill + Play/Shuffle + Smart/New Sleeve
+        RevampSectionTopChrome(
+            title = if (isFavouritesSelected) "Favourites" else selectedUserPlaylist?.name?.ifBlank { "Playlists" } ?: "Playlists",
+            onBack = onBack,
+            onTitlePillClick = { showSmartPlaylistsDialog = true },
+            showSearch = false,
+            showActionRow = true,
+            hasTracks = activeTracks.isNotEmpty(),
+            onPlayAll = { if (activeTracks.isNotEmpty()) onPlayTracks(activeTracks, 0) },
+            onShuffleAll = { if (activeTracks.isNotEmpty()) onShuffleTracks(activeTracks) },
+            showMoreButton = false,
+            extraRowActions = {
+                VinylTopBarCircleButton(
+                    onClick = { showSmartPlaylistsDialog = true },
+                    icon = Icons.Default.AutoAwesome,
+                    contentDescription = "Smart Playlists",
+                    highlighted = true,
+                    size = 42.dp
+                )
+                VinylTopBarCircleButton(
+                    onClick = { showCreateDialog = true },
+                    icon = Icons.Default.Add,
+                    contentDescription = "New Sleeve",
+                    iconSize = 20.dp,
+                    size = 42.dp
+                )
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(4f)
+                .statusBarsPadding()
+                .padding(top = if (playlistsAdaptive.isShortLandscape) 6.dp else 8.dp)
+        )
         }
     }
 
