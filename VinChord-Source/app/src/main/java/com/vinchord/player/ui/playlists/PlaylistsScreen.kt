@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.alpha
 import com.vinchord.player.cloud.CloudTrackHelper
 import androidx.compose.material.icons.filled.AutoAwesome
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -354,28 +355,7 @@ fun PlaylistsScreen(
                         CloudTrackHelper.isTrackPlayable(it, enabledCloudServerNames, downloadedCloudIds, isCloudNetworkAvailable)
                     }
                 }
-                Button(
-                    onClick = { if (playableActiveTracks.isNotEmpty()) onPlayTracks(playableActiveTracks, 0) },
-                    enabled = playableActiveTracks.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isDual) 8.dp else 10.dp),
-                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
-                ) {
-                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Play", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = { if (playableActiveTracks.isNotEmpty()) onShuffleTracks(playableActiveTracks) },
-                    enabled = playableActiveTracks.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isDual) 8.dp else 10.dp),
-                    modifier = Modifier.weight(1f).vinylBouncyTouch(pressedScale = 0.94f)
-                ) {
-                    Icon(Icons.Default.Shuffle, null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Shuffle", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
+
                 if (activeTracks.size >= 2) {
                     val accent = LocalVinylDynamicAccent.current
                     val mixChipLabel = when {
@@ -819,11 +799,11 @@ fun PlaylistsScreen(
     ) {
         val railStartInset = LocalVinylRailStartInset.current
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        Box(
+        RevampGlassBackdropHost(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = railStartInset)
-        ) {
+                .padding(start = railStartInset),
+            backdropContent = {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -993,8 +973,9 @@ fun PlaylistsScreen(
                 )
             }
         }
-
-        // Pure floating transparent header overlay: Playlist name on centered pill + Play/Shuffle + Smart/New Sleeve
+            },
+            overlayContent = {
+        // Pure floating transparent header overlay: compact Playlist name pill + Play/Shuffle + Smart/New Sleeve
         RevampSectionTopChrome(
             title = if (isFavouritesSelected) "Favourites" else selectedUserPlaylist?.name?.ifBlank { "Playlists" } ?: "Playlists",
             onBack = onBack,
@@ -1027,7 +1008,8 @@ fun PlaylistsScreen(
                 .statusBarsPadding()
                 .padding(top = if (playlistsAdaptive.isShortLandscape) 6.dp else 8.dp)
         )
-        }
+            }
+        )
     }
 
     if (showSmartPlaylistsDialog) {

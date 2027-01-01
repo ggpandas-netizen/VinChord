@@ -193,6 +193,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -492,10 +493,7 @@ fun SettingsScreen(
     Surface(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier
-            .fillMaxSize()
-            .hazeSource(state = settingsHazeState)
-            .then(if (isSettingsGlass) Modifier.layerBackdrop(settingsLiquidBackdrop) else Modifier)
+        modifier = Modifier.fillMaxSize()
     ) {
         PushPopPageHost(
             targetState = currentPage,
@@ -507,23 +505,21 @@ fun SettingsScreen(
             pageStateHolder.SaveableStateProvider(page.name) {
                 val pageScrollState = rememberScrollState()
                 val railStartInset = LocalVinylRailStartInset.current
-                Box(modifier = Modifier.fillMaxSize().padding(start = railStartInset)) {
-                    val settingsAdaptive = LocalVinylAdaptiveLayout.current
-                    val settingsStatusTop = if (!isEmbeddedTab) {
-                        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                    } else {
-                        0.dp
+                val settingsAdaptive = LocalVinylAdaptiveLayout.current
+                val settingsStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val resolvedSettingsTitle = if (page == SettingsPage.AUDIO_ROUTE_DETAIL) {
+                    when (selectedDriverRoute) {
+                        AudioRouteKind.USB_DAC -> "USB DAC"
+                        AudioRouteKind.WIRED_HEADSET -> "Wired Headphones"
+                        AudioRouteKind.BLUETOOTH -> "Bluetooth"
+                        else -> "Built-in Speaker"
                     }
-                    val resolvedSettingsTitle = if (page == SettingsPage.AUDIO_ROUTE_DETAIL) {
-                        when (selectedDriverRoute) {
-                            AudioRouteKind.USB_DAC -> "USB DAC"
-                            AudioRouteKind.WIRED_HEADSET -> "Wired Headphones"
-                            AudioRouteKind.BLUETOOTH -> "Bluetooth"
-                            else -> "Built-in Speaker"
-                        }
-                    } else {
-                        page.title
-                    }
+                } else {
+                    page.title
+                }
+                RevampGlassBackdropHost(
+                    modifier = Modifier.fillMaxSize().padding(start = railStartInset),
+                    backdropContent = {
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -3399,7 +3395,9 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Pure floating transparent Settings title pill over full-screen scroll
+                    },
+                    overlayContent = {
+                    // Pure floating transparent Settings title pill (live Kyant0 / Haze glass)
                     RevampSectionTopChrome(
                         title = resolvedSettingsTitle,
                         onBack = {
@@ -3423,10 +3421,11 @@ fun SettingsScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(4f)
-                            .then(if (!isEmbeddedTab) Modifier.statusBarsPadding() else Modifier)
+                            .statusBarsPadding()
                             .padding(top = 8.dp)
                     )
-                }
+                    }
+                )
             }
         }
     }
@@ -3544,14 +3543,13 @@ private fun SettingsGroupedSection(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
-        }
+    Column(modifier = modifier.fillMaxWidth()) {
+        content()
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 
@@ -3611,26 +3609,37 @@ private fun SettingsListRow(
 @Composable
 private fun SettingsRowDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 51.dp, end = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        thickness = 0.75.dp,
+        modifier = Modifier.padding(start = 42.dp, end = 4.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
     )
 }
 
 @Composable
 private fun SettingsSectionHeading(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+        )
+    }
 }
 
 @Composable
 private fun SettingsInfoBanner(text: String) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(

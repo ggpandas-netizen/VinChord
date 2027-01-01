@@ -145,6 +145,7 @@ import com.vinchord.player.ui.components.TrackDeleteConfirmDialog
 import com.vinchord.player.ui.components.TrackHoldMenuDialog
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
 import com.vinchord.player.ui.components.RevampSourceOption
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -1560,11 +1561,11 @@ fun LibraryScreen(
         } else {
             0.dp
         }
-        Box(
+        RevampGlassBackdropHost(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = railStartInset)
-        ) {
+                .padding(start = railStartInset),
+            backdropContent = {
             // Full-bleed songs/albums/artists viewport: scrolls right underneath the floating glass pills
             Box(
                 modifier = Modifier
@@ -2581,7 +2582,9 @@ fun LibraryScreen(
                 }
                 }
             }
-            // Pure floating transparent header overlay (no background bar behind pills)
+            },
+            overlayContent = {
+            // Pure floating transparent header overlay (live Kyant0 Liquid Glass / Haze Frosted Glass)
             if (activeRootCategory != LibraryRootCategory.PLAYLISTS && activeRootCategory != LibraryRootCategory.CLOUD) {
                 Box(
                     modifier = Modifier
@@ -2602,7 +2605,8 @@ fun LibraryScreen(
                     libraryHeaderBlock(activeRootCategory)
                 }
             }
-        }
+            }
+        )
         }
         }
 

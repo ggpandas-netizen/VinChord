@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -159,11 +160,11 @@ fun UnifiedAlbumDetailScreen(
         contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.fillMaxSize()
     ) {
-        Box(
+        RevampGlassBackdropHost(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = railStartInset)
-        ) {
+                .padding(start = railStartInset),
+            backdropContent = {
             LazyColumn(
                 flingBehavior = rememberAppleFling(),
                 modifier = Modifier.fillMaxSize(),
@@ -451,7 +452,9 @@ fun UnifiedAlbumDetailScreen(
             }
             }
 
-            // Pure floating transparent header: [<] Back · [Album Name] centered pill · [⋯] Album Options
+            },
+            overlayContent = {
+            // Pure floating transparent header: [<] Back · Compact [Album Name] pill · [⋯] Album Options
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -460,46 +463,47 @@ fun UnifiedAlbumDetailScreen(
                     .statusBarsPadding()
                     .padding(top = 8.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)
                 ) {
                     VinylBackButton(
                         onClick = onBack,
-                        size = 42.dp
+                        size = 42.dp,
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
                     QuietGlassSurface(
                         shape = CircleShape,
                         shadowElevation = 5.dp,
-                        glassMode = QuietGlassMode.FROSTED_BLUR,
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
+                            .align(Alignment.Center)
+                            .widthIn(min = 142.dp, max = 212.dp)
                             .height(42.dp)
                     ) {
                         Text(
                             text = albumTitle.ifBlank { "Unknown Album" },
                             fontFamily = LocalVinylFontRoles.current.title,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(horizontal = 18.dp)
                         )
                     }
                     VinylTopBarCircleButton(
                         onClick = { onHoldAlbum(albumTitle, orderedTracks) },
                         icon = Icons.Default.MoreHoriz,
                         contentDescription = "More album options",
-                        size = 42.dp
+                        size = 42.dp,
+                        modifier = Modifier.align(Alignment.CenterEnd)
                     )
                 }
             }
-        }
+            }
+        )
     }
 }
 

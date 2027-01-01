@@ -15,6 +15,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
 import com.vinchord.player.ui.components.RevampSourceOption
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylTopBarCircleButton
@@ -216,87 +222,90 @@ fun CloudLibraryView(
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
 
-    if (servers.isEmpty()) {
-        Column(modifier = modifier.fillMaxSize()) {
-            VinylSubPageTopBar(
-                onBack = onBackToLibraryRoot,
-                showSearch = false,
-                searchExpanded = false,
-                searchQuery = "",
-                searchPlaceholder = "",
-                onExpandSearch = {},
-                onCollapseSearch = {},
-                onQueryChange = {},
-                trailingActions = {
-                    VinylTopBarCircleButton(
-                        onClick = onOpenCloudSettings,
-                        icon = Icons.Default.Tune,
-                        contentDescription = "Manage cloud servers"
-                    )
-                }
+    val rootCloudSourceOptions = remember(onBackToLibraryRoot) {
+        listOf(
+            RevampSourceOption(
+                id = "local",
+                label = "Local Storage",
+                icon = Icons.Default.Folder,
+                isSelected = false,
+                onSelect = onBackToLibraryRoot
+            ),
+            RevampSourceOption(
+                id = "cloud",
+                label = "Cloud",
+                icon = Icons.Default.Cloud,
+                isSelected = true,
+                onSelect = {}
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)
-            ) {
-                Text(
-                    text = "Cloud",
-                    fontFamily = LocalVinylFontRoles.current.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "No servers configured",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        )
+    }
+
+    if (servers.isEmpty()) {
+        RevampGlassBackdropHost(
+            modifier = modifier.fillMaxSize(),
+            backdropContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Cloud,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(36.dp)
-                    )
-                    Text(
-                        text = "Connect Your Cloud Library",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Stream lossless FLAC & Hi-Res music from Navidrome, OpenSubsonic, Jellyfin, or WebDAV (Nextcloud / NAS) straight into VinChord.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Button(onClick = onOpenCloudSettings, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
-                        Text("Configure Cloud Server")
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Cloud,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = "Connect Your Cloud Library",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Stream lossless FLAC & Hi-Res music from Navidrome, OpenSubsonic, Jellyfin, or WebDAV (Nextcloud / NAS) straight into VinChord.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(onClick = onOpenCloudSettings, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)) {
+                                Text("Configure Cloud Server")
+                            }
+                        }
                     }
                 }
+            },
+            overlayContent = {
+                RevampSectionTopChrome(
+                    title = "Cloud",
+                    onBack = onBackToLibraryRoot,
+                    sourceOptions = rootCloudSourceOptions,
+                    showSearch = false,
+                    showActionRow = true,
+                    hasTracks = false,
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    showMoreButton = true,
+                    moreContentDescription = "Manage cloud servers",
+                    onMoreClick = onOpenCloudSettings,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(4f)
+                        .statusBarsPadding()
+                        .padding(top = 8.dp)
+                )
             }
-            }
-        }
+        )
         return
     }
 
@@ -336,50 +345,18 @@ fun CloudLibraryView(
         }
     }
 
-    // Root view: Server-Specific Folders with unified VinylSubPageTopBar
+    // Root view: Server-Specific Folders with identical floating RevampSectionTopChrome
     if (activeServer == null) {
-        val enabledCount = servers.count { it.enabled }
-        Column(
+        val cloudStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        RevampGlassBackdropHost(
             modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            VinylSubPageTopBar(
-                onBack = onBackToLibraryRoot,
-                showSearch = false,
-                searchExpanded = false,
-                searchQuery = "",
-                searchPlaceholder = "",
-                onExpandSearch = {},
-                onCollapseSearch = {},
-                onQueryChange = {},
-                trailingActions = {
-                    VinylTopBarCircleButton(
-                        onClick = onOpenCloudSettings,
-                        icon = Icons.Default.Tune,
-                        contentDescription = "Manage cloud servers"
-                    )
-                }
-            )
+            backdropContent = {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)
+                    .fillMaxSize()
+                    .padding(top = cloudStatusTop + 108.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Cloud",
-                    fontFamily = LocalVinylFontRoles.current.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = if (enabledCount > 0) "$enabledCount ${if (enabledCount == 1) "server" else "servers"} connected" else "No servers configured",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -602,7 +579,29 @@ fun CloudLibraryView(
                     ) { Text("Save Name") }
                 }
             }
-        }
+            }
+            },
+            overlayContent = {
+                RevampSectionTopChrome(
+                    title = "Cloud",
+                    onBack = onBackToLibraryRoot,
+                    sourceOptions = rootCloudSourceOptions,
+                    showSearch = false,
+                    showActionRow = true,
+                    hasTracks = false,
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    showMoreButton = true,
+                    moreContentDescription = "Manage cloud servers",
+                    onMoreClick = onOpenCloudSettings,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(4f)
+                        .statusBarsPadding()
+                        .padding(top = 8.dp)
+                )
+            }
+        )
         return
     }
 
@@ -851,175 +850,14 @@ fun CloudLibraryView(
         else -> "${activeServer.type.shortBadge} · ${activeServer.serverVersion.ifBlank { activeServer.normalizedBaseUrl() }}"
     }
 
+    val activeCloudStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    RevampGlassBackdropHost(
+        modifier = modifier.fillMaxSize(),
+        backdropContent = {
     Column(
-        modifier = modifier.fillMaxSize().padding(top = if (isShowingAlbumDetail) 0.dp else 12.dp),
+        modifier = Modifier.fillMaxSize().padding(top = if (isShowingAlbumDetail) 0.dp else activeCloudStatusTop + 108.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (!isShowingAlbumDetail) {
-            val cloudSourceOptions = if (openedTitle == null && openedArtistName == null) {
-                listOf(
-                    RevampSourceOption(
-                        id = "local",
-                        label = "Local Storage",
-                        icon = Icons.Default.Folder,
-                        isSelected = false,
-                        onSelect = onBackToLibraryRoot
-                    ),
-                    RevampSourceOption(
-                        id = "cloud",
-                        label = "Cloud",
-                        icon = Icons.Default.Cloud,
-                        isSelected = true,
-                        onSelect = {}
-                    )
-                )
-            } else {
-                emptyList()
-            }
-            RevampSectionTopChrome(
-                title = dynamicCloudTitle,
-                onBack = {
-                    if (searchExpanded) {
-                        searchExpanded = false
-                        searchQuery = ""
-                        searchResult = null
-                    } else if (cloudSelectActive) {
-                        cloudSelectActive = false
-                        selectedCloudIds = emptySet()
-                    } else if (activeServer.type == CloudProviderType.WEBDAV && webDavStack.size > 1) {
-                        webDavStack.removeAt(webDavStack.lastIndex)
-                    } else if (openedTitle != null) {
-                        openedTitle = null
-                        openedTracks = emptyList()
-                        openedAlbumMeta = null
-                    } else if (openedArtistName != null) {
-                        openedArtistName = null
-                        openedArtistAlbums = emptyList()
-                    } else if (activeServer.type != CloudProviderType.WEBDAV && activeTab != CloudBrowseTab.ALL_SONGS) {
-                        activeTabName = CloudBrowseTab.ALL_SONGS.name
-                    } else {
-                        openedServerId = null
-                    }
-                },
-                sourceOptions = cloudSourceOptions,
-                showSearch = activeServer.type != CloudProviderType.WEBDAV,
-                searchExpanded = searchExpanded,
-                searchQuery = searchQuery,
-                searchPlaceholder = "Find in ${activeServer.name}...",
-                onExpandSearch = { searchExpanded = true },
-                onCollapseSearch = {
-                    searchExpanded = false
-                    searchQuery = ""
-                    searchResult = null
-                },
-                onQueryChange = { searchQuery = it },
-                showActionRow = true,
-                hasTracks = currentVisibleTracks.isNotEmpty(),
-                onPlayAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks, 0) },
-                onShuffleAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks.shuffled(), 0) },
-                showMoreButton = true,
-                moreContentDescription = "Cloud view, sort, and server options",
-                onMoreClick = { showCloudSortDropdown = true },
-                onMoreLongClick = { cloudAlbumListMode = !cloudAlbumListMode },
-                onMoreAnchorPositioned = { cloudSortAnchorBounds = it }
-            )
-
-            // Folder icon menu: Refresh library + Manage cloud servers (no standalone rescan outside!)
-            QuietGlassDropdownPanel(
-                expanded = showCloudFolderMenu,
-                anchorBounds = cloudFolderAnchorBounds,
-                onDismissRequest = { showCloudFolderMenu = false },
-                menuWidth = 210.dp,
-                alignEnd = true
-            ) {
-                QuietGlassMenuRow(
-                    label = "Rescan / Refresh Server",
-                    icon = Icons.Default.Refresh,
-                    onClick = {
-                        showCloudFolderMenu = false
-                        onTriggerCloudRefresh()
-                    }
-                )
-                QuietGlassMenuRow(
-                    label = "Manage Cloud Servers",
-                    icon = Icons.Default.Tune,
-                    onClick = {
-                        showCloudFolderMenu = false
-                        onOpenCloudSettings()
-                    }
-                )
-            }
-
-            // Merged Sort + View Switch dropdown (1:1 identical to Local Storage)
-            QuietGlassDropdownPanel(
-                expanded = showCloudSortDropdown,
-                anchorBounds = cloudSortAnchorBounds,
-                onDismissRequest = { showCloudSortDropdown = false },
-                menuWidth = 216.dp,
-                alignEnd = false
-            ) {
-                if (activeServer.type != CloudProviderType.WEBDAV && openedTitle == null && openedArtistName == null) {
-                    CloudBrowseTab.entries.forEach { tab ->
-                        val isCur = activeTab == tab
-                        QuietGlassMenuRow(
-                            label = tab.label,
-                            selected = isCur,
-                            trailingText = if (isCur) "✓" else null,
-                            onClick = {
-                                activeTabName = tab.name
-                                showCloudSortDropdown = false
-                            }
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
-                    )
-                }
-                if (activeServer.type != CloudProviderType.WEBDAV && activeTab != CloudBrowseTab.PLAYLISTS) {
-                    QuietGlassMenuRow(
-                        label = if (cloudAlbumListMode) "Switch to Cards View" else "Switch to List View",
-                        icon = if (cloudAlbumListMode) Icons.Default.GridView else Icons.AutoMirrored.Filled.FormatListBulleted,
-                        onClick = {
-                            cloudAlbumListMode = !cloudAlbumListMode
-                            showCloudSortDropdown = false
-                        }
-                    )
-                }
-                CloudSortMode.entries.forEach { mode ->
-                    QuietGlassMenuRow(
-                        label = mode.label,
-                        selected = sortMode == mode,
-                        trailingText = if (sortMode == mode) "✓" else null,
-                        onClick = {
-                            sortMode = mode
-                            showCloudSortDropdown = false
-                        }
-                    )
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
-                )
-                QuietGlassMenuRow(
-                    label = "Rescan / Refresh Server",
-                    icon = Icons.Default.Refresh,
-                    onClick = {
-                        showCloudSortDropdown = false
-                        onTriggerCloudRefresh()
-                    }
-                )
-                QuietGlassMenuRow(
-                    label = "Manage Cloud Servers",
-                    icon = Icons.Default.Tune,
-                    onClick = {
-                        showCloudSortDropdown = false
-                        onOpenCloudSettings()
-                    }
-                )
-            }
-        }
-
         // Direct Tap-Hold Multi-Select Action Bar
         if (cloudSelectActive && selectedCloudIds.isNotEmpty()) {
             val selectedList = currentVisibleTracks.filter { it.id in selectedCloudIds }
@@ -1089,7 +927,7 @@ fun CloudLibraryView(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 VinylSpinLoader(size = 40.dp, accentColor = accent)
             }
-            return
+            return@Column
         }
 
         if (errorMsg != null) {
@@ -1268,7 +1106,7 @@ fun CloudLibraryView(
                     }
                 }
             }
-            return
+            return@Column
         }
 
         // Drill-down: Uniform Album Detail (identical to Home & Library, even for 1-song albums!)
@@ -1294,7 +1132,7 @@ fun CloudLibraryView(
                 onHoldTrack = { tr -> playlistPickerTracks = listOf(tr) },
                 onHoldAlbum = { _, list -> playlistPickerTracks = list }
             )
-            return
+            return@Column
         }
 
         // Drill-down: Playlist Tracklist (respects viewMode!)
@@ -1344,7 +1182,7 @@ fun CloudLibraryView(
                     if (tr.id in downloadedIds) onRemoveCloudDownload(tr) else onDownloadCloudTrack(tr)
                 }
             )
-            return
+            return@Column
         }
 
         // Drill-down: Artist Albums (respects viewMode!)
@@ -1364,7 +1202,7 @@ fun CloudLibraryView(
                 onAddAlbumToPlaylist = { alb -> openAlbumAction(alb) { list -> playlistPickerTracks = list } },
                 onDownloadAlbum = { alb -> openAlbumAction(alb) { list -> list.forEach(onDownloadCloudTrack) } }
             )
-            return
+            return@Column
         }
 
         // Main Tab Content (Subsonic & Jellyfin — ALL tabs respect viewMode!)
@@ -1705,6 +1543,176 @@ fun CloudLibraryView(
             }
         }
     }
+        },
+        overlayContent = {
+        if (!isShowingAlbumDetail) {
+            val cloudSourceOptions = if (openedTitle == null && openedArtistName == null) {
+                listOf(
+                    RevampSourceOption(
+                        id = "local",
+                        label = "Local Storage",
+                        icon = Icons.Default.Folder,
+                        isSelected = false,
+                        onSelect = onBackToLibraryRoot
+                    ),
+                    RevampSourceOption(
+                        id = "cloud",
+                        label = "Cloud",
+                        icon = Icons.Default.Cloud,
+                        isSelected = true,
+                        onSelect = {}
+                    )
+                )
+            } else {
+                emptyList()
+            }
+            RevampSectionTopChrome(
+                title = dynamicCloudTitle,
+                onBack = {
+                    if (searchExpanded) {
+                        searchExpanded = false
+                        searchQuery = ""
+                        searchResult = null
+                    } else if (cloudSelectActive) {
+                        cloudSelectActive = false
+                        selectedCloudIds = emptySet()
+                    } else if (activeServer.type == CloudProviderType.WEBDAV && webDavStack.size > 1) {
+                        webDavStack.removeAt(webDavStack.lastIndex)
+                    } else if (openedTitle != null) {
+                        openedTitle = null
+                        openedTracks = emptyList()
+                        openedAlbumMeta = null
+                    } else if (openedArtistName != null) {
+                        openedArtistName = null
+                        openedArtistAlbums = emptyList()
+                    } else if (activeServer.type != CloudProviderType.WEBDAV && activeTab != CloudBrowseTab.ALL_SONGS) {
+                        activeTabName = CloudBrowseTab.ALL_SONGS.name
+                    } else {
+                        openedServerId = null
+                    }
+                },
+                sourceOptions = cloudSourceOptions,
+                showSearch = activeServer.type != CloudProviderType.WEBDAV,
+                searchExpanded = searchExpanded,
+                searchQuery = searchQuery,
+                searchPlaceholder = "Find in ${activeServer.name}...",
+                onExpandSearch = { searchExpanded = true },
+                onCollapseSearch = {
+                    searchExpanded = false
+                    searchQuery = ""
+                    searchResult = null
+                },
+                onQueryChange = { searchQuery = it },
+                showActionRow = true,
+                hasTracks = currentVisibleTracks.isNotEmpty(),
+                onPlayAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks, 0) },
+                onShuffleAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks.shuffled(), 0) },
+                showMoreButton = true,
+                moreContentDescription = "Cloud view, sort, and server options",
+                onMoreClick = { showCloudSortDropdown = true },
+                onMoreLongClick = { cloudAlbumListMode = !cloudAlbumListMode },
+                onMoreAnchorPositioned = { cloudSortAnchorBounds = it },
+                modifier = Modifier.align(Alignment.TopCenter).zIndex(4f).statusBarsPadding().padding(top = 8.dp)
+            )
+
+            // Folder icon menu: Refresh library + Manage cloud servers (no standalone rescan outside!)
+            QuietGlassDropdownPanel(
+                expanded = showCloudFolderMenu,
+                anchorBounds = cloudFolderAnchorBounds,
+                onDismissRequest = { showCloudFolderMenu = false },
+                menuWidth = 210.dp,
+                alignEnd = true
+            ) {
+                QuietGlassMenuRow(
+                    label = "Rescan / Refresh Server",
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        showCloudFolderMenu = false
+                        onTriggerCloudRefresh()
+                    }
+                )
+                QuietGlassMenuRow(
+                    label = "Manage Cloud Servers",
+                    icon = Icons.Default.Tune,
+                    onClick = {
+                        showCloudFolderMenu = false
+                        onOpenCloudSettings()
+                    }
+                )
+            }
+
+            // Merged Sort + View Switch dropdown (1:1 identical to Local Storage)
+            QuietGlassDropdownPanel(
+                expanded = showCloudSortDropdown,
+                anchorBounds = cloudSortAnchorBounds,
+                onDismissRequest = { showCloudSortDropdown = false },
+                menuWidth = 216.dp,
+                alignEnd = false
+            ) {
+                if (activeServer.type != CloudProviderType.WEBDAV && openedTitle == null && openedArtistName == null) {
+                    CloudBrowseTab.entries.forEach { tab ->
+                        val isCur = activeTab == tab
+                        QuietGlassMenuRow(
+                            label = tab.label,
+                            selected = isCur,
+                            trailingText = if (isCur) "✓" else null,
+                            onClick = {
+                                activeTabName = tab.name
+                                showCloudSortDropdown = false
+                            }
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                    )
+                }
+                if (activeServer.type != CloudProviderType.WEBDAV && activeTab != CloudBrowseTab.PLAYLISTS) {
+                    QuietGlassMenuRow(
+                        label = if (cloudAlbumListMode) "Switch to Cards View" else "Switch to List View",
+                        icon = if (cloudAlbumListMode) Icons.Default.GridView else Icons.AutoMirrored.Filled.FormatListBulleted,
+                        onClick = {
+                            cloudAlbumListMode = !cloudAlbumListMode
+                            showCloudSortDropdown = false
+                        }
+                    )
+                }
+                CloudSortMode.entries.forEach { mode ->
+                    QuietGlassMenuRow(
+                        label = mode.label,
+                        selected = sortMode == mode,
+                        trailingText = if (sortMode == mode) "✓" else null,
+                        onClick = {
+                            sortMode = mode
+                            showCloudSortDropdown = false
+                        }
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                )
+                QuietGlassMenuRow(
+                    label = "Rescan / Refresh Server",
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        showCloudSortDropdown = false
+                        onTriggerCloudRefresh()
+                    }
+                )
+                QuietGlassMenuRow(
+                    label = "Manage Cloud Servers",
+                    icon = Icons.Default.Tune,
+                    onClick = {
+                        showCloudSortDropdown = false
+                        onOpenCloudSettings()
+                    }
+                )
+            }
+        }
+
+        }
+    )
 
     if (showRenameActiveServerDialog) {
         var editServerName by remember(activeServer.id) { mutableStateOf(activeServer.name) }

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -43,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,10 +72,61 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.vinchord.player.data.local.GlassSurfaceStyle
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.vinylBouncyTouch
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+
+/**
+ * Screen-scoped live glass backdrop host.
+ *
+ * Captures [backdropContent] into a local Haze 2.3.0 [HazeState] and Kyant0 [LayerBackdrop]
+ * (with null locals inside [backdropContent] to prevent cyclic self-sampling), then exposes
+ * both live backdrops to [overlayContent] as a true sibling so every floating pill, circular
+ * button, and floating glass menu refracts scrolling content live in both Liquid Glass
+ * (Kyant0) and Frosted Glass (Haze) themes.
+ */
+@Composable
+fun RevampGlassBackdropHost(
+    modifier: Modifier = Modifier,
+    backdropContent: @Composable BoxScope.() -> Unit,
+    overlayContent: @Composable BoxScope.() -> Unit
+) {
+    val localHazeState = remember { HazeState() }
+    val localLiquidBackdrop = rememberLayerBackdrop()
+    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Sibling 1: Captured full-bleed scrollable screen content
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = localHazeState)
+                .then(if (isGlassmorphism) Modifier.layerBackdrop(localLiquidBackdrop) else Modifier)
+        ) {
+            CompositionLocalProvider(
+                LocalQuietGlassHazeState provides null,
+                LocalLiquidGlassBackdrop provides null
+            ) {
+                backdropContent()
+            }
+        }
+
+        // Sibling 2: Floating pills, circular orbs & popovers sampling live Haze / Kyant0 glass
+        CompositionLocalProvider(
+            LocalQuietGlassHazeState provides localHazeState,
+            LocalLiquidGlassBackdrop provides if (isGlassmorphism) localLiquidBackdrop else null
+        ) {
+            overlayContent()
+        }
+    }
+}
 
 /**
  * Option displayed inside the bouncy spring-expanding centered source pill
@@ -87,14 +142,13 @@ data class RevampSourceOption(
 
 /**
  * Pure floating transparent 2-row glass header (zero backdrop bar behind pills):
- * - Row 1: [<] Back orb · Centered [Title ⌄] floating glass pill (bouncy spring-expanding when
- *   [sourceOptions] is provided) · [🔍] Search orb (stretches smoothly across Row 1 while the
+ * - Row 1: [<] Back orb · Compact centered [Title ⌄] floating glass pill (bouncy spring-expanding
+ *   when [sourceOptions] is provided) · [🔍] Search orb (stretches smoothly across Row 1 while the
  *   centered title pill fades out).
  * - Row 2 (optional): [▶ Play] glass pill · [🔀 Shuffle] glass pill · [⋯] multi-function orb
  *   (1-tap opens floating glass menu; long-press triggers quick-cycle layout).
  *
- * Designed to float directly over full-bleed scrollable content so songs, covers, and settings
- * glide right underneath the glass pills.
+ * Follows both Kyant0 Liquid Glass (Glassmorphism) and Haze 2.3.0 Frosted Glass automatically.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -155,7 +209,7 @@ fun RevampSectionTopChrome(
             .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Row 1: Floating [<] Back · Centered [Title ⌄] pill · Stretching [🔍] Search pill
+        // Row 1: Floating [<] Back · Compact centered [Title ⌄] pill · Stretching [🔍] Search pill
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -166,9 +220,14 @@ fun RevampSectionTopChrome(
             val hasBack = onBack != null
             val leftSpace = if (hasBack) pillHeight + gap else 0.dp
             val rightSpace = if (showSearch) pillHeight + gap else 0.dp
-            // Keep title pill perfectly centered regardless of asymmetric side buttons
             val symmetricSideInset = maxOf(leftSpace, rightSpace)
-            val titleMaxWidth = (totalWidth - symmetricSideInset * 2).coerceAtLeast(140.dp)
+            // Keep title pill sleek & compact-medium (consistent across Favourites, Settings, Local Storage, Cloud)
+            val availableCenterWidth = (totalWidth - symmetricSideInset * 2).coerceAtLeast(136.dp)
+            val pillCapWidth = if (sourcePillExpanded) {
+                minOf(availableCenterWidth, 232.dp)
+            } else {
+                minOf(availableCenterWidth, 212.dp)
+            }
 
             // Left [<] Back orb (fades out gently as search stretches)
             if (hasBack) {
@@ -188,13 +247,13 @@ fun RevampSectionTopChrome(
                 }
             }
 
-            // Centered [Title ⌄] floating glass pill with bouncy spring expansion
+            // Compact centered [Title ⌄] floating glass pill with bouncy spring expansion
             val canExpandSource = sourceOptions.isNotEmpty()
             val canTapTitle = canExpandSource || onTitlePillClick != null
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .width(titleMaxWidth)
+                    .widthIn(min = 142.dp, max = pillCapWidth)
                     .graphicsLayer {
                         val fade = (1f - searchProgress * 1.65f).coerceIn(0f, 1f)
                         alpha = fade
@@ -206,10 +265,8 @@ fun RevampSectionTopChrome(
                 QuietGlassSurface(
                     shape = pillShape,
                     shadowElevation = if (sourcePillExpanded) 10.dp else 5.dp,
-                    glassMode = QuietGlassMode.FROSTED_BLUR,
                     contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .animateContentSize(
                             animationSpec = spring(
                                 dampingRatio = 0.62f,
@@ -225,10 +282,9 @@ fun RevampSectionTopChrome(
                         )
                         .clip(pillShape)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .height(pillHeight)
                                 .then(
                                     if (canTapTitle) {
@@ -247,7 +303,7 @@ fun RevampSectionTopChrome(
                                             }
                                     } else Modifier
                                 )
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = 18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -255,11 +311,10 @@ fun RevampSectionTopChrome(
                                 text = title,
                                 fontFamily = LocalVinylFontRoles.current.title,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.5.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f, fill = false)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             if (canExpandSource) {
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -285,7 +340,7 @@ fun RevampSectionTopChrome(
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .widthIn(min = 196.dp, max = pillCapWidth)
                                     .padding(bottom = 6.dp)
                             ) {
                                 HorizontalDivider(
@@ -353,7 +408,6 @@ fun RevampSectionTopChrome(
                     QuietGlassSurface(
                         shape = CircleShape,
                         shadowElevation = 5.dp,
-                        glassMode = QuietGlassMode.FROSTED_BLUR,
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .width(currentSearchWidth)
@@ -482,7 +536,6 @@ fun RevampSectionTopChrome(
                 QuietGlassSurface(
                     shape = CircleShape,
                     shadowElevation = 4.dp,
-                    glassMode = QuietGlassMode.FROSTED_BLUR,
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -521,7 +574,6 @@ fun RevampSectionTopChrome(
                 QuietGlassSurface(
                     shape = CircleShape,
                     shadowElevation = 4.dp,
-                    glassMode = QuietGlassMode.FROSTED_BLUR,
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -561,7 +613,6 @@ fun RevampSectionTopChrome(
                     QuietGlassSurface(
                         shape = CircleShape,
                         shadowElevation = 5.dp,
-                        glassMode = QuietGlassMode.FROSTED_BLUR,
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(pillHeight)

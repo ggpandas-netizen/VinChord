@@ -1,5 +1,13 @@
 [
   {
+    "versionCode": 362,
+    "versionName": "1.0.0-beta.50",
+    "channel": "beta",
+    "publishedAt": "2027-01-01",
+    "summary": "True live Kyant0 Liquid Glass & Haze 2.3.0 Frosted Glass across every floating pill, circular button, and panel; unified Cloud Storage UI; compact Playlists title pill with duplicate buttons removed; borderless hairline Settings with live glass pill; and jitter-free Distortion Wave transitions.",
+    "notes": "### What's New\n- **Live Kyant0 Liquid Glass & Haze Frosted Glass Everywhere:** Added `RevampGlassBackdropHost` across Library, Cloud, Playlists, Album Detail, and Settings so every floating pill, circular button (`VinylBackButton`, `VinylTopBarCircleButton`, `⋯`), and dropdown panel samples scrolling content live in both Liquid Glass (Kyant0) and Frosted Glass (Haze 2.3.0).\n- **Unified Cloud Storage UI:** Upgraded empty-state, server-list, and active-server Cloud views to the exact same floating `Cloud ⌄` pill header and layout as Local Storage.\n- **Cleaner Playlists Header:** Squeezed the `Favourites` / Playlist title pill to sleek compact-medium proportions matching all other tabs, upgraded its circular buttons to live glass, and removed duplicate Play/Shuffle buttons below the sleeve.\n- **Borderless Hairline Settings & Floating Glass Pill:** Replaced boxed Settings card borders with clean `0.75.dp` hairline separations across every Settings page inside and out, floating the Settings title pill over full-screen scroll.\n- **Butter-Smooth Distortion Wave:** Added a 1-frame layout settle (`withFrameNanos`) before launching the GPU wavefront and refined the hydrodynamic easing curve to eliminate frame-1 jitters switching to and from Settings."
+  },
+  {
     "versionCode": 361,
     "versionName": "1.0.0-beta.49",
     "channel": "beta",
