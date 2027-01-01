@@ -41,8 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.analytics.ListeningStatsSnapshot
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.VinChordSettings

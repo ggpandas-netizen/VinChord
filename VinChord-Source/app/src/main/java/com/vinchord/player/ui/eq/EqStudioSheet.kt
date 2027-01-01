@@ -9,8 +9,8 @@ import com.vinchord.player.ui.components.LocalQuietGlassHazeState
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.data.local.GlassSurfaceStyle
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.CompositionLocalProvider

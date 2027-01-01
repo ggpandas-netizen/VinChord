@@ -11,8 +11,8 @@ import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.components.LocalQuietGlassHazeState
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.CompositionLocalProvider
