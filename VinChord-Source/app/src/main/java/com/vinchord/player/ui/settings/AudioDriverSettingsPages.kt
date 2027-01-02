@@ -58,7 +58,6 @@ import com.vinchord.player.BuildConfig
 import com.vinchord.player.VinChordApplication
 import com.vinchord.player.audio.compatibility.DeviceCompatibilityManager
 import com.vinchord.player.audio.compatibility.UsbExclusiveCompatibilityTier
-import com.vinchord.player.audio.verification.DebugPcmTap
 import com.vinchord.player.audio.driver.AudioDriverProfile
 import com.vinchord.player.audio.driver.AudioOutputDriver
 import com.vinchord.player.audio.driver.DriverSampleRateMode
@@ -337,8 +336,6 @@ fun OutputDriverSettingsPage(
     val hostProfile = remember(appContainer) { appContainer?.deviceCompatibilityManager?.currentHostProfile() }
     var rebootBlocks by remember(safetyGuard) { mutableStateOf(safetyGuard?.getRebootBlocks().orEmpty()) }
     var copiedReportNotice by remember { mutableStateOf(false) }
-    var pcmTapState by remember { mutableStateOf(DebugPcmTap.snapshot()) }
-    var copiedTapCmdNotice by remember { mutableStateOf(false) }
     val activeDac = appContainer?.usbDacManager?.discoveredDac?.value
     val activeDacVidPid = activeDac?.let { DeviceCompatibilityManager.formatDacKey(it.vendorId, it.productId) }
     val compatEval = remember(safetyGuard, hostProfile, activeDacVidPid, rebootBlocks) {
@@ -601,58 +598,6 @@ fun OutputDriverSettingsPage(
                         }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
                     ) {
                         Text(if (copiedReportNotice) "Copied Report ✓" else "Copy Compatibility Report")
-                    }
-                }
-            }
-        }
-    }
-
-    // Debug PCM Tap for external bit-for-bit ffmpeg / cmp verification
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DriverToggleRow(
-                title = "Debug PCM Output Tap (Verification)",
-                subtitle = "Dumps raw PCM bytes handed to AudioTrack/USB (capped at 64 MB) to verify bit-for-bit integrity with ffmpeg and cmp.",
-                checked = pcmTapState.enabled,
-                onCheckedChange = { enabled ->
-                    pcmTapState = DebugPcmTap.setEnabled(enabled)
-                    copiedTapCmdNotice = false
-                }
-            )
-            if (pcmTapState.activeFileName.isNotEmpty()) {
-                val kb = (pcmTapState.bytesCaptured / 1024L).coerceAtLeast(0L)
-                Text(
-                    text = "Capture: ${pcmTapState.activeFileName} (${kb} KB · ${pcmTapState.ffmpegFormat})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (pcmTapState.verifyCommand.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("PCM Verify Command", pcmTapState.verifyCommand))
-                                copiedTapCmdNotice = true
-                            }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
-                        ) {
-                            Text(if (copiedTapCmdNotice) "Copied Command ✓" else "Copy ffmpeg + cmp Cmd")
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            DebugPcmTap.clearCaptures()
-                            pcmTapState = DebugPcmTap.snapshot()
-                            copiedTapCmdNotice = false
-                        }, modifier = Modifier.vinylBouncyTouch(pressedScale = 0.94f)
-                    ) {
-                        Text("Clear")
                     }
                 }
             }
