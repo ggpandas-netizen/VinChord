@@ -294,10 +294,10 @@ internal fun OpenPlatterStage(
                     val kAng = if (armMode == TonearmMode.TRACKING && latestScratching) 180f else 52f
                     val dAng = if (armMode == TonearmMode.TRACKING && latestScratching) 24f else 13.4f
                     // Subtle organic groove eccentricity micro-sway when tracking a spinning vinyl record
-                    val grooveMicroSway = if (armMode == TonearmMode.TRACKING && latestPlay && !latestScratching) {
+                    val grooveMicroSway = if (armMode == TonearmMode.TRACKING && latestPlayWhenReady && !latestScratching) {
                         kotlin.math.sin((nowNs / 1_000_000_000.0) * 3.49).toFloat() * 0.18f
                     } else 0f
-                    targetAng += grooveMicroSway
+                    desiredDeg += grooveMicroSway
                     val accel = (desiredDeg - armAngleDeg) * kAng - armAngVelDeg * dAng
                     armAngVelDeg += accel * dt
                     armAngleDeg += armAngVelDeg * dt
