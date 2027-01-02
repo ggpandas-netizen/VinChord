@@ -224,6 +224,7 @@ import com.vinchord.player.ui.components.QuietGlassNavRail
 import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import androidx.compose.animation.animateColorAsState
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.LocalVinylBackdropAccent
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 import com.vinchord.player.ui.theme.VinylAccent
 import com.vinchord.player.ui.theme.rememberVinylAdaptiveLayout
@@ -231,6 +232,7 @@ import android.content.ContextWrapper
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.vinchord.player.ui.theme.VinylFoldPosture
+import androidx.compose.animation.core.spring
 
 
 @Composable
@@ -849,7 +851,8 @@ fun VinChordApp(
                 CompositionLocalProvider(
                     LocalVinylAdaptiveLayout provides adaptiveLayout,
                     LocalVinylRailStartInset provides animatedRailStartPad.coerceAtLeast(0.dp),
-                    LocalVinylDynamicAccent provides monochromeAccent
+                    LocalVinylDynamicAccent provides monochromeAccent,
+                    LocalVinylBackdropAccent provides globalDynamicAccent
                 ) {
                 val transition = rememberPlayerTransition(screenHeightPx)
                 val isInteractiveMotionActive by remember {
@@ -925,12 +928,17 @@ fun VinChordApp(
                 }
                 val lyricsAnimJob = remember { arrayOfNulls<Job>(1) }
                 fun openLyrics() {
+                    val wasHidden = !showLyricsOverlay && lyricsProgress.value <= 0.01f
                     showLyricsOverlay = true
                     lyricsAnimJob[0]?.cancel()
                     lyricsAnimJob[0] = scope.launch {
+                        if (wasHidden) {
+                            // Let LyricsScreen complete initial composition & layout before frame 0 of the slide
+                            withFrameNanos { }
+                        }
                         lyricsProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
+                            animationSpec = if (settings.reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 420f),
                             initialVelocity = lyricsProgress.velocity
                         )
                     }
@@ -940,7 +948,7 @@ fun VinChordApp(
                     lyricsAnimJob[0] = scope.launch {
                         lyricsProgress.animateTo(
                             targetValue = 0f,
-                            animationSpec = if (settings.reducedMotion) Motion.reduced() else Motion.sheet(),
+                            animationSpec = if (settings.reducedMotion) Motion.reduced() else spring(dampingRatio = 1f, stiffness = 460f),
                             initialVelocity = initialVelocity.coerceIn(-6.5f, 6.5f)
                         )
                         showLyricsOverlay = false
@@ -2480,8 +2488,7 @@ fun VinChordApp(
                                         .graphicsLayer {
                                             val p = lyricsProgress.value.coerceIn(0f, 1f)
                                             translationY = size.height * (1f - p)
-                                            alpha = (0.35f + 0.65f * p).coerceIn(0f, 1f)
-                                            shadowElevation = if (p > 0.01f && p < 0.99f) 28.dp.toPx() else 0f
+                                            alpha = (p * 1.55f).coerceIn(0f, 1f)
                                         }
                                         .pointerInput(Unit) {
                                             awaitPointerEventScope {

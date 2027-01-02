@@ -1,5 +1,26 @@
 [
   {
+    "versionName": "1.0.0-beta.66",
+    "versionCode": 378,
+    "date": "2027-01-02",
+    "title": "Zero-Overhead Songs Grid & List Scrolling (Tap-Time Cover Coordinates)",
+    "notes": "### Library Scroll Smoothness Parity with Artists Grid\n- **Eliminated Per-Frame Tile Position Tracking**: Removed `.onGloballyPositioned` from every Songs grid tile in `LibraryScreen.kt` and replaced it with a single parent grid anchor plus on-demand `gridState.layoutInfo` coordinate lookup strictly at tap/long-press time\u2014preserving the flying-cover opening animation (`songBridge`) with zero scroll-time layout callbacks.\n- **Removed Per-Item Scroll Animations**: Removed `.vinylViewWaveIn` from Songs grid tiles and list rows, removed `.animateItem` placement trackers from the Songs list, and removed per-row `.vinylBouncyTouch` coroutine allocations from `TrackRowItem` overflow buttons."
+  },
+  {
+    "versionName": "1.0.0-beta.65",
+    "versionCode": 377,
+    "date": "2027-01-02",
+    "title": "Native Multi-Screen & Landscape Scaling + Smooth 120 Hz Lyrics PushPop Overlay",
+    "notes": "### Responsive Multi-Screen & Landscape Polish\n- **Dynamic Viewport Scaling (Phone, Landscape, Flip Cover & Tablet)**: Replaced fixed vinyl stage scale factors with `BoxWithConstraints`-computed fit scaling in `PlayerScreen`, added `displayCutoutPadding()` across landscape Player, Dual-Pane Lyrics, and Navigation Rail, and added compact height adaptation + scroll safety nets so zero controls squeeze or clip on short landscape screens.\n- **Sharp Artwork on Tablets & Big Screens**: Upgraded `adaptiveGridArtBucket(columns, screenWidthDp)` to compute actual tile dp width so large tablets and wide grids decode crisp 320\u2013720 px artwork instead of upscaling 160 px thumbnails.\n- **Seamless Dual-Pane Lyrics Backdrop**: Brought the feathered 2-panel song-accent blur to landscape & tablet Dual-Pane Lyrics.\n### Smooth Lyrics PushPopOverlayLayer\n- **Zero-Allocation 120 Hz Transitions**: Cached the edge-shadow `Brush` in `PushPopOverlayLayer`, clamped progress to `0..1` to eliminate edge overshoot gaps, waited one frame after mount before launching the critically damped spring (no frame-0 composition stutter), removed `shadowElevation` outline rebuilds on portrait Lyrics, and removed the opaque background box seam on landscape Lyrics."
+  },
+  {
+    "versionName": "1.0.0-beta.64",
+    "versionCode": 376,
+    "date": "2027-01-02",
+    "title": "Song-Accent 2-Panel Backdrops, Seamless Lyrics Blur, Uniform Nav Orbs & Neutral Player Glass",
+    "notes": "### Visual & Glass Polish\n- **Song-Accent 2-Panel Blur Everywhere**: Added `LocalVinylBackdropAccent` so the song-reactive 2-panel ambient blur stays active across Home, Library, Settings, Profile, Player, and Lyrics while buttons, navbar, mini-player, and controls remain crisp monochrome.\n- **Fixed Sharp Horizontal Panel Line on Lyrics**: Added a smooth bottom feather fade to the Lyrics 2-panel radial glow backdrop so it dissolves seamlessly into the stage background.\n- **Uniform Floating Nav Orbs**: Removed the metaball link bridge between expanded nav orbs and normalized orb diameter (`58.dp`) and stagger math so every orb has identical size and spacing.\n- **Unified Neutral Player Glass Buttons**: Matched Previous, Play/Pause, and Next glass surfaces to the neutral glass shade of the Heart, Output Device, and Menu pills with zero accent tinting on glass surfaces."
+  },
+  {
     "versionName": "1.0.0-beta.63",
     "versionCode": 375,
     "date": "2027-01-02",

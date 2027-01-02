@@ -50,6 +50,7 @@ val VinylCharcoal = Color(0xFF161513)
 val VinylMuted = Color(0xFF68645C)
 val VinylAccent = Color(0xFFB8533B)
 val LocalVinylDynamicAccent = androidx.compose.runtime.compositionLocalOf { VinylAccent }
+val LocalVinylBackdropAccent = androidx.compose.runtime.compositionLocalOf { VinylAccent }
 val VinylLyricsBlack = Color(0xFF0B0B0C)
 
 // Greyish-Black Matte Dark palette (~12% luminance headroom so deep floating shadows remain clearly visible)

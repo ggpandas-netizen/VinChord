@@ -201,6 +201,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import com.vinchord.player.ui.components.rememberAppleFling
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.runtime.withFrameNanos
 
 private enum class InfoPillMode {
     QUALITY,
@@ -536,16 +539,20 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(0.46f)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                scaleX = 0.56f
-                                scaleY = 0.56f
-                            },
+                            .fillMaxHeight(),
                         contentAlignment = Alignment.Center
                     ) {
+                        val fitScale = (minOf(maxWidth.value, maxHeight.value) / 290f).coerceIn(0.44f, 0.72f)
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = fitScale
+                                scaleY = fitScale
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
                         PhysicalVinylStage(
                             trackId = track?.id,
                             sleeveArtworkUri = track?.displaySleeveUri.orEmpty(),
@@ -576,6 +583,7 @@ fun PlayerScreen(
                             sleeveFlightProgress = sleeveFlightProgress,
                             sleeveVisible = sleeveVisible
                         )
+                        }
                     }
                     Column(
                         modifier = Modifier
@@ -1507,28 +1515,40 @@ fun PlayerScreen(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = if (playerAdaptive.isShortLandscape) 8.dp else 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        .displayCutoutPadding()
+                        .padding(
+                            horizontal = if (playerAdaptive.isShortLandscape) 16.dp else 28.dp,
+                            vertical = if (playerAdaptive.isShortLandscape) 6.dp else 18.dp
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(if (playerAdaptive.isShortLandscape) 16.dp else 28.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // LEFT PANE: Physical Vinyl Stage (+ Title/Badges & Transport on Tall Tablets/Foldables)
                     Column(
                         modifier = Modifier
-                            .weight(0.50f)
+                            .weight(if (playerAdaptive.isShortLandscape) 0.46f else 0.50f)
                             .fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .graphicsLayer {
-                                    val sc = if (playerAdaptive.isShortLandscape) 0.78f else 0.94f
-                                    scaleX = sc
-                                    scaleY = sc
-                                },
+                                .then(if (playerAdaptive.isShortLandscape) Modifier.fillMaxHeight() else Modifier.weight(1f, fill = false)),
                             contentAlignment = Alignment.Center
                         ) {
+                            val stageScale = if (playerAdaptive.isShortLandscape) {
+                                (minOf(maxWidth.value, maxHeight.value) / 310f).coerceIn(0.56f, 0.96f)
+                            } else {
+                                (minOf(maxWidth.value, maxHeight.value) / 340f).coerceIn(0.72f, 1.08f)
+                            }
+                            Box(
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = stageScale
+                                    scaleY = stageScale
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
                             PhysicalVinylStage(
                                 trackId = track?.id,
                                 sleeveArtworkUri = track?.displaySleeveUri.orEmpty(),
@@ -1559,6 +1579,7 @@ fun PlayerScreen(
                                 sleeveFlightProgress = sleeveFlightProgress,
                                 sleeveVisible = sleeveVisible
                             )
+                            }
                         }
                         if (!playerAdaptive.isShortLandscape && track != null) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1752,36 +1773,42 @@ fun PlayerScreen(
                         val overlayProgress = remember { Animatable(if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f) }
                         LaunchedEffect(rightPane, settings.reducedMotion) {
                             val target = if (rightPane != LandscapeRightPane.CONTROLS) 1f else 0f
+                            if (target > 0.5f && overlayProgress.value <= 0.01f) {
+                                withFrameNanos { }
+                            }
                             overlayProgress.animateTo(
                                 targetValue = target,
-                                animationSpec = if (settings.reducedMotion) Motion.reduced<Float>() else Motion.sheet<Float>()
+                                animationSpec = if (settings.reducedMotion) Motion.reduced<Float>() else spring(dampingRatio = 1f, stiffness = 440f)
                             )
                         }
                         val showOverlayPane by remember {
                             derivedStateOf { rightPane != LandscapeRightPane.CONTROLS || overlayProgress.value > 0.005f }
                         }
+                        val ultraShortLand = playerAdaptive.heightDp < 395
 
                         Box(
                             modifier = Modifier
-                                .weight(0.52f)
+                                .weight(0.54f)
                                 .fillMaxHeight()
-                                .padding(end = 8.dp)
+                                .padding(end = 4.dp)
                                 .clipToBounds()
                         ) {
-                            // Base layer: Playback Controls with smooth -30% parallax push when Lyrics/Up Next slides in
+                            // Base layer: Playback Controls with smooth parallax push & clean fade-out so zero text bleeds behind Lyrics/Up Next
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
                                         val p = overlayProgress.value.coerceIn(0f, 1f)
-                                        translationX = -size.width * 0.30f * p
-                                        alpha = 1f - (p * 0.22f)
+                                        translationX = -size.width * 0.24f * p
+                                        alpha = (1f - p * 1.45f).coerceIn(0f, 1f)
                                     }
                             ) {
 
-                                    // Flush, borderless Playback Controls (Lyrics button pulled down to bottom action row; 3-dot menu eliminated!)
+                                    // Flush, borderless Playback Controls with scroll safety net for ultra-short landscape heights
                                     Column(
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState()),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
                                     ) {
@@ -1836,7 +1863,7 @@ fun PlayerScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(48.dp),
+                                                .height(if (ultraShortLand) 34.dp else 44.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (currentLyricLine.isNotBlank() || parsedLyrics.lines.isNotEmpty()) {
@@ -1888,8 +1915,8 @@ fun PlayerScreen(
                                                 isPlaying = playbackState.playWhenReady,
                                                 accentColor = landAccent,
                                                 onClick = onTogglePlayPause,
-                                                buttonSize = 52.dp,
-                                                iconSize = 24.dp,
+                                                buttonSize = if (ultraShortLand) 46.dp else 52.dp,
+                                                iconSize = if (ultraShortLand) 21.dp else 24.dp,
                                                 reducedMotion = settings.reducedMotion
                                             )
                                             IconButton(onClick = onNext, modifier = Modifier.size(40.dp).vinylBouncyTouch(pressedScale = 0.88f)) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = landSkipTint, modifier = Modifier.size(26.dp)) }
@@ -1948,9 +1975,7 @@ fun PlayerScreen(
                                     modifier = Modifier.fillMaxSize()
                                 ) {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.background)
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
                                         if (lastOverlayPane == LandscapeRightPane.LYRICS) {
 

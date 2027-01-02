@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawWithCache
 
 /**
  * Reusable Apple-style horizontal push/pop overlay wrapper:
@@ -51,23 +52,27 @@ fun PushPopOverlayLayer(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                val rawP = progressProvider().coerceIn(-0.08f, 1.08f)
-                translationX = size.width * (1f - rawP)
-            }
-            .drawBehind {
                 val p = progressProvider().coerceIn(0f, 1f)
-                if (p > 0.005f && p < 0.999f) {
-                    val shadowWidth = 24.dp.toPx()
-                    val edgeAlpha = 0.20f * p
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = edgeAlpha)),
-                            startX = -shadowWidth,
-                            endX = 0f
-                        ),
-                        topLeft = Offset(-shadowWidth, 0f),
-                        size = Size(shadowWidth, size.height)
-                    )
+                translationX = size.width * (1f - p)
+                alpha = (p * 1.45f).coerceIn(0f, 1f)
+            }
+            .drawWithCache {
+                val shadowWidth = 22.dp.toPx()
+                val shadowBrush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.18f)),
+                    startX = -shadowWidth,
+                    endX = 0f
+                )
+                onDrawBehind {
+                    val p = progressProvider().coerceIn(0f, 1f)
+                    if (p > 0.01f && p < 0.995f) {
+                        drawRect(
+                            brush = shadowBrush,
+                            topLeft = Offset(-shadowWidth, 0f),
+                            size = Size(shadowWidth, size.height),
+                            alpha = p
+                        )
+                    }
                 }
             }
     ) {
