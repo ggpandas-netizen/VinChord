@@ -104,6 +104,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1601,8 +1603,11 @@ fun LibraryScreen(
 
         if (showArtistOverviewScroll) {
             val artistCtx = LocalContext.current
-            val overviewArtistBucket = activeArtistFilter?.let { key ->
-                artistBuckets.firstOrNull { it.normalizedKey == key }
+            val overviewArtistBucket = remember(activeArtistFilter, canonicalArtists) {
+                activeArtistFilter?.let { name ->
+                    val key = ArtistMetadataParser.normalizeKey(name)
+                    canonicalArtists.firstOrNull { it.normalizedKey == key }
+                }
             }
             val overviewArtistArtwork = overviewArtistBucket?.let { artistArtworks[it.normalizedKey] }
             val overviewArtistProfile = overviewArtistBucket?.let { artistProfiles[it.normalizedKey] }
