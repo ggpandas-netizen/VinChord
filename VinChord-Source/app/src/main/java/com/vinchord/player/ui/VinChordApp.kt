@@ -1339,16 +1339,14 @@ fun VinChordApp(
                                     }
                                     .then(
                                         if (settings.glassSurfaceStyle == GlassSurfaceStyle.FROSTED &&
-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                            !isPlayerOpen && !isLyricsVisible
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                                         ) {
                                             Modifier.hazeSource(state = quietGlassHazeState)
                                         } else Modifier
                                     )
                                     .then(
                                         if (settings.glassSurfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                            !isPlayerOpen && !isLyricsVisible
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                                         ) {
                                             Modifier.layerBackdrop(liquidGlassBackdrop)
                                         } else Modifier

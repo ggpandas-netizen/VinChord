@@ -104,6 +104,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,6 +148,7 @@ import com.vinchord.player.ui.components.AddToPlaylistDialog
 import com.vinchord.player.ui.components.TrackDeleteConfirmDialog
 import com.vinchord.player.ui.components.TrackHoldMenuDialog
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.components.LocalQuietGlassInteractiveMotion
 import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.RevampGlassBackdropHost
 import com.vinchord.player.ui.components.RevampSourceOption
@@ -775,7 +778,7 @@ fun LibraryScreen(
     var sourcePillAnchorCenter by remember { mutableStateOf<Offset?>(null) }
     var overflowAnchorBounds by remember { mutableStateOf<Rect?>(null) }
 
-    val libraryHeaderBlock: @Composable (LibraryRootCategory?) -> Unit = { activeRootCategory ->
+    val libraryHeaderBlock: @Composable (LibraryRootCategory?, Boolean) -> Unit = { activeRootCategory, useSeamlessHeroBackdrop ->
         val headerAdaptive = LocalVinylAdaptiveLayout.current
         val headerTitle = activeFilterTitle ?: when (activeRootCategory) {
             LibraryRootCategory.LOCAL_STORAGE -> localFolderLabel
@@ -1007,7 +1010,41 @@ fun LibraryScreen(
                             }
                         }
 
-                        Box(
+                        if (useSeamlessHeroBackdrop) {
+                            Spacer(modifier = Modifier.height(312.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = VinylPageHeaderSpec.HorizontalPadding, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(VinylPageHeaderSpec.ActionGap)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = heroDisplayName,
+                                        fontFamily = LocalVinylFontRoles.current.title,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 28.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    Text(
+                                        text = countLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                VinylTopBarCircleButton(
+                                    onClick = { showOverflowMenu = true },
+                                    icon = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = "Sort and view options",
+                                    modifier = Modifier.onGloballyPositioned { coords -> overflowAnchorBounds = coords.boundsInRoot() }
+                                )
+                            }
+                        } else Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(390.dp)
@@ -1565,12 +1602,59 @@ fun LibraryScreen(
         }
 
         if (showArtistOverviewScroll) {
+            val artistCtx = LocalContext.current
+            val overviewArtistBucket = remember(activeArtistFilter, canonicalArtists) {
+                activeArtistFilter?.let { name ->
+                    val key = ArtistMetadataParser.normalizeKey(name)
+                    canonicalArtists.firstOrNull { it.normalizedKey == key }
+                }
+            }
+            val overviewArtistArtwork = overviewArtistBucket?.let { artistArtworks[it.normalizedKey] }
+            val overviewArtistProfile = overviewArtistBucket?.let { artistProfiles[it.normalizedKey] }
+            val overviewBackdropUri = remember(overviewArtistArtwork) {
+                ArtistEnrichmentRepository.resolveBackdropUri(artistCtx, overviewArtistArtwork)
+            }
+            val overviewDisplayName = overviewArtistProfile?.displayName?.ifBlank { overviewArtistBucket?.name.orEmpty() }
+                ?: overviewArtistBucket?.name
+                ?: activeFilterTitle.orEmpty()
             ArtistLandingPageScrollView(
                 artistKey = activeArtistFilter.orEmpty(),
                 songs = displayedTracks,
                 currentTrackId = currentTrackId,
                 isPlaying = isPlaying,
-                headerContent = { libraryHeaderBlock(activeRootCategory) },
+                headerContent = { libraryHeaderBlock(activeRootCategory, true) },
+                heroBackdropUri = overviewBackdropUri,
+                heroDisplayName = overviewDisplayName,
+                overlayTopChrome = {
+                    RevampSectionTopChrome(
+                        title = overviewDisplayName,
+                        onBack = {
+                            if (artistShowAllSongs) {
+                                artistShowAllSongs = false
+                            } else {
+                                filteredSubset = null
+                                activeFilterTitle = null
+                                activeArtistFilter = null
+                            }
+                        },
+                        showSearch = true,
+                        searchExpanded = searchExpanded,
+                        searchQuery = searchQuery,
+                        searchPlaceholder = "Find in $overviewDisplayName...",
+                        onExpandSearch = { searchExpanded = true },
+                        onCollapseSearch = {
+                            searchExpanded = false
+                            searchQuery = ""
+                        },
+                        onQueryChange = { searchQuery = it },
+                        showActionRow = false,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(4f)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp)
+                    )
+                },
                 onPlaySongs = { list, idx -> onPlayTracks(list, idx) },
                 onHoldTrack = { track ->
                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1603,6 +1687,17 @@ fun LibraryScreen(
         } else {
             0.dp
         }
+        val isLibraryScrolling by remember {
+            derivedStateOf {
+                songsListState.isScrollInProgress ||
+                    albumsListState.isScrollInProgress ||
+                    artistsListState.isScrollInProgress ||
+                    genresListState.isScrollInProgress ||
+                    foldersListState.isScrollInProgress ||
+                    gridState.isScrollInProgress
+            }
+        }
+        CompositionLocalProvider(LocalQuietGlassInteractiveMotion provides isLibraryScrolling) {
         RevampGlassBackdropHost(
             modifier = Modifier
                 .fillMaxSize()
@@ -2292,15 +2387,10 @@ fun LibraryScreen(
                                                 ) { idx ->
                                                     val track = (if (usePagedList) pagedTracks[idx] else displayedTracks.getOrNull(idx)) ?: return@items
                                                     val songBridge = LocalSongBridgeController.current
-                                                    var tileBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                                                    val tileCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .animateItem(
-                                                                fadeInSpec = tween(220, easing = FastOutSlowInEasing),
-                                                                placementSpec = Motion.viewModeSpring(),
-                                                                fadeOutSpec = tween(150, easing = FastOutSlowInEasing)
-                                                            )
                                                             .combinedClickable(
                                                                 interactionSource = remember { MutableInteractionSource() },
                                                                 indication = null,
@@ -2313,7 +2403,8 @@ fun LibraryScreen(
                                                                         if (track.displaySleeveUri.isNotBlank()) {
                                                                             prefetchVinylArt(hubContext, listOf(track.displaySleeveUri), VinylArtBucket.HERO_720)
                                                                         }
-                                                                        songBridge?.prime(track.displaySleeveUri, tileBounds, artCorner.value)
+                                                                        val bounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                                                                        songBridge?.prime(track.displaySleeveUri, bounds, artCorner.value)
                                                                         val playIdx = if (usePagedList) {
                                                                             displayedTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx
                                                                         } else idx
@@ -2322,40 +2413,49 @@ fun LibraryScreen(
                                                                 },
                                                                 onLongClick = {
                                                                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    enterSelectionMode(track.id, tileBounds?.center)
+                                                                    val bounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                                                                    enterSelectionMode(track.id, bounds?.center)
                                                                 }
                                                             )
                                                     ) {
                                                         val tileSelected = multiSelectActive && (track.id in selectedTrackIds)
                                                         val tileAccent = LocalVinylDynamicAccent.current
-                                                        val tileScale by animateFloatAsState(
-                                                            targetValue = if (tileSelected) 0.955f else 1f,
-                                                            animationSpec = Motion.selectionPopSpring(),
-                                                            label = "gridSelectScale"
-                                                        )
-                                                        val tileAlpha by animateFloatAsState(
-                                                            targetValue = if (multiSelectActive && !tileSelected) 0.68f else 1f,
-                                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                                            label = "gridSelectAlpha"
-                                                        )
+                                                        val tileScale = if (multiSelectActive) {
+                                                            animateFloatAsState(
+                                                                targetValue = if (tileSelected) 0.955f else 1f,
+                                                                animationSpec = Motion.selectionPopSpring(),
+                                                                label = "gridSelectScale"
+                                                            ).value
+                                                        } else 1f
+                                                        val tileAlpha = if (multiSelectActive) {
+                                                            animateFloatAsState(
+                                                                targetValue = if (!tileSelected) 0.68f else 1f,
+                                                                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                                                label = "gridSelectAlpha"
+                                                            ).value
+                                                        } else 1f
                                                         Box(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .aspectRatio(1f)
-                                                                .vinylViewWaveIn(idx, targetFamily, reducedMotion = reducedMotion)
-                                                                .vinylSelectionRipple(
-                                                                    itemBounds = tileBounds,
-                                                                    originCenter = selectionOriginCenter,
-                                                                    rippleEpoch = selectionRippleEpoch,
-                                                                    reducedMotion = reducedMotion
+                                                                .then(
+                                                                    if (multiSelectActive) {
+                                                                        Modifier
+                                                                            .vinylSelectionRipple(
+                                                                                itemBounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(),
+                                                                                originCenter = selectionOriginCenter,
+                                                                                rippleEpoch = selectionRippleEpoch,
+                                                                                reducedMotion = reducedMotion
+                                                                            )
+                                                                            .graphicsLayer {
+                                                                                scaleX = tileScale
+                                                                                scaleY = tileScale
+                                                                                alpha = tileAlpha
+                                                                            }
+                                                                    } else Modifier
                                                                 )
-                                                                .graphicsLayer {
-                                                                    scaleX = tileScale
-                                                                    scaleY = tileScale
-                                                                    alpha = tileAlpha
-                                                                }
                                                                 .onGloballyPositioned { coords ->
-                                                                    if (coords.isAttached) tileBounds = coords.boundsInRoot()
+                                                                    if (coords.isAttached) tileCoordsRef[0] = coords
                                                                 }
                                                                 .then(
                                                                     if (!isArtTileWall) {
@@ -2633,13 +2733,7 @@ fun LibraryScreen(
                                                             deleteConfirmTracks = listOf(track)
                                                         },
                                                         modifier = Modifier
-                                                            .padding(start = 14.dp, end = 14.dp)
-                                                            .vinylViewWaveIn(idx, targetMode, reducedMotion = reducedMotion)
-                                                            .animateItem(
-                                                                fadeInSpec = null,
-                                                                placementSpec = Motion.snappy(),
-                                                                fadeOutSpec = null
-                                                            ),
+                                                            .padding(start = 14.dp, end = 14.dp),
                                                         artModifier = Modifier
                                                     )
                                                 }
@@ -2687,7 +2781,7 @@ fun LibraryScreen(
                             alpha = (1f - localSpotlightProgress * 1.45f).coerceIn(0f, 1f)
                         }
                 ) {
-                    libraryHeaderBlock(activeRootCategory)
+                    libraryHeaderBlock(activeRootCategory, false)
                 }
             }
 
@@ -2832,6 +2926,7 @@ fun LibraryScreen(
         }
             }
         )
+        }
         }
         }
         }
@@ -3033,39 +3128,50 @@ private fun TrackRowItem(
     var menuExpanded by remember { mutableStateOf(false) }
     val rowContext = LocalContext.current
     val songBridge = LocalSongBridgeController.current
-    var thumbBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+    val thumbCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
 
     val rowAccent = LocalVinylDynamicAccent.current
     val rowSelected = multiSelectActive && isSelected
-    val rowScale by animateFloatAsState(
-        targetValue = if (rowSelected) 0.97f else 1f,
-        animationSpec = Motion.selectionPopSpring(),
-        label = "rowSelectScale"
-    )
-    val rowAlpha by animateFloatAsState(
-        targetValue = if (multiSelectActive && !rowSelected) 0.68f else 1f,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "rowSelectAlpha"
-    )
-    val checkScale by animateFloatAsState(
-        targetValue = if (rowSelected) 1f else if (multiSelectActive) 0.88f else 0.6f,
-        animationSpec = Motion.selectionPopSpring(),
-        label = "rowCheckScale"
-    )
+    val rowScale = if (multiSelectActive) {
+        animateFloatAsState(
+            targetValue = if (rowSelected) 0.97f else 1f,
+            animationSpec = Motion.selectionPopSpring(),
+            label = "rowSelectScale"
+        ).value
+    } else 1f
+    val rowAlpha = if (multiSelectActive) {
+        animateFloatAsState(
+            targetValue = if (!rowSelected) 0.68f else 1f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+            label = "rowSelectAlpha"
+        ).value
+    } else 1f
+    val checkScale = if (multiSelectActive) {
+        animateFloatAsState(
+            targetValue = if (rowSelected) 1f else 0.88f,
+            animationSpec = Motion.selectionPopSpring(),
+            label = "rowCheckScale"
+        ).value
+    } else 0.6f
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .vinylSelectionRipple(
-                itemBounds = thumbBounds,
-                originCenter = selectionOriginCenter,
-                rippleEpoch = selectionRippleEpoch,
-                reducedMotion = reducedMotion
+            .then(
+                if (multiSelectActive) {
+                    Modifier
+                        .vinylSelectionRipple(
+                            itemBounds = thumbCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(),
+                            originCenter = selectionOriginCenter,
+                            rippleEpoch = selectionRippleEpoch,
+                            reducedMotion = reducedMotion
+                        )
+                        .graphicsLayer {
+                            scaleX = rowScale
+                            scaleY = rowScale
+                            alpha = rowAlpha
+                        }
+                } else Modifier
             )
-            .graphicsLayer {
-                scaleX = rowScale
-                scaleY = rowScale
-                alpha = rowAlpha
-            }
             .clip(RoundedCornerShape(14.dp))
             .then(
                 if (rowSelected) {
@@ -3076,20 +3182,21 @@ private fun TrackRowItem(
                     Modifier
                 }
             )
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 onClick = {
                     if (!multiSelectActive) {
                         if (track.displaySleeveUri.isNotBlank()) {
                             prefetchVinylArt(rowContext, listOf(track.displaySleeveUri), VinylArtBucket.HERO_720)
                         }
-                        songBridge?.prime(track.displaySleeveUri, thumbBounds, 6f)
+                        val bounds = thumbCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                        songBridge?.prime(track.displaySleeveUri, bounds, 6f)
                     }
                     onClick()
                 },
                 onLongClick = {
                     if (onLongClickWithCenter != null) {
-                        onLongClickWithCenter(thumbBounds?.center)
+                        val bounds = thumbCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                        onLongClickWithCenter(bounds?.center)
                     } else {
                         onLongClick()
                     }
@@ -3105,7 +3212,7 @@ private fun TrackRowItem(
             isCurrentTrack = isPlayingThis && !multiSelectActive,
             isPlaying = isPlaybackActive,
             modifier = artModifier.onGloballyPositioned { coords ->
-                if (coords.isAttached) thumbBounds = coords.boundsInRoot()
+                if (coords.isAttached) thumbCoordsRef[0] = coords
             }
         )
         Spacer(modifier = Modifier.width(12.dp))

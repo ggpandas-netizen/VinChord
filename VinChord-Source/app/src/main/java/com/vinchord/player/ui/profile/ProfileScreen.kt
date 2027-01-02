@@ -89,8 +89,7 @@ fun ProfileScreen(
             LazyColumn(
                 flingBehavior = rememberAppleFling(),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .appleBouncyOverscroll(),
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,

@@ -6,6 +6,7 @@ import com.vinchord.player.ui.theme.VinylSleeveCornerRadius
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -160,71 +162,56 @@ fun UnifiedAlbumDetailScreen(
         contentColor = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.fillMaxSize()
     ) {
-        RevampGlassBackdropHost(
+        val albumListState = rememberLazyListState()
+        EditorialHeroScrollContainer(
+            listState = albumListState,
+            heroArtworkUri = artworkUri,
+            heroContentDescription = albumTitle,
+            heroAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = railStartInset),
-            backdropContent = {
+            heroFallbackContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.24f),
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    surfaceBg
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = accent.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .padding(top = 156.dp)
+                            .size(76.dp)
+                    )
+                }
+            },
+            scrollingContent = {
             LazyColumn(
+                state = albumListState,
                 flingBehavior = rememberAppleFling(),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .appleBouncyOverscroll(),
                 contentPadding = PaddingValues(top = 0.dp, bottom = 165.dp)
             ) {
-                // Full-bleed Album Cover directly underneath the floating Album Name pill
+                // Seamless showcase window over the live blurring hero backdrop
                 item(key = "album_hero") {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(390.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (artworkUri.isNotBlank()) {
-                                AsyncImage(
-                                    model = rememberVinylArtRequest(artworkUri, VinylArtBucket.HERO_720, VinylArtBucket.GRID_320),
-                                    contentDescription = albumTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(120.dp)
-                                        .align(Alignment.TopCenter)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                0.0f to Color.Black.copy(alpha = 0.50f),
-                                                0.55f to Color.Black.copy(alpha = 0.18f),
-                                                1.0f to Color.Transparent
-                                            )
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                0.0f to Color.Transparent,
-                                                0.52f to Color.Transparent,
-                                                0.78f to surfaceBg.copy(alpha = 0.72f),
-                                                0.93f to surfaceBg.copy(alpha = 0.96f),
-                                                1.0f to surfaceBg
-                                            )
-                                        )
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(72.dp)
-                                )
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(332.dp))
 
                         Column(
                             modifier = Modifier
@@ -296,19 +283,21 @@ fun UnifiedAlbumDetailScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Primary Play + Shuffle pills
+                    // Primary Play + Shuffle pills in live Kyant0 / Haze glass
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            onClick = { if (orderedTracks.isNotEmpty()) onPlayTracks(orderedTracks, 0) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = pillSurface,
+                        QuietGlassSurface(
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = 5.dp,
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .border(0.75.dp, pillBorder, RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .vinylBouncyTouch(pressedScale = 0.95f)
+                                .clickable { if (orderedTracks.isNotEmpty()) onPlayTracks(orderedTracks, 0) }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxSize(),
@@ -331,14 +320,16 @@ fun UnifiedAlbumDetailScreen(
                             }
                         }
 
-                        Surface(
-                            onClick = { if (orderedTracks.isNotEmpty()) onShuffleTracks(orderedTracks) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = pillSurface,
+                        QuietGlassSurface(
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = 5.dp,
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .border(0.75.dp, pillBorder, RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .vinylBouncyTouch(pressedScale = 0.95f)
+                                .clickable { if (orderedTracks.isNotEmpty()) onShuffleTracks(orderedTracks) }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxSize(),
@@ -453,7 +444,7 @@ fun UnifiedAlbumDetailScreen(
             }
 
             },
-            overlayContent = {
+            overlayTopChrome = {
             // Pure floating transparent header: [<] Back · Compact [Album Name] pill · [⋯] Album Options
             Box(
                 modifier = Modifier
