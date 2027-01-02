@@ -657,8 +657,8 @@ fun PlaylistsScreen(
                 flingBehavior = rememberAppleFling(),
                 state = listState,
                 contentPadding = PaddingValues(
-                    start = if (playlistsAdaptive.useDualPanePlaylists) 4.dp else 20.dp,
-                    end = 28.dp,
+                    start = if (playlistsAdaptive.useDualPanePlaylists) 4.dp else 14.dp,
+                    end = 14.dp,
                     bottom = if (playlistsAdaptive.useNavRail) 124.dp else 165.dp
                 ),
                 modifier = Modifier.fillMaxSize()
@@ -815,7 +815,7 @@ fun PlaylistsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -849,7 +849,7 @@ fun PlaylistsScreen(
                     LazyVerticalGrid(
                         flingBehavior = rememberAppleFling(),
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 168.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 168.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -890,7 +890,7 @@ fun PlaylistsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(
                         if (playlistsAdaptive.isHorizontalFoldable) playlistsAdaptive.effectiveHingeGapDp else 20.dp
                     )
@@ -964,7 +964,7 @@ fun PlaylistsScreen(
                 sleeveActionsRow(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 )
                 trackListContent(
                     Modifier

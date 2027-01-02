@@ -462,7 +462,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .then(if (heroEmptyAdaptive.useNavRail) Modifier.widthIn(max = 460.dp).fillMaxWidth() else Modifier.fillMaxWidth())
-                        .padding(start = railStartInset + 20.dp, end = 20.dp)
+                        .padding(start = railStartInset + 14.dp, end = 14.dp)
                         .height(if (heroEmptyAdaptive.isShortLandscape) 108.dp else 148.dp)
                 ) {
                     Box(
@@ -1475,7 +1475,7 @@ private fun WideEditorialHeroCarousel(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .fillMaxWidth()
-                            .padding(start = railStartInset + 20.dp, end = 20.dp, top = 10.dp),
+                            .padding(start = railStartInset + 14.dp, end = 14.dp, top = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1508,7 +1508,7 @@ private fun WideEditorialHeroCarousel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = railStartInset + 20.dp, bottom = 12.dp)
+                            .padding(start = railStartInset + 14.dp, bottom = 12.dp)
                     )
                 }
             }
@@ -1526,14 +1526,14 @@ private fun HomeEmptyCategorySection(title: String) {
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         )
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .then(if (emptyAdaptive.useNavRail) Modifier.widthIn(max = 460.dp).fillMaxWidth() else Modifier.fillMaxWidth())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 14.dp)
         ) {
             Text(
                 text = "Play songs to update this category",
@@ -1560,7 +1560,7 @@ private fun HomeTrackRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(
@@ -1649,7 +1649,7 @@ private fun HomeAlbumRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
@@ -1728,7 +1728,7 @@ private fun HomePlaylistRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
@@ -1978,7 +1978,7 @@ private fun HomeCategoryFullView(
                 } else if (targetAlbumMode == 1) {
                     LazyColumn(
                         flingBehavior = rememberAppleFling(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -2045,7 +2045,7 @@ private fun HomeCategoryFullView(
                 LazyVerticalGrid(
                     flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 165.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
@@ -2139,7 +2139,7 @@ private fun HomeCategoryFullView(
                 LazyColumn(
                     state = fullListState,
                     flingBehavior = rememberAppleFling(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 165.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 165.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

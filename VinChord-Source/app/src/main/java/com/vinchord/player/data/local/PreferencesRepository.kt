@@ -284,6 +284,7 @@ data class VinChordSettings(
     val autoHideNavBar: Boolean = false,
     val startupScreen: StartupScreen = StartupScreen.HOME,
     val skipShortTracks: Boolean = false,
+    val libraryGridHideText: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
     val lyricsProviderOrder: List<String> = LyricsProviderCatalog.DEFAULT_ENABLED_ORDER,
     val disabledLyricsProviders: Set<String> = LyricsProviderCatalog.DEFAULT_DISABLED_IDS,
@@ -382,6 +383,7 @@ class PreferencesRepository(private val context: Context) {
         val AUTO_HIDE_NAV_BAR = booleanPreferencesKey("auto_hide_nav_bar")
         val STARTUP_SCREEN = stringPreferencesKey("startup_screen")
         val SKIP_SHORT_TRACKS = booleanPreferencesKey("skip_short_tracks")
+        val LIBRARY_GRID_HIDE_TEXT = booleanPreferencesKey("library_grid_hide_text")
         val ONLINE_LYRICS = booleanPreferencesKey("online_lyrics")
         val LYRICS_PROVIDER_ORDER = stringPreferencesKey("lyrics_provider_order")
         val DISABLED_LYRICS_PROVIDERS = stringPreferencesKey("disabled_lyrics_providers")
@@ -543,6 +545,7 @@ class PreferencesRepository(private val context: Context) {
                 StartupScreen.valueOf(prefs[Keys.STARTUP_SCREEN] ?: StartupScreen.HOME.name)
             }.getOrDefault(StartupScreen.HOME),
             skipShortTracks = prefs[Keys.SKIP_SHORT_TRACKS] ?: false,
+            libraryGridHideText = prefs[Keys.LIBRARY_GRID_HIDE_TEXT] ?: false,
             onlineLyricsEnabled = prefs[Keys.ONLINE_LYRICS] ?: true,
             lyricsProviderOrder = LyricsProviderSettings.fromPersisted(
                 onlineLyricsEnabled = prefs[Keys.ONLINE_LYRICS] ?: true,
@@ -783,6 +786,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSkipShortTracks(enabled: Boolean) {
         context.vinchordDataStore.edit { it[Keys.SKIP_SHORT_TRACKS] = enabled }
+    }
+
+    suspend fun setLibraryGridHideText(enabled: Boolean) {
+        context.vinchordDataStore.edit { it[Keys.LIBRARY_GRID_HIDE_TEXT] = enabled }
     }
 
     suspend fun setOnlineLyricsEnabled(enabled: Boolean) {

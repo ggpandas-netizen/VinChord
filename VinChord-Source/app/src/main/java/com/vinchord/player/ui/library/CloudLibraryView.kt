@@ -233,10 +233,7 @@ fun CloudLibraryView(
                 label = "Local Storage",
                 icon = Icons.Default.Folder,
                 isSelected = false,
-                onSelect = onBackToLibraryRoot,
-                accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                accessoryContentDescription = "Folder view & filters",
-                onAccessoryClick = onOpenLocalFolders
+                onSelect = onBackToLibraryRoot
             ),
             RevampSourceOption(
                 id = "cloud",
@@ -255,7 +252,7 @@ fun CloudLibraryView(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
@@ -1566,10 +1563,7 @@ fun CloudLibraryView(
                         label = "Local Storage",
                         icon = Icons.Default.Folder,
                         isSelected = false,
-                        onSelect = onBackToLibraryRoot,
-                        accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        accessoryContentDescription = "Folder view & filters",
-                        onAccessoryClick = onOpenLocalFolders
+                        onSelect = onBackToLibraryRoot
                     ),
                     RevampSourceOption(
                         id = "cloud",

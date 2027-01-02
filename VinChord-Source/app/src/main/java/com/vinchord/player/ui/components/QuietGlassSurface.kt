@@ -513,6 +513,7 @@ fun QuietGlassDropdownPanel(
     onDismissRequest: () -> Unit,
     menuWidth: Dp = 216.dp,
     alignEnd: Boolean = false,
+    centerToAnchor: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val host = LocalFrostedOverlayHost.current
@@ -529,6 +530,7 @@ fun QuietGlassDropdownPanel(
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
     val latestMenuWidth by rememberUpdatedState(menuWidth)
     val latestAlignEnd by rememberUpdatedState(alignEnd)
+    val latestCenterToAnchor by rememberUpdatedState(centerToAnchor)
     val latestContent by rememberUpdatedState(content)
     val latestCallerHaze by rememberUpdatedState(callerHazeState)
     val latestCallerLiquidBackdrop by rememberUpdatedState(callerLiquidBackdrop)
@@ -589,6 +591,7 @@ fun QuietGlassDropdownPanel(
                             val maxH = constraints.maxHeight
                             val curWidth = latestMenuWidth
                             val curAlignEnd = latestAlignEnd
+                            val curCenterToAnchor = latestCenterToAnchor
                             val curAnchor = latestAnchorBounds
                             val menuWidthPx = with(density) { curWidth.roundToPx() }
                             val marginPx = with(density) { 12.dp.roundToPx() }
@@ -597,13 +600,17 @@ fun QuietGlassDropdownPanel(
                             val effectiveMenuHeightPx = if (measuredHeightPx > 0) measuredHeightPx else with(density) { 156.dp.roundToPx() }
 
                             val rawX = if (curAnchor != null) {
-                                if (curAlignEnd) {
-                                    curAnchor.right.roundToInt() - menuWidthPx
-                                } else {
-                                    curAnchor.left.roundToInt()
+                                when {
+                                    curCenterToAnchor -> (curAnchor.center.x - menuWidthPx / 2f).roundToInt()
+                                    curAlignEnd -> curAnchor.right.roundToInt() - menuWidthPx
+                                    else -> curAnchor.left.roundToInt()
                                 }
                             } else {
-                                if (curAlignEnd) maxW - menuWidthPx - marginPx else marginPx
+                                when {
+                                    curCenterToAnchor -> (maxW - menuWidthPx) / 2
+                                    curAlignEnd -> maxW - menuWidthPx - marginPx
+                                    else -> marginPx
+                                }
                             }
                             val clampedX = rawX.coerceIn(marginPx, (maxW - menuWidthPx - marginPx).coerceAtLeast(marginPx))
 

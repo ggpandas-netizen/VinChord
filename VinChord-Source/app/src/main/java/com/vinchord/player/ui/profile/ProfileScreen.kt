@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +55,8 @@ import com.vinchord.player.ui.components.FrostedGlassDialog
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
 import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
+import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.VinylAvatarPickerDialog
 import com.vinchord.player.ui.components.VinylProfileAvatarContent
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
@@ -67,36 +73,27 @@ fun ProfileScreen(
     onPickAvatar: () -> Unit,
     onSelectBuiltInAvatar: (String) -> Unit = {},
     onClearStatistics: () -> Unit,
-    onExportHistory: () -> Unit
+    onExportHistory: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
-    val profileHazeState = remember { HazeState() }
-    val profileLiquidBackdrop = rememberLayerBackdrop()
-    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     var showResetConfirm by remember { mutableStateOf(false) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    CompositionLocalProvider(
-        LocalQuietGlassHazeState provides profileHazeState,
-        LocalLiquidGlassBackdrop provides if (isGlassmorphism) profileLiquidBackdrop else null
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                color = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = profileHazeState)
-                    .then(
-                        if (isGlassmorphism) Modifier.layerBackdrop(profileLiquidBackdrop) else Modifier
-                    )
+    RevampGlassBackdropHost(
+        modifier = Modifier.fillMaxSize(),
+        backdropContent = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = statusBarTop + 62.dp,
+                    bottom = 120.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
                     // Profile identity header
                     item(key = "profile_header") {
                         Row(
@@ -279,18 +276,29 @@ fun ProfileScreen(
                         }
                     }
                 }
-            }
+        },
+        overlayContent = {
+            RevampSectionTopChrome(
+                title = "Profile",
+                onBack = onBack,
+                showSearch = false,
+                showActionRow = false,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp)
+            )
 
+            val localOverlayHaze = LocalQuietGlassHazeState.current ?: remember { HazeState() }
             if (showAvatarPicker) {
                 VinylAvatarPickerDialog(
                     currentAvatarUri = settings.profileAvatarUri,
-                    hazeState = profileHazeState,
+                    hazeState = localOverlayHaze,
                     onSelectBuiltIn = { builtInUri -> onSelectBuiltInAvatar(builtInUri) },
                     onPickFromGallery = onPickAvatar,
                     onDismiss = { showAvatarPicker = false }
                 )
             }
-        }
 
         if (showEditDialog) {
             var name by remember(settings.profileName) { mutableStateOf(settings.profileName) }
@@ -356,7 +364,8 @@ fun ProfileScreen(
                 }
             }
         }
-    }
+        }
+    )
 }
 
 @Composable

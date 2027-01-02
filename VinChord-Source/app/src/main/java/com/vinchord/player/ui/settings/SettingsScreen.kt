@@ -540,8 +540,8 @@ fun SettingsScreen(
                             )
                             .verticalScroll(pageScrollState)
                             .padding(
-                                start = 20.dp,
-                                end = 20.dp,
+                                start = 14.dp,
+                                end = 14.dp,
                                 top = settingsStatusTop + 62.dp,
                                 bottom = if (settingsAdaptive.useNavRail) 124.dp else 175.dp
                             ),
