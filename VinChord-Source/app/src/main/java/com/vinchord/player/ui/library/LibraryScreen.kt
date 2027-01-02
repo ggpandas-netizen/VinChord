@@ -201,6 +201,7 @@ import com.vinchord.player.ui.components.UnifiedAlbumDetailScreen
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.prefetchVinylArt
 import com.vinchord.player.ui.components.rememberVinylArtRequest
+import com.vinchord.player.ui.components.adaptiveGridArtBucket
 import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import com.vinchord.player.ui.theme.LocalVinylRailStartInset
 
@@ -739,10 +740,15 @@ fun LibraryScreen(
                 val start = (firstIdx - 10).coerceAtLeast(0)
                 val end = (lastIdx + 14).coerceAtMost(displayedTracks.size)
                 if (start < end) {
+                    val gridPrefetchCols = when (activeViewMode) {
+                        LibraryViewMode.GRID_4 -> 4
+                        LibraryViewMode.GRID_3 -> 3
+                        else -> 2
+                    }
                     prefetchVinylArt(
                         libPrefetchCtx,
                         displayedTracks.subList(start, end).map { it.displaySleeveUri },
-                        VinylArtBucket.GRID_320,
+                        adaptiveGridArtBucket(gridPrefetchCols),
                         scopeKey = "library_grid"
                     )
                 }
@@ -2461,7 +2467,7 @@ fun LibraryScreen(
                                                                 Modifier.fillMaxSize()
                                                             }
                                                             if (track.displaySleeveUri.isNotBlank()) {
-                                                                val gridReq = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.GRID_320)
+                                                                val gridReq = rememberVinylArtRequest(track.displaySleeveUri, adaptiveGridArtBucket(colCount), VinylArtBucket.THUMB_160)
                                                                 AsyncImage(
                                                                     model = gridReq,
                                                                     contentDescription = track.title,
@@ -3372,7 +3378,7 @@ private fun LibraryCollectionGridOrListView(
                         prefetchVinylArt(
                             colCtx,
                             items.subList(start, end).map { it.artworkUri },
-                            VinylArtBucket.GRID_320,
+                            VinylArtBucket.THUMB_160,
                             scopeKey = "library_collection"
                         )
                     }
@@ -3405,6 +3411,7 @@ private fun LibraryCollectionGridOrListView(
                         isDark = isDark,
                         multiSelectActive = multiSelectActive,
                         isSelected = item.id in selectedItemIds,
+                        artBucket = VinylArtBucket.THUMB_160,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.width(14.dp))
@@ -3446,7 +3453,8 @@ private fun LibraryCollectionGridOrListView(
             else -> 14.dp
         }
         val colGridState = rememberLazyGridState()
-        LaunchedEffect(colGridState, items) {
+        val colGridBucket = adaptiveGridArtBucket(colCount)
+        LaunchedEffect(colGridState, items, colGridBucket) {
             if (items.isNotEmpty()) {
                 snapshotFlow {
                     val info = colGridState.layoutInfo.visibleItemsInfo
@@ -3459,7 +3467,7 @@ private fun LibraryCollectionGridOrListView(
                         prefetchVinylArt(
                             colCtx,
                             items.subList(start, end).map { it.artworkUri },
-                            VinylArtBucket.GRID_320,
+                            colGridBucket,
                             scopeKey = "library_collection"
                         )
                     }
@@ -3498,6 +3506,7 @@ private fun LibraryCollectionGridOrListView(
                         multiSelectActive = multiSelectActive,
                         isSelected = item.id in selectedItemIds,
                         sharpCorners = artTileWall,
+                        artBucket = colGridBucket,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
@@ -3533,6 +3542,7 @@ private fun CollectionArtworkThumb(
     multiSelectActive: Boolean = false,
     isSelected: Boolean = false,
     sharpCorners: Boolean = false,
+    artBucket: VinylArtBucket = VinylArtBucket.GRID_320,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
@@ -3559,7 +3569,7 @@ private fun CollectionArtworkThumb(
     ) {
         if (item.artworkUri.isNotBlank()) {
             AsyncImage(
-                model = rememberVinylArtRequest(item.artworkUri, VinylArtBucket.GRID_320),
+                model = rememberVinylArtRequest(item.artworkUri, artBucket, VinylArtBucket.THUMB_160),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,

@@ -27,8 +27,22 @@ enum class VinylArtBucket(
     val bitmapConfig: Bitmap.Config
 ) {
     THUMB_160(160, Bitmap.Config.RGB_565),
+    GRID_240(240, Bitmap.Config.RGB_565),
     GRID_320(320, Bitmap.Config.RGB_565),
+    GRID_440(440, Bitmap.Config.RGB_565),
     HERO_720(720, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * Scales grid thumbnail decode resolution smoothly to match tile size:
+ * - 4+ columns (small tiles): 160 px RGB_565 (~50 KB, ultra-fast decode & upload)
+ * - 3 columns (medium tiles): 240 px RGB_565 (~115 KB)
+ * - 2 columns (large tiles): 440 px RGB_565 (~387 KB, crisp detail)
+ */
+fun adaptiveGridArtBucket(columns: Int): VinylArtBucket = when {
+    columns >= 4 -> VinylArtBucket.THUMB_160
+    columns == 3 -> VinylArtBucket.GRID_240
+    else -> VinylArtBucket.GRID_440
 }
 
 fun vinylArtCacheKey(uri: String, bucket: VinylArtBucket): String = "$uri::${bucket.px}"
@@ -80,7 +94,9 @@ fun buildVinylArtRequest(
     val candidateOrder = listOfNotNull(
         placeholderBucket,
         VinylArtBucket.HERO_720,
+        VinylArtBucket.GRID_440,
         VinylArtBucket.GRID_320,
+        VinylArtBucket.GRID_240,
         VinylArtBucket.THUMB_160
     ).distinct().filter { it != bucket }
 

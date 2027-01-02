@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.60",
+    "versionCode": 372,
+    "date": "2027-01-02",
+    "title": "Scroll Smoothness Pass 2 & Adaptive Grid Resolution",
+    "notes": "### Scroll Smoothness Pass 2\n- **Zero-Recomposition Scrollbar**: Deferred `MinimalDotScrollbar` scroll-fraction reads out of composition into `Canvas` draw and `Modifier.offset {}` layout phases across all list, grid, and scroll overloads.\n- **Adaptive Grid & 3D Crate Artwork Pyramid**: Added `GRID_240` (240 px) and `GRID_440` (440 px) tiers to `VinylArtBucket`. 4+ column grids now decode ultra-light 160 px RGB_565 thumbnails, 3-column grids use 240 px, and 2-column grids plus 3D Vinyl Crate cards step up to crisp 440 px (720 px for the front spotlight card)."
+  },
+  {
     "versionName": "1.0.0-beta.59",
     "versionCode": 371,
     "date": "2027-01-02",
