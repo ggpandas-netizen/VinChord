@@ -432,7 +432,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Music Library", "Settings", "Local folders, scanning, cloud servers & metadata", "library folders scan storage filter saf cloud navidrome jellyfin webdav metadata fingerprint", Icons.Default.LibraryMusic, SettingsPage.CAT_LIBRARY),
             SettingsSearchEntry("Lyrics & Translation", "Settings", "Lyrics providers, translation, romanization & offline packs", "lyrics lrclib lrc.red translate romanize language offline mlkit ai", Icons.Default.Lyrics, SettingsPage.CAT_LYRICS),
             SettingsSearchEntry("Accounts & Data", "Settings", "Scrobbling, backup, cache clearing & system permissions", "accounts data scrobble lastfm listenbrainz backup restore m3u cache permissions battery usb", Icons.Default.Security, SettingsPage.CAT_DATA),
-            SettingsSearchEntry("About App", "Settings", "Version, developer GitHub, credits, diagnostics & developer tools", "about app version logs diagnostics github credits ggpandas onboarding splash developer", Icons.Default.Info, SettingsPage.ABOUT_APP),
+            SettingsSearchEntry("About App", "Settings", "Version, developer GitHub, credits & legal notices", "about app version github credits ggpandas onboarding splash", Icons.Default.Info, SettingsPage.ABOUT_APP),
 
             // 1 — Audio & Sound
             SettingsSearchEntry("Quality & Output Mode", "Audio & Sound", "Output mode, resampling, 64-bit pipeline, Strict Bit-Perfect & Spatial Audio", "bit perfect bit-perfect hires hi-res 64-bit sample rate follow track quality lossless resampling per route spatial immersive multichannel surround", Icons.Default.HighQuality, SettingsPage.AUDIO_QUALITY),
@@ -476,10 +476,8 @@ fun SettingsScreen(
         SettingsSearchEntry("App Updates", "Settings", "Stable & Beta channels, GitHub Releases OTA, checksum & signature verification", "update updates ota beta stable channel version release download install github", Icons.Default.SystemUpdate, SettingsPage.ABOUT_UPDATES),
         SettingsSearchEntry("Credits, Legal & Privacy", "About App", "Local-first privacy policy, open-source licenses, fonts & lyrics attributions", "legal privacy policy license open source notices attribution fonts ofl autoeq media3 oboe", Icons.Default.Gavel, SettingsPage.ABOUT_LEGAL),
             SettingsSearchEntry("About VinChord", "About App", "Version, build number, architecture & offline-first statement", "about vinchord version build info", Icons.Default.Info, SettingsPage.ABOUT_APP),
-            SettingsSearchEntry("Diagnostics & Logs", "About App", "Live audio & system logs, export .txt, copy logs & safe diagnostics", "logs diagnostics export copy txt telemetry", Icons.Default.BugReport, SettingsPage.ABOUT_LOGS),
             SettingsSearchEntry("Help & Feedback", "About App", "Report an issue on GitHub & open repository", "support help feedback github issue bug report repo", Icons.Default.Info, SettingsPage.ABOUT_SUPPORT),
-            SettingsSearchEntry("Intro & Onboarding", "About App", "Replay first-boot intro & preview first-boot splash animation", "onboarding intro tutorial first time setup splash animation preview", Icons.Default.RocketLaunch, SettingsPage.ABOUT_ONBOARDING),
-            SettingsSearchEntry("Developer Tools", "About App", "Window class, viewport, fold posture & signal path shortcut", "developer tools diagnostics debug viewport fold posture", Icons.Default.Code, SettingsPage.ABOUT_DEV_TOOLS)
+            SettingsSearchEntry("Intro & Onboarding", "About App", "Replay first-boot intro & preview first-boot splash animation", "onboarding intro tutorial first time setup splash animation preview", Icons.Default.RocketLaunch, SettingsPage.ABOUT_ONBOARDING)
         )
     }
     val pageStateHolder = rememberSaveableStateHolder()
@@ -1192,12 +1190,7 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
-                                OutlinedButton(
-                                    onClick = { currentPage = SettingsPage.ABOUT_LOGS },
-                                    modifier = Modifier.fillMaxWidth().vinylBouncyTouch(pressedScale = 0.94f)
-                                ) {
-                                    Text("Open Audio Logs & Diagnostic Export")
-                                }
+
                             }
 
                             // =========================================================================
@@ -2893,10 +2886,8 @@ fun SettingsScreen(
                                     SettingsNavItem(Icons.Default.SystemUpdate, "App Updates", updateSummary) { currentPage = SettingsPage.ABOUT_UPDATES },
                                     SettingsNavItem(Icons.Default.Gavel, "Legal, Privacy & Notices", "Privacy summary, open-source & font licenses") { currentPage = SettingsPage.ABOUT_LEGAL },
                                     SettingsNavItem(Icons.Default.Info, "About VinChord", "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})") { currentPage = SettingsPage.ABOUT_APP },
-                                    SettingsNavItem(Icons.Default.BugReport, "Diagnostics & Logs", "Live audio/system logs, export .txt & safe diagnostics") { currentPage = SettingsPage.ABOUT_LOGS },
                                     SettingsNavItem(Icons.Default.Info, "Help & Feedback", "Report an issue & open GitHub repository") { currentPage = SettingsPage.ABOUT_SUPPORT },
-                                    SettingsNavItem(Icons.Default.RocketLaunch, "Intro & Onboarding", "Replay first-boot intro & preview splash animation") { currentPage = SettingsPage.ABOUT_ONBOARDING },
-                                    SettingsNavItem(Icons.Default.Code, "Developer Tools", "Viewport, fold posture & live signal path shortcut") { currentPage = SettingsPage.ABOUT_DEV_TOOLS }
+                                    SettingsNavItem(Icons.Default.RocketLaunch, "Intro & Onboarding", "Replay first-boot intro & preview splash animation") { currentPage = SettingsPage.ABOUT_ONBOARDING }
                                 )
                                 SettingsCategoryMenu(
                                     items = items,
@@ -3015,10 +3006,8 @@ fun SettingsScreen(
                                 SettingsCategoryMenu(
                                     items = listOf(
                                         SettingsNavItem(Icons.Default.Gavel, "Credits, Legal & Privacy", "Open-source libraries, kyant0 Liquid Glass, fonts & privacy") { currentPage = SettingsPage.ABOUT_LEGAL },
-                                        SettingsNavItem(Icons.Default.BugReport, "Diagnostics & Logs", "Live audio/system logs, export .txt & safe diagnostics") { currentPage = SettingsPage.ABOUT_LOGS },
                                         SettingsNavItem(Icons.Default.Info, "Help & Feedback", "Report an issue & open GitHub repository") { currentPage = SettingsPage.ABOUT_SUPPORT },
-                                        SettingsNavItem(Icons.Default.RocketLaunch, "Intro & Onboarding", "Replay first-boot intro & preview splash animation") { currentPage = SettingsPage.ABOUT_ONBOARDING },
-                                        SettingsNavItem(Icons.Default.Code, "Developer Tools", "Viewport, fold posture & live signal path shortcut") { currentPage = SettingsPage.ABOUT_DEV_TOOLS }
+                                        SettingsNavItem(Icons.Default.RocketLaunch, "Intro & Onboarding", "Replay first-boot intro & preview splash animation") { currentPage = SettingsPage.ABOUT_ONBOARDING }
                                     ),
                                     useTwoColumns = settingsAdaptive.useNavRail || settingsAdaptive.isTabletPortrait,
                                     columnGap = if (settingsAdaptive.isHorizontalFoldable) settingsAdaptive.effectiveHingeGapDp else 12.dp

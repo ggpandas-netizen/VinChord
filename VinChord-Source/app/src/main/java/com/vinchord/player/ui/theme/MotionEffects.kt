@@ -126,7 +126,7 @@ object RefreshRateManager {
     fun voteInteractiveFrameRate(view: View, highPriority: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             runCatching {
-                view.requestedFrameRate = if (highPriority) {
+                view.requestedFrameRate = if (highPriority || lastHighRefreshRequested) {
                     View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
                 } else {
                     View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE

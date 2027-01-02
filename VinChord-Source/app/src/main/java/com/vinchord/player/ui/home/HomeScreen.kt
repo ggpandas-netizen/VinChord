@@ -446,7 +446,6 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .appleBouncyOverscroll()
                 .verticalScroll(homeScrollState, flingBehavior = rememberAppleFling())
                 .padding(
                     top = 0.dp,

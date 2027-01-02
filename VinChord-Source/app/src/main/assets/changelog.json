@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.63",
+    "versionCode": 375,
+    "date": "2027-01-02",
+    "title": "Native 120 Hz Fling, Elastic Draw-Node Overscroll, Release Cleanup & Monochrome UI",
+    "notes": "### Scroll Physics Overhaul\n- **Replaced Apple Fling with Native Compose 120 Hz Fling**: Switched all lists, grids, shelves, and lyrics to `ScrollableDefaults.flingBehavior()` for native Android spline momentum and Adaptive Refresh Rate scaling.\n- **Lightweight `DrawModifierNode` Elastic Overscroll**: Replaced coroutine-lagged `appleBouncyOverscroll` with synchronous Canvas translation, quadratic resistance, and a single critically damped snap-back (zero double-bounce, lists only \u2014 removed from Home and Profile).\n### Release-Only Optimization\n- **Stripped Debug & Logcat Overhead**: Configured R8 to remove all `android.util.Log` and `println` calls in release builds, removed Diagnostics & Logs, Developer Tools, and Debug PCM Tap from Settings, and fixed `RefreshRateManager` to preserve 120 Hz preference.\n### Monochrome UI & Scoped Song Accent\n- **Monochrome Navigation & Controls**: Reverted navbar, mini-player, buttons, icons, and text across the app to crisp monochrome while keeping song-extracted dynamic accents exclusively on the Player's 2-panel blur, Player screen controls, and Lyrics."
+  },
+  {
     "versionName": "1.0.0-beta.62",
     "versionCode": 374,
     "date": "2027-01-02",

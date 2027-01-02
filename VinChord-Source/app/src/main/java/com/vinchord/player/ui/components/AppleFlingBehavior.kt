@@ -1,81 +1,90 @@
 package com.vinchord.player.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.vinchord.player.ui.theme.LocalMotionPrefs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Longer, silky Apple-style scroll deceleration (`frictionMultiplier = 0.46f` vs Android's
- * steeper default decay) that glides naturally through large music libraries and hands residual
- * boundary velocity cleanly to [appleBouncyOverscroll] for a springy iOS rubber-band bounce.
+ * Native Compose 120 Hz spline fling behavior (replaces legacy Apple exponential decay so
+ * Android's native fling velocity & Adaptive Refresh Rate scaling work with zero extra overhead).
  */
-class AppleFlingBehavior(
-    frictionMultiplier: Float = 0.46f
-) : FlingBehavior {
-    private val decay = exponentialDecay<Float>(
-        frictionMultiplier = frictionMultiplier,
-        absVelocityThreshold = 2.5f
-    )
+@Composable
+fun rememberAppleFling(frictionMultiplier: Float = 0.46f): FlingBehavior =
+    ScrollableDefaults.flingBehavior()
 
-    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-        if (abs(initialVelocity) < 2.5f) return initialVelocity
-        var lastValue = 0f
-        var velocityLeft = initialVelocity
-        AnimationState(initialValue = 0f, initialVelocity = initialVelocity)
-            .animateDecay(decay) {
-                val delta = value - lastValue
-                val consumed = scrollBy(delta)
-                lastValue = value
-                velocityLeft = velocity
-                if (abs(delta - consumed) > 0.5f) {
-                    cancelAnimation()
-                }
-            }
-        return velocityLeft
+/** Native Compose spline fling behavior for smooth manual lyric browsing. */
+@Composable
+fun rememberLyricsFling(frictionMultiplier: Float = 0.40f): FlingBehavior =
+    ScrollableDefaults.flingBehavior()
+
+private class ElasticDrawNode(
+    var offsetState: MutableFloatState,
+    var orientation: Orientation
+) : Modifier.Node(), DrawModifierNode {
+    override fun ContentDrawScope.draw() {
+        val offset = offsetState.floatValue
+        if (abs(offset) <= 0.1f) {
+            drawContent()
+            return
+        }
+        if (orientation == Orientation.Vertical) {
+            translate(top = offset) { drawContent() }
+        } else {
+            translate(left = offset) { drawContent() }
+        }
     }
 }
 
-@Composable
-fun rememberAppleFling(frictionMultiplier: Float = 0.46f): FlingBehavior =
-    remember(frictionMultiplier) { AppleFlingBehavior(frictionMultiplier) }
-
-/** Extra-silky low-friction fling tuned for smooth manual lyric browsing. */
-@Composable
-fun rememberLyricsFling(frictionMultiplier: Float = 0.40f): FlingBehavior =
-    remember(frictionMultiplier) { AppleFlingBehavior(frictionMultiplier) }
+private data class ElasticDrawElement(
+    val offsetState: MutableFloatState,
+    val orientation: Orientation
+) : ModifierNodeElement<ElasticDrawNode>() {
+    override fun create(): ElasticDrawNode = ElasticDrawNode(offsetState, orientation)
+    override fun update(node: ElasticDrawNode) {
+        node.offsetState = offsetState
+        node.orientation = orientation
+    }
+    override fun InspectorInfo.inspectableProperties() {
+        name = "elasticOverscrollDraw"
+    }
+}
 
 /**
- * iOS-style rubber-band bouncy overscroll for any LazyColumn, LazyVerticalGrid, LazyRow,
- * or verticalScroll container. Smoothly stretches with logarithmic resistance when pulling past
- * the top/bottom (or start/end) edge and springs back with a tactile damped bounce on release.
+ * Lightweight, zero-recomposition elastic overscroll effect using a [DrawModifierNode] for direct
+ * Canvas pixel translation, synchronous drag-offset updates (no coroutine lag behind the finger),
+ * quadratic resistance `(1 - progress)^2`, and a single critically damped snap-back with zero
+ * double-bounce.
  */
 fun Modifier.appleBouncyOverscroll(
     enabled: Boolean = true,
     orientation: Orientation = Orientation.Vertical,
-    maxPullDp: Float = 104f
+    maxPullDp: Float = 88f
 ): Modifier = composed {
     val reducedMotion = LocalMotionPrefs.current.reduced
     if (!enabled || reducedMotion) return@composed this
@@ -83,26 +92,51 @@ fun Modifier.appleBouncyOverscroll(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val maxPullPx = with(density) { maxPullDp.dp.toPx() }.coerceAtLeast(1f)
-    val overscroll = remember { Animatable(0f) }
+    val offsetState = remember { mutableFloatStateOf(0f) }
+    val springJobRef = remember { arrayOfNulls<Job>(1) }
 
-    fun rubberDamp(currentPx: Float, deltaPx: Float): Float {
-        val ratio = (abs(currentPx) / maxPullPx).coerceIn(0f, 3f)
-        val factor = 0.52f / (1f + ratio * 1.45f)
-        return (currentPx + deltaPx * factor).coerceIn(-maxPullPx, maxPullPx)
+    fun cancelSpring() {
+        springJobRef[0]?.cancel()
+        springJobRef[0] = null
+    }
+
+    fun applyResistance(currentPx: Float, deltaPx: Float): Float {
+        val progress = (abs(currentPx) / maxPullPx).coerceIn(0f, 1f)
+        val resistance = (1f - progress) * (1f - progress) * 0.55f
+        return (currentPx + deltaPx * resistance).coerceIn(-maxPullPx, maxPullPx)
+    }
+
+    fun settleToRest() {
+        val start = offsetState.floatValue
+        if (abs(start) <= 0.25f) {
+            offsetState.floatValue = 0f
+            return
+        }
+        cancelSpring()
+        springJobRef[0] = scope.launch {
+            val anim = Animatable(start)
+            anim.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 420f)
+            ) {
+                offsetState.floatValue = value
+            }
+            offsetState.floatValue = 0f
+        }
     }
 
     val connection = remember(orientation, maxPullPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val cur = overscroll.value
+                val cur = offsetState.floatValue
                 if (abs(cur) < 0.25f || source != NestedScrollSource.UserInput) return Offset.Zero
                 val axisDelta = if (orientation == Orientation.Vertical) available.y else available.x
-                // If user pulls back toward rest while stretched, unwind overscroll first like iOS
                 if (axisDelta != 0f && sign(axisDelta) != sign(cur)) {
+                    cancelSpring()
                     val next = cur + axisDelta * 0.65f
                     val clamped = if (sign(next) != sign(cur)) 0f else next
                     val consumedAxis = (clamped - cur) / 0.65f
-                    scope.launch { overscroll.snapTo(clamped) }
+                    offsetState.floatValue = clamped
                     return if (orientation == Orientation.Vertical) Offset(0f, consumedAxis) else Offset(consumedAxis, 0f)
                 }
                 return Offset.Zero
@@ -116,35 +150,22 @@ fun Modifier.appleBouncyOverscroll(
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 val axisAvail = if (orientation == Orientation.Vertical) available.y else available.x
                 if (abs(axisAvail) < 0.1f) return Offset.Zero
-                val next = rubberDamp(overscroll.value, axisAvail)
-                scope.launch { overscroll.snapTo(next) }
+                cancelSpring()
+                offsetState.floatValue = applyResistance(offsetState.floatValue, axisAvail)
                 return if (orientation == Orientation.Vertical) Offset(0f, axisAvail) else Offset(axisAvail, 0f)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (abs(overscroll.value) > 0.25f) {
-                    overscroll.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 250f)
-                    )
+                if (abs(offsetState.floatValue) > 0.25f) {
+                    settleToRest()
+                    return available
                 }
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val axisVel = if (orientation == Orientation.Vertical) available.y else available.x
-                if (abs(axisVel) > 180f) {
-                    val kick = (axisVel * 0.022f).coerceIn(-maxPullPx * 0.42f, maxPullPx * 0.42f)
-                    overscroll.animateTo(
-                        targetValue = (overscroll.value + kick).coerceIn(-maxPullPx * 0.55f, maxPullPx * 0.55f),
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 620f)
-                    )
-                }
-                if (abs(overscroll.value) > 0.25f) {
-                    overscroll.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 250f)
-                    )
+                if (abs(offsetState.floatValue) > 0.25f) {
+                    settleToRest()
                 }
                 return Velocity.Zero
             }
@@ -153,19 +174,5 @@ fun Modifier.appleBouncyOverscroll(
 
     this
         .nestedScroll(connection)
-        .graphicsLayer {
-            val offset = overscroll.value
-            if (abs(offset) > 0.1f) {
-                val stretch = 1f + (abs(offset) / (maxPullPx * 28f)).coerceAtMost(0.032f)
-                if (orientation == Orientation.Vertical) {
-                    translationY = offset
-                    scaleY = stretch
-                    transformOrigin = if (offset > 0f) TransformOrigin(0.5f, 0f) else TransformOrigin(0.5f, 1f)
-                } else {
-                    translationX = offset
-                    scaleX = stretch
-                    transformOrigin = if (offset > 0f) TransformOrigin(0f, 0.5f) else TransformOrigin(1f, 0.5f)
-                }
-            }
-        }
+        .then(ElasticDrawElement(offsetState = offsetState, orientation = orientation))
 }

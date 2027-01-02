@@ -845,10 +845,11 @@ fun VinChordApp(
                     ),
                     label = "globalDynamicAccent"
                 )
+                val monochromeAccent = MaterialTheme.colorScheme.onBackground
                 CompositionLocalProvider(
                     LocalVinylAdaptiveLayout provides adaptiveLayout,
                     LocalVinylRailStartInset provides animatedRailStartPad.coerceAtLeast(0.dp),
-                    LocalVinylDynamicAccent provides globalDynamicAccent
+                    LocalVinylDynamicAccent provides monochromeAccent
                 ) {
                 val transition = rememberPlayerTransition(screenHeightPx)
                 val isInteractiveMotionActive by remember {
@@ -1976,7 +1977,7 @@ fun VinChordApp(
                             //                                and the permanent right Settings orb.
                             // Stays composed throughout drag so MiniPlayer expand gesture & FlyingDisc anchors stay 100% live!
                             val selectedIdx = activeNavTabs.indexOf(activeTab).coerceAtLeast(0)
-                            val activeNavAccent = globalDynamicAccent
+                            val activeNavAccent = monochromeAccent
 
                             // Audiophile Console Left Navigation Rail on Tablets, Unfolded Foldables, and Phone Landscape
                             if (adaptiveLayout.useNavRail) {
@@ -2240,6 +2241,7 @@ fun VinChordApp(
                                             }
                                         }
                                 ) {
+                                    CompositionLocalProvider(LocalVinylDynamicAccent provides globalDynamicAccent) {
                                     PlayerScreen(
                                         playbackState = playbackState,
                                         clockTickFlow = container.playbackController.clockTick,
@@ -2415,6 +2417,7 @@ fun VinChordApp(
                                         onMoveQueueItem = { from, to -> container.playbackController.moveQueueItem(from, to) },
                                         onSmartDjReorderQueue = { container.playbackController.smartReorderUpcomingQueue() }
                                     )
+                                    }
                                 }
                             }
 
@@ -2494,7 +2497,8 @@ fun VinChordApp(
                                     }
                                     CompositionLocalProvider(
                                         LocalQuietGlassHazeState provides null,
-                                        LocalLiquidGlassBackdrop provides null
+                                        LocalLiquidGlassBackdrop provides null,
+                                        LocalVinylDynamicAccent provides globalDynamicAccent
                                     ) {
                                     LyricsScreen(
                                         playbackState = playbackState,
