@@ -32,7 +32,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -42,7 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.LocalVinylHapticsEnabled
+import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.Motion
 import com.vinchord.player.ui.theme.SatoshiFontFamily
 import kotlinx.coroutines.delay
@@ -106,7 +111,7 @@ fun MinimalDotScrollbar(
         if (listState.isScrollInProgress || isDragging) {
             showIdle = true
         } else {
-            delay(1400)
+            delay(1150)
             showIdle = false
         }
     }
@@ -150,6 +155,7 @@ fun MinimalDotScrollbar(
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = activeLabel,
+        alphabetMode = alphaSections.size > 1,
         onTrackHeightMeasured = { trackHeightPx = it.coerceAtLeast(1f) },
         onDragStart = { startY ->
             isDragging = true
@@ -215,7 +221,7 @@ fun MinimalDotScrollbar(
         if (gridState.isScrollInProgress || isDragging) {
             showIdle = true
         } else {
-            delay(1400)
+            delay(1150)
             showIdle = false
         }
     }
@@ -240,6 +246,7 @@ fun MinimalDotScrollbar(
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = activeLabel,
+        alphabetMode = alphaSections.size > 1,
         onTrackHeightMeasured = { trackHeightPx = it.coerceAtLeast(1f) },
         onDragStart = { startY ->
             isDragging = true
@@ -286,7 +293,7 @@ fun MinimalDotScrollbar(
         if (scrollState.isScrollInProgress || isDragging) {
             showIdle = true
         } else {
-            delay(1400)
+            delay(1150)
             showIdle = false
         }
     }
@@ -296,6 +303,7 @@ fun MinimalDotScrollbar(
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = null,
+        alphabetMode = false,
         onTrackHeightMeasured = { trackHeightPx = it.coerceAtLeast(1f) },
         onDragStart = { startY ->
             isDragging = true
@@ -356,8 +364,9 @@ fun MinimalDotScrollbar(
     MinimalDotScrollbarCore(
         fraction = fraction,
         isDragging = isDragging,
-        isVisible = true,
+        isVisible = isDragging,
         activeLabel = activeLabel,
+        alphabetMode = labelForIndex != null,
         onTrackHeightMeasured = { h -> trackHeightPx = h.coerceAtLeast(1f) },
         onDragStart = { startY ->
             isDragging = true
@@ -380,24 +389,34 @@ private fun MinimalDotScrollbarCore(
     isDragging: Boolean,
     isVisible: Boolean,
     activeLabel: String?,
+    alphabetMode: Boolean = true,
     onTrackHeightMeasured: (Float) -> Unit,
     onDragStart: (Float) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Auto-hide completely when idle (0f) so the scrollbar never clutters static pages
     val barAlpha by animateFloatAsState(
-        targetValue = if (isDragging) 1f else if (isVisible) 0.78f else 0.30f,
+        targetValue = if (isDragging) 1f else if (isVisible) 0.82f else 0f,
         animationSpec = Motion.smooth(),
         label = "dotScrollbarAlpha"
     )
     val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 6.5.dp else 4.8.dp,
+        targetValue = if (isDragging) 6.dp else 4.4.dp,
         animationSpec = Motion.bouncy(),
         label = "dotThumbRadius"
     )
-    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f * barAlpha)
-    val thumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f * barAlpha)
+    val hairlineWidthDp by animateDpAsState(
+        targetValue = if (isDragging) 3.5.dp else 2.25.dp,
+        animationSpec = Motion.bouncy(),
+        label = "hairlineThumbWidth"
+    )
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val accent = LocalVinylDynamicAccent.current.readableAccentOnGlass(isDarkSurface = isDark)
+    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f * barAlpha)
+    val thumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f * barAlpha)
+    val hairlineColor = MaterialTheme.colorScheme.onBackground.copy(alpha = (if (isDragging) 0.72f else 0.44f) * barAlpha)
     val density = LocalDensity.current
     var measuredHeightPx by remember { mutableFloatStateOf(1f) }
     val latestOnDragStart by rememberUpdatedState(onDragStart)
@@ -407,7 +426,7 @@ private fun MinimalDotScrollbarCore(
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .width(26.dp)
+            .width(if (alphabetMode) 26.dp else 18.dp)
             .onSizeChanged { sz ->
                 measuredHeightPx = sz.height.toFloat().coerceAtLeast(1f)
                 onTrackHeightMeasured(measuredHeightPx)
@@ -425,73 +444,93 @@ private fun MinimalDotScrollbarCore(
             },
         contentAlignment = Alignment.TopCenter
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(18.dp)
-                .align(Alignment.CenterEnd)
-        ) {
-            val cx = size.width / 2f
-            val padY = 10.dp.toPx()
-            val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
-            val dotSpacing = 9.dp.toPx()
-            val dotR = 1.45.dp.toPx()
-            val thumbY = padY + fraction.coerceIn(0f, 1f) * usableH
-            val thumbR = thumbRadiusDp.toPx()
+        if (barAlpha > 0.01f) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(if (alphabetMode) 18.dp else 10.dp)
+                    .align(Alignment.CenterEnd)
+            ) {
+                val padY = 10.dp.toPx()
+                val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
 
-            var y = padY
-            while (y <= size.height - padY) {
-                if (abs(y - thumbY) > thumbR + 2.dp.toPx()) {
+                if (!alphabetMode) {
+                    // Subtle thin hairline scrollbar for non-alphabetical views (Settings, Playlists, non-A–Z)
+                    val thumbW = hairlineWidthDp.toPx()
+                    val thumbH = 38.dp.toPx().coerceAtMost(usableH * 0.45f).coerceAtLeast(18.dp.toPx())
+                    val maxTravel = (usableH - thumbH).coerceAtLeast(0f)
+                    val topY = padY + fraction.coerceIn(0f, 1f) * maxTravel
+                    val leftX = (size.width - thumbW - 2.dp.toPx()).coerceAtLeast(0f)
+                    drawRoundRect(
+                        color = hairlineColor,
+                        topLeft = Offset(leftX, topY),
+                        size = Size(thumbW, thumbH),
+                        cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
+                    )
+                } else {
+                    // Alphabetical dotted scrubber (auto-hides when idle)
+                    val cx = size.width / 2f
+                    val dotSpacing = 9.dp.toPx()
+                    val dotR = 1.35.dp.toPx()
+                    val thumbY = padY + fraction.coerceIn(0f, 1f) * usableH
+                    val thumbR = thumbRadiusDp.toPx()
+
+                    var y = padY
+                    while (y <= size.height - padY) {
+                        if (abs(y - thumbY) > thumbR + 2.dp.toPx()) {
+                            drawCircle(
+                                color = dotColor,
+                                radius = dotR,
+                                center = Offset(cx, y)
+                            )
+                        }
+                        y += dotSpacing
+                    }
+
+                    if (isDragging) {
+                        drawCircle(
+                            color = accent.copy(alpha = 0.22f * barAlpha),
+                            radius = thumbR * 1.95f,
+                            center = Offset(cx, thumbY)
+                        )
+                    }
                     drawCircle(
-                        color = dotColor,
-                        radius = dotR,
-                        center = Offset(cx, y)
+                        color = if (isDragging) accent.copy(alpha = barAlpha) else thumbColor,
+                        radius = thumbR,
+                        center = Offset(cx, thumbY)
                     )
                 }
-                y += dotSpacing
             }
-
-            if (isDragging) {
-                drawCircle(
-                    color = thumbColor.copy(alpha = 0.16f),
-                    radius = thumbR * 1.95f,
-                    center = Offset(cx, thumbY)
-                )
-            }
-            drawCircle(
-                color = thumbColor,
-                radius = thumbR,
-                center = Offset(cx, thumbY)
-            )
         }
 
-        AnimatedVisibility(
-            visible = isDragging && !activeLabel.isNullOrBlank(),
-            enter = fadeIn(Motion.smooth()),
-            exit = fadeOut(Motion.smooth()),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset {
-                    val padY = with(density) { 10.dp.toPx() }
-                    val usableH = (measuredHeightPx - padY * 2f).coerceAtLeast(1f)
-                    val thumbY = padY + fraction.coerceIn(0f, 1f) * usableH
-                    val bubbleOffsetY = (thumbY - with(density) { 21.dp.toPx() }).roundToInt()
-                    IntOffset(with(density) { (-34).dp.roundToPx() }, bubbleOffsetY)
-                }
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 6.dp,
-                modifier = Modifier.size(42.dp)
+        // Live Kyant0 Liquid Glass / Haze 2.3.0 Frosted Glass alphabet indicator bubble
+        if (alphabetMode) {
+            AnimatedVisibility(
+                visible = isDragging && !activeLabel.isNullOrBlank(),
+                enter = fadeIn(Motion.smooth()),
+                exit = fadeOut(Motion.smooth()),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        val padY = with(density) { 10.dp.toPx() }
+                        val usableH = (measuredHeightPx - padY * 2f).coerceAtLeast(1f)
+                        val thumbY = padY + fraction.coerceIn(0f, 1f) * usableH
+                        val bubbleOffsetY = (thumbY - with(density) { 23.dp.toPx() }).roundToInt()
+                        IntOffset(with(density) { (-34).dp.roundToPx() }, bubbleOffsetY)
+                    }
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                QuietGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 8.dp,
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(46.dp)
+                ) {
                     Text(
                         text = activeLabel.orEmpty(),
                         fontFamily = SatoshiFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        fontSize = 18.sp,
+                        color = accent
                     )
                 }
             }

@@ -253,6 +253,9 @@ fun LiveFolderFilterSheet(
     onDismiss: () -> Unit,
     skipShortTracks: Boolean = false,
     onToggleSkipShortTracks: (Boolean) -> Unit = {},
+    showGridHideTextOption: Boolean = false,
+    libraryGridHideText: Boolean = false,
+    onToggleLibraryGridHideText: (Boolean) -> Unit = {},
     safFolderUris: List<String> = emptyList(),
     onChooseFolder: () -> Unit = {},
     onRemoveSafFolder: (String) -> Unit = {},
@@ -329,6 +332,44 @@ fun LiveFolderFilterSheet(
                         checked = skipShortTracks,
                         onCheckedChange = onToggleSkipShortTracks
                     )
+                }
+            }
+
+            // Phase 4: Grid-only sharp-corner Art-Tile Wall toggle (hidden in List & 3D Crate views)
+            if (showGridHideTextOption) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onToggleLibraryGridHideText(!libraryGridHideText) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Art-Tile Wall (Hide Text)",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Sharp-corner edge-to-edge album mosaic with hairline dividers",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        ToggleSquashSwitch(
+                            checked = libraryGridHideText,
+                            onCheckedChange = onToggleLibraryGridHideText
+                        )
+                    }
                 }
             }
 

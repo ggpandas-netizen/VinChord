@@ -261,6 +261,8 @@ fun LibraryScreen(
     safFolderUris: List<String> = emptyList(),
     skipShortTracks: Boolean = false,
     onToggleSkipShortTracks: (Boolean) -> Unit = {},
+    libraryGridHideText: Boolean = false,
+    onToggleLibraryGridHideText: (Boolean) -> Unit = {},
     onAddSafFolder: (String) -> Unit = {},
     onRemoveSafFolder: (String) -> Unit = {},
     profileName: String,
@@ -795,7 +797,7 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1293,10 +1295,7 @@ fun LibraryScreen(
                                             selectedSectionName = LibrarySection.ALL_SONGS.name
                                         }
                                         rootCategory = LibraryRootCategory.LOCAL_STORAGE
-                                    },
-                                    accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    accessoryContentDescription = "Folder view & filters",
-                                    onAccessoryClick = { showFolderFilterSheet = true }
+                                    }
                                 ),
                                 RevampSourceOption(
                                     id = "cloud",
@@ -1332,10 +1331,7 @@ fun LibraryScreen(
                                     else -> onNavigateHome()
                                 }
                             },
-                            onTitleAccessoryClick = if (isLocalSongsRoot) {
-                                { showFolderFilterSheet = true }
-                            } else null,
-                            titleAccessoryContentDescription = "Folder view & filters",
+                            onTitleAccessoryClick = null,
                             peekSubtitle = folderPeekLabel,
                             sourceOptions = sourcePickerOptions,
                             onTitleAnchorPositioned = { sourcePillAnchorCenter = it.center },
@@ -1507,7 +1503,7 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -1821,6 +1817,7 @@ fun LibraryScreen(
                             }
                             LibraryCollectionGridOrListView(
                                 topContentPadding = floatingHeaderTopPadding,
+                                artTileWall = libraryGridHideText,
                                 items = albumCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -1934,6 +1931,7 @@ fun LibraryScreen(
                             }
                             LibraryCollectionGridOrListView(
                                 topContentPadding = floatingHeaderTopPadding,
+                                artTileWall = libraryGridHideText,
                                 items = artistCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -2043,6 +2041,7 @@ fun LibraryScreen(
                             }
                             LibraryCollectionGridOrListView(
                                 topContentPadding = floatingHeaderTopPadding,
+                                artTileWall = libraryGridHideText,
                                 items = genresCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -2136,6 +2135,7 @@ fun LibraryScreen(
                             }
                             LibraryCollectionGridOrListView(
                                 topContentPadding = floatingHeaderTopPadding,
+                                artTileWall = libraryGridHideText,
                                 items = folderCrateItems,
                                 viewMode = targetMode,
                                 header = {},
@@ -2259,14 +2259,20 @@ fun LibraryScreen(
                                             3, 5 -> 12.dp
                                             else -> 14.dp
                                         }
+                                        val isArtTileWall = libraryGridHideText
+                                        val tileCorner = if (isArtTileWall) 0.dp else artCorner
+                                        val tileHGap = if (isArtTileWall) 1.dp else hGap
+                                        val tileVGap = if (isArtTileWall) 1.dp else vGap
+                                        val gridPadStart = if (isArtTileWall) 1.dp else 14.dp
+                                        val gridPadEnd = if (isArtTileWall) 1.dp else 14.dp
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             LazyVerticalGrid(
                                                 state = gridState,
                                                 flingBehavior = rememberAppleFling(),
                                                 columns = GridCells.Fixed(colCount),
-                                                contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = floatingHeaderTopPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(hGap),
-                                                verticalArrangement = Arrangement.spacedBy(vGap),
+                                                contentPadding = PaddingValues(start = gridPadStart, end = gridPadEnd, top = floatingHeaderTopPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(tileHGap),
+                                                verticalArrangement = Arrangement.spacedBy(tileVGap),
                                                 modifier = Modifier.fillMaxSize()
                                             ) {
                                                 val gridCount = if (usePagedList) pagedTracks.itemCount else displayedTracks.size
@@ -2347,15 +2353,19 @@ fun LibraryScreen(
                                                                 .onGloballyPositioned { coords ->
                                                                     if (coords.isAttached) tileBounds = coords.boundsInRoot()
                                                                 }
-                                                                .floatingAlbumShadow(
-                                                                    cornerRadius = artCorner,
-                                                                    isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
-                                                                    elevationScale = if (colCount >= 3) 0.62f else 0.78f
+                                                                .then(
+                                                                    if (!isArtTileWall) {
+                                                                        Modifier.floatingAlbumShadow(
+                                                                            cornerRadius = tileCorner,
+                                                                            isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                                                                            elevationScale = if (colCount >= 3) 0.62f else 0.78f
+                                                                        )
+                                                                    } else Modifier
                                                                 )
-                                                                .clip(RoundedCornerShape(artCorner))
+                                                                .clip(RoundedCornerShape(tileCorner))
                                                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                                                 .then(
-                                                                    if (tileSelected) Modifier.border(2.2.dp, tileAccent, RoundedCornerShape(artCorner))
+                                                                    if (tileSelected) Modifier.border(2.2.dp, tileAccent, RoundedCornerShape(tileCorner))
                                                                     else Modifier
                                                                 ),
                                                             contentAlignment = Alignment.Center
@@ -2422,15 +2432,27 @@ fun LibraryScreen(
                                                                     )
                                                                 }
                                                             } else if (track.id == currentTrackId) {
-                                                                val badgeSize = if (colCount >= 4) 22.dp else if (colCount == 3) 26.dp else 28.dp
-                                                                val iconSize = if (colCount >= 4) 13.dp else if (colCount == 3) 15.dp else 17.dp
+                                                                val badgeSize = if (isArtTileWall) {
+                                                                    if (colCount >= 4) 18.dp else 22.dp
+                                                                } else {
+                                                                    if (colCount >= 4) 22.dp else if (colCount == 3) 26.dp else 28.dp
+                                                                }
+                                                                val iconSize = if (isArtTileWall) {
+                                                                    if (colCount >= 4) 11.dp else 13.dp
+                                                                } else {
+                                                                    if (colCount >= 4) 13.dp else if (colCount == 3) 15.dp else 17.dp
+                                                                }
                                                                 Box(
                                                                     modifier = Modifier
                                                                         .align(Alignment.BottomEnd)
-                                                                        .padding(5.dp)
+                                                                        .padding(if (isArtTileWall) 4.dp else 5.dp)
                                                                         .size(badgeSize)
                                                                         .clip(CircleShape)
-                                                                        .background(tileAccent),
+                                                                        .background(tileAccent)
+                                                                        .then(
+                                                                            if (isArtTileWall) Modifier.border(1.dp, Color.Black.copy(alpha = 0.35f), CircleShape)
+                                                                            else Modifier
+                                                                        ),
                                                                     contentAlignment = Alignment.Center
                                                                 ) {
                                                                     Icon(
@@ -2442,26 +2464,28 @@ fun LibraryScreen(
                                                                 }
                                                             }
                                                         }
-                                                        Spacer(modifier = Modifier.height(if (colCount >= 4) 4.dp else 6.dp))
-                                                        Text(
-                                                            text = track.title,
-                                                            style = when {
-                                                                colCount >= 4 -> MaterialTheme.typography.labelMedium
-                                                                colCount == 3 -> MaterialTheme.typography.bodyMedium
-                                                                else -> MaterialTheme.typography.titleMedium
-                                                            },
-                                                            fontWeight = if (track.id == currentTrackId) FontWeight.Bold else FontWeight.Medium,
-                                                            color = if (track.id == currentTrackId) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onBackground,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = track.artist,
-                                                            style = if (colCount >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
+                                                        if (!isArtTileWall) {
+                                                            Spacer(modifier = Modifier.height(if (colCount >= 4) 4.dp else 6.dp))
+                                                            Text(
+                                                                text = track.title,
+                                                                style = when {
+                                                                    colCount >= 4 -> MaterialTheme.typography.labelMedium
+                                                                    colCount == 3 -> MaterialTheme.typography.bodyMedium
+                                                                    else -> MaterialTheme.typography.titleMedium
+                                                                },
+                                                                fontWeight = if (track.id == currentTrackId) FontWeight.Bold else FontWeight.Medium,
+                                                                color = if (track.id == currentTrackId) LocalVinylDynamicAccent.current else MaterialTheme.colorScheme.onBackground,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = track.artist,
+                                                                style = if (colCount >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -2474,7 +2498,7 @@ fun LibraryScreen(
                                                     } else null,
                                                     modifier = Modifier
                                                         .align(Alignment.CenterEnd)
-                                                        .padding(top = 12.dp, bottom = 148.dp, end = 4.dp)
+                                                        .padding(top = floatingHeaderTopPadding + 8.dp, bottom = 148.dp, end = 4.dp)
                                                 )
                                             }
                                         }
@@ -2526,7 +2550,7 @@ fun LibraryScreen(
                                                             style = MaterialTheme.typography.titleSmall,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)
+                                                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp)
                                                         )
                                                     }
                                                 }
@@ -2555,7 +2579,7 @@ fun LibraryScreen(
                                                             style = MaterialTheme.typography.titleSmall,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+                                                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 4.dp)
                                                         )
                                                     }
                                                     val tiltDeg = if (reducedMotion) 0f else (listScrubVelocity * 0.0022f).coerceIn(-6f, 6f)
@@ -2603,7 +2627,7 @@ fun LibraryScreen(
                                                             deleteConfirmTracks = listOf(track)
                                                         },
                                                         modifier = Modifier
-                                                            .padding(start = 20.dp, end = 28.dp)
+                                                            .padding(start = 14.dp, end = 14.dp)
                                                             .vinylViewWaveIn(idx, targetMode, reducedMotion = reducedMotion)
                                                             .animateItem(
                                                                 fadeInSpec = null,
@@ -2626,7 +2650,7 @@ fun LibraryScreen(
                                                     onScrubVelocityChanged = { v -> listScrubVelocity = v },
                                                     modifier = Modifier
                                                         .align(Alignment.CenterEnd)
-                                                        .padding(top = 12.dp, bottom = 148.dp, end = 4.dp)
+                                                        .padding(top = floatingHeaderTopPadding + 8.dp, bottom = 148.dp, end = 4.dp)
                                                 )
                                             }
                                         }
@@ -2886,6 +2910,9 @@ fun LibraryScreen(
             onDismiss = { showFolderFilterSheet = false },
             skipShortTracks = skipShortTracks,
             onToggleSkipShortTracks = onToggleSkipShortTracks,
+            showGridHideTextOption = activeViewMode == LibraryViewMode.GRID || activeViewMode == LibraryViewMode.GRID_3 || activeViewMode == LibraryViewMode.GRID_4,
+            libraryGridHideText = libraryGridHideText,
+            onToggleLibraryGridHideText = onToggleLibraryGridHideText,
             safFolderUris = safFolderUris,
             onChooseFolder = { safFolderLauncher.launch(null) },
             onRemoveSafFolder = onRemoveSafFolder,
@@ -3233,6 +3260,7 @@ private fun LibraryCollectionGridOrListView(
     viewMode: LibraryViewMode,
     header: @Composable () -> Unit,
     topContentPadding: Dp = 0.dp,
+    artTileWall: Boolean = false,
     useMonogramFallback: Boolean = false,
     multiSelectActive: Boolean = false,
     selectedItemIds: Set<String> = emptySet(),
@@ -3281,7 +3309,7 @@ private fun LibraryCollectionGridOrListView(
                             onClick = { onItemClick(idx) },
                             onLongClick = { onItemLongClick(idx) }
                         )
-                        .padding(horizontal = 20.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CollectionArtworkThumb(
@@ -3351,13 +3379,17 @@ private fun LibraryCollectionGridOrListView(
                 }
             }
         }
+        val colPadStart = if (artTileWall) 1.dp else 18.dp
+        val colPadEnd = if (artTileWall) 1.dp else 24.dp
+        val colHGap = if (artTileWall) 1.dp else hGap
+        val colVGap = if (artTileWall) 1.dp else vGap
         LazyVerticalGrid(
             state = colGridState,
             flingBehavior = rememberAppleFling(),
             columns = GridCells.Fixed(colCount),
-            contentPadding = PaddingValues(start = 18.dp, end = 24.dp, top = topContentPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
-            horizontalArrangement = Arrangement.spacedBy(hGap),
-            verticalArrangement = Arrangement.spacedBy(vGap),
+            contentPadding = PaddingValues(start = colPadStart, end = colPadEnd, top = topContentPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
+            horizontalArrangement = Arrangement.spacedBy(colHGap),
+            verticalArrangement = Arrangement.spacedBy(colVGap),
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "col_grid_header", span = { GridItemSpan(maxLineSpan) }) { header() }
@@ -3378,25 +3410,28 @@ private fun LibraryCollectionGridOrListView(
                         isDark = isDark,
                         multiSelectActive = multiSelectActive,
                         isSelected = item.id in selectedItemIds,
+                        sharpCorners = artTileWall,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = item.title,
-                        style = if (colCount >= 4) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!artTileWall) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = item.title,
+                            style = if (colCount >= 4) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -3410,20 +3445,26 @@ private fun CollectionArtworkThumb(
     isDark: Boolean,
     multiSelectActive: Boolean = false,
     isSelected: Boolean = false,
+    sharpCorners: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
+    val thumbShape = if (sharpCorners) RoundedCornerShape(0.dp) else VinylSleeveShape
     Box(
         modifier = modifier
-            .floatingAlbumShadow(
-                cornerRadius = VinylSleeveCornerRadius,
-                isDark = isDark,
-                elevationScale = 0.72f
+            .then(
+                if (!sharpCorners) {
+                    Modifier.floatingAlbumShadow(
+                        cornerRadius = VinylSleeveCornerRadius,
+                        isDark = isDark,
+                        elevationScale = 0.72f
+                    )
+                } else Modifier
             )
-            .clip(VinylSleeveShape)
+            .clip(thumbShape)
             .then(
                 if (multiSelectActive && isSelected) {
-                    Modifier.border(2.dp, accent, VinylSleeveShape)
+                    Modifier.border(2.dp, accent, thumbShape)
                 } else Modifier
             )
             .background(MaterialTheme.colorScheme.surfaceVariant),

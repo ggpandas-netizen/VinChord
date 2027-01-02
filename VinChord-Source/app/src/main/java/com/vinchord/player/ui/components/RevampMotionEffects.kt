@@ -147,25 +147,28 @@ uniform float bandWidth;
 uniform float amplitude;
 uniform float chromaticShift;
 uniform float crestGlow;
+uniform float crestSign;
 
 half4 main(float2 coord) {
     float2 delta = coord - origin;
     float dist = length(delta);
     float ringDist = dist - waveRadius;
-    // Fast-path outside the active optical wavefront (identical pixels, ~80% less GPU texture bandwidth)
-    if (abs(ringDist) > bandWidth * 2.25) {
+    // Fast-path outside the active optical wavefront (~78% less GPU texture bandwidth, 60/120fps)
+    if (abs(ringDist) > bandWidth * 2.45) {
         return content.eval(coord);
     }
 
     float2 dir = dist > 1e-4 ? (delta / dist) : float2(0.0, -1.0);
     float normDist = ringDist / max(bandWidth, 1.0);
-    float envelope = exp(-normDist * normDist * 2.2);
+    float envelope = exp(-normDist * normDist * 2.0);
 
-    // Smooth single-cycle optical ripple across the wavefront
-    float wave = sin(normDist * 3.14159265) * envelope;
+    // Punchy primary liquid-lens shockwave + subtle secondary trailing ripple
+    float trail = normDist + 0.58;
+    float secondary = 0.28 * sin(trail * 6.2831853) * exp(-trail * trail * 3.6);
+    float wave = sin(normDist * 3.14159265) * envelope + secondary;
     float2 displaced = coord + dir * (wave * amplitude);
 
-    // Subtle RGB chromatic dispersion along the radial wave normal
+    // Vivid RGB prism dispersion along the radial wave normal
     float2 caOffset = dir * (envelope * chromaticShift);
     float2 safeR = clamp(displaced + caOffset, float2(0.0), resolution - float2(1.0));
     float2 safeG = clamp(displaced, float2(0.0), resolution - float2(1.0));
@@ -176,15 +179,15 @@ half4 main(float2 coord) {
     half b = content.eval(safeB).b;
 
     half3 rgb = half3(r, gSample.g, b);
-    // Crisp pearlescent wavefront crest highlight
-    float crest = exp(-normDist * normDist * 14.0) * crestGlow;
-    rgb += half3(crest * 0.92, crest * 0.96, crest * 1.05) * gSample.a;
+    // Theme-adaptive liquid specular crest (iridescent rim on dark, cool glass rim on light)
+    float crest = exp(-normDist * normDist * 11.0) * crestGlow;
+    rgb += half3(crest * 0.92, crest * 0.97, crest * 1.08) * half(crestSign) * gSample.a;
 
     return half4(clamp(rgb, half3(0.0), half3(1.0)), gSample.a);
 }
 """
 
-private val DistortionWaveEasing = CubicBezierEasing(0.18f, 0.88f, 0.24f, 1.0f)
+private val DistortionWaveEasing = CubicBezierEasing(0.22f, 0.72f, 0.26f, 1.0f)
 
 /** True while a DistortionWaveTransitionHost is actively running a page wave. */
 val LocalWaveTransitionActive = compositionLocalOf { false }
@@ -533,10 +536,11 @@ fun <T> DistortionWaveTransitionHost(
     targetState: T,
     waveOriginInRoot: Offset?,
     modifier: Modifier = Modifier,
-    durationMillis: Int = 440,
+    durationMillis: Int = 500,
     content: @Composable (T) -> Unit
 ) {
     val motionPrefs = LocalMotionPrefs.current
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val lowPower = motionPrefs.reduced || motionPrefs.lowPower || LocalPowerRenderPolicy.current.isLowBatteryMode
 
     var displayedState by remember { mutableStateOf(targetState) }
@@ -621,10 +625,11 @@ fun <T> DistortionWaveTransitionHost(
                     val currentRadius = maxRadius * p
                     val envelope = sin(p.coerceIn(0f, 1f) * PI).toFloat()
                     if (envelope > 0.002f) {
-                        val bandWidth = (hostSize.width * 0.16f).coerceIn(72f, 220f)
-                        val amplitude = (26f * envelope).coerceAtLeast(0f)
-                        val chromatic = (8f * envelope).coerceAtLeast(0f)
-                        val crest = (0.22f * envelope).coerceAtLeast(0f)
+                        val bandWidth = (hostSize.width * 0.115f).coerceIn(58f, 155f)
+                        val amplitude = (72f * envelope).coerceAtLeast(0f)
+                        val chromatic = (18f * envelope).coerceAtLeast(0f)
+                        val crest = ((if (isDarkSurface) 0.34f else 0.22f) * envelope).coerceAtLeast(0f)
+                        val crestSign = if (isDarkSurface) 1f else -1f
 
                         distortionShader.setFloatUniform("resolution", hostSize.width.toFloat(), hostSize.height.toFloat())
                         distortionShader.setFloatUniform("origin", localOrigin.x, localOrigin.y)
@@ -633,6 +638,7 @@ fun <T> DistortionWaveTransitionHost(
                         distortionShader.setFloatUniform("amplitude", amplitude)
                         distortionShader.setFloatUniform("chromaticShift", chromatic)
                         distortionShader.setFloatUniform("crestGlow", crest)
+                        distortionShader.setFloatUniform("crestSign", crestSign)
 
                         renderEffect = RenderEffect
                             .createRuntimeShaderEffect(distortionShader, "content")

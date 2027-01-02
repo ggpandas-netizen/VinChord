@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -287,6 +289,7 @@ fun RevampSectionTopChrome(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     var sourcePillExpanded by remember(title, sourceOptions.size) { mutableStateOf(false) }
+    var sourcePillBounds by remember { mutableStateOf<Rect?>(null) }
 
     // One-shot idle peek-scroll ticker for folder count (e.g. "3/5 folders") with 35s cooldown
     var showingPeek by remember { mutableStateOf(false) }
@@ -313,7 +316,7 @@ fun RevampSectionTopChrome(
 
     val searchProgress by animateFloatAsState(
         targetValue = if (searchExpanded && showSearch) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
         label = "revampSearchStretch"
     )
 
@@ -343,11 +346,7 @@ fun RevampSectionTopChrome(
             val rightSpace = if (showSearch) pillHeight + gap else 0.dp
             val symmetricSideInset = maxOf(leftSpace, rightSpace)
             val availableCenterWidth = (totalWidth - symmetricSideInset * 2).coerceAtLeast(136.dp)
-            val pillCapWidth = if (sourcePillExpanded) {
-                minOf(availableCenterWidth, 238.dp)
-            } else {
-                minOf(availableCenterWidth, 218.dp)
-            }
+            val pillCapWidth = minOf(availableCenterWidth, 218.dp)
 
             // Left [<] Back orb (fades out gently as search stretches)
             if (hasBack) {
@@ -382,195 +381,142 @@ fun RevampSectionTopChrome(
                         scaleY = 0.94f + 0.06f * fade
                     }
             ) {
-                val pillShape = if (sourcePillExpanded) RoundedCornerShape(22.dp) else CircleShape
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (sourcePillExpanded && canExpandSource) 180f else 0f,
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+                    label = "sourceChevronRotation"
+                )
                 QuietGlassSurface(
-                    shape = pillShape,
-                    shadowElevation = if (sourcePillExpanded) 10.dp else 5.dp,
-                    contentAlignment = Alignment.TopCenter,
+                    shape = CircleShape,
+                    shadowElevation = 5.dp,
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .widthIn(min = 128.dp, max = pillCapWidth)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = 0.66f,
-                                stiffness = 420f
-                            )
-                        )
-                        .then(
-                            if (onTitleAnchorPositioned != null) {
-                                Modifier.onGloballyPositioned { coords ->
-                                    onTitleAnchorPositioned(coords.boundsInRoot())
-                                }
-                            } else Modifier
-                        )
-                        .clip(pillShape)
+                        .height(pillHeight)
+                        .onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInRoot()
+                            sourcePillBounds = bounds
+                            onTitleAnchorPositioned?.invoke(bounds)
+                        }
+                        .clip(CircleShape)
                 ) {
-                    if (!sourcePillExpanded || !canExpandSource) {
-                        // Collapsed floating pill: [Title / PeekSubtitle] + optional '>' folder button + '⌄' dropdown arrow
-                        Row(
-                            modifier = Modifier
-                                .height(pillHeight)
-                                .then(
-                                    if (canTapTitle) {
-                                        Modifier
-                                            .vinylBouncyTouch(pressedScale = 0.96f)
-                                            .clickable(
-                                                enabled = searchProgress < 0.2f,
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) {
-                                                if (canExpandSource) {
-                                                    sourcePillExpanded = true
-                                                } else {
-                                                    onTitlePillClick?.invoke()
-                                                }
-                                            }
-                                    } else Modifier
-                                )
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            AnimatedContent(
-                                targetState = if (showingPeek && !peekSubtitle.isNullOrBlank()) peekSubtitle else title,
-                                transitionSpec = {
-                                    (slideInVertically(
-                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 360f)
-                                    ) { fullH -> fullH } + fadeIn(tween(220))) togetherWith
-                                        (slideOutVertically(
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
-                                        ) { fullH -> -fullH } + fadeOut(tween(180)))
-                                },
-                                label = "revampTitlePeekTicker"
-                            ) { displayedText ->
-                                val isPeekState = showingPeek && displayedText == peekSubtitle
-                                Text(
-                                    text = displayedText,
-                                    fontFamily = LocalVinylFontRoles.current.title,
-                                    fontWeight = if (isPeekState) FontWeight.SemiBold else FontWeight.Bold,
-                                    fontSize = if (isPeekState) 14.sp else 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = if (isPeekState) accent else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-
-                            if (onTitleAccessoryClick != null) {
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .vinylBouncyTouch(pressedScale = 0.86f)
+                    // Fixed-size floating pill: [Title / Live PeekSubtitle] + rotating '⌄' arrow (zero stretching)
+                    Row(
+                        modifier = Modifier
+                            .height(pillHeight)
+                            .then(
+                                if (canTapTitle) {
+                                    Modifier
+                                        .vinylBouncyTouch(pressedScale = 0.96f)
                                         .clickable(
                                             enabled = searchProgress < 0.2f,
                                             interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = onTitleAccessoryClick
-                                        )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = titleAccessoryContentDescription,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-
-                            if (canExpandSource) {
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Switch source",
-                                    tint = accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        // Expanded clean source menu: shows ONLY Local Storage (with > folder icon) & Cloud — never duplicated!
-                        Column(
-                            modifier = Modifier
-                                .widthIn(min = 204.dp, max = pillCapWidth)
-                                .padding(vertical = 4.dp)
-                        ) {
-                            sourceOptions.forEachIndexed { idx, option ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
                                             indication = null
                                         ) {
-                                            sourcePillExpanded = false
-                                            option.onSelect()
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = option.icon,
-                                        contentDescription = null,
-                                        tint = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = option.label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (option.isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (option.onAccessoryClick != null && option.accessoryIcon != null) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(26.dp)
-                                                    .clip(CircleShape)
-                                                    .vinylBouncyTouch(pressedScale = 0.86f)
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = null
-                                                    ) {
-                                                        sourcePillExpanded = false
-                                                        option.onAccessoryClick.invoke()
-                                                    }
-                                            ) {
-                                                Icon(
-                                                    imageVector = option.accessoryIcon,
-                                                    contentDescription = option.accessoryContentDescription,
-                                                    tint = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
+                                            if (canExpandSource) {
+                                                sourcePillExpanded = !sourcePillExpanded
+                                            } else {
+                                                onTitlePillClick?.invoke()
                                             }
                                         }
+                                } else Modifier
+                            )
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        AnimatedContent(
+                            targetState = if (showingPeek && !peekSubtitle.isNullOrBlank()) peekSubtitle else title,
+                            transitionSpec = {
+                                (slideInVertically(
+                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 360f)
+                                ) { fullH -> fullH } + fadeIn(tween(220))) togetherWith
+                                    (slideOutVertically(
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
+                                    ) { fullH -> -fullH } + fadeOut(tween(180)))
+                            },
+                            label = "revampTitlePeekTicker"
+                        ) { displayedText ->
+                            val isPeekState = showingPeek && displayedText == peekSubtitle
+                            Text(
+                                text = displayedText,
+                                fontFamily = LocalVinylFontRoles.current.title,
+                                fontWeight = if (isPeekState) FontWeight.SemiBold else FontWeight.Bold,
+                                fontSize = if (isPeekState) 14.sp else 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isPeekState) accent else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (canExpandSource) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Switch source",
+                                tint = accent,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { rotationZ = chevronRotation }
+                            )
+                        }
+                    }
+                }
+
+                // Compact centered floating glass dropdown below pill (centered items + circular tick for selected)
+                if (canExpandSource) {
+                    QuietGlassDropdownPanel(
+                        expanded = sourcePillExpanded,
+                        anchorBounds = sourcePillBounds,
+                        onDismissRequest = { sourcePillExpanded = false },
+                        menuWidth = 192.dp,
+                        centerToAnchor = true
+                    ) {
+                        sourceOptions.forEach { option ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        sourcePillExpanded = false
+                                        option.onSelect()
                                     }
-                                    if (idx == 0) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) { sourcePillExpanded = false }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.KeyboardArrowUp,
-                                                contentDescription = "Collapse source menu",
-                                                tint = accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (option.isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (option.isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (option.isSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(rawAccent)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = playIconOnAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
                                     }
                                 }
                             }
@@ -646,7 +592,7 @@ fun RevampSectionTopChrome(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    BasicTextField(
+                                    FluidCursorBasicTextField(
                                         value = searchQuery,
                                         onValueChange = onQueryChange,
                                         singleLine = true,

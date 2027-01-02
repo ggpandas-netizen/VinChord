@@ -1458,6 +1458,10 @@ fun VinChordApp(
                                                 onToggleSkipShortTracks = { enabled ->
                                                     scope.launch { container.preferencesRepository.setSkipShortTracks(enabled) }
                                                 },
+                                                libraryGridHideText = settings.libraryGridHideText,
+                                                onToggleLibraryGridHideText = { enabled ->
+                                                    scope.launch { container.preferencesRepository.setLibraryGridHideText(enabled) }
+                                                },
                                                 onAddSafFolder = { uriStr ->
                                                     scope.launch {
                                                         container.preferencesRepository.addSafFolder(uriStr)
@@ -2104,7 +2108,7 @@ fun VinChordApp(
                                         },
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
-                                            .padding(start = 16.dp, bottom = 0.dp)
+                                            .padding(start = 14.dp, bottom = 0.dp)
                                             .graphicsLayer {
                                                 val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
                                                 val playerP = effectivePlayerVisualProgress()
@@ -2684,21 +2688,20 @@ fun VinChordApp(
                                 progressProvider = { profileOverlayP.value },
                                 modifier = Modifier.zIndex(900f)
                             ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                                .statusBarsPadding()
+                        CompositionLocalProvider(
+                            LocalQuietGlassHazeState provides null,
+                            LocalLiquidGlassBackdrop provides null
                         ) {
-                            VinylBackButton(
-                                onClick = { closeProfileOverlay() },
-                                contentDescription = "Navigate back from Profile",
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                            ) {
                             ProfileScreen(
                                 settings = settings,
                                 stats = stats,
                                 exportMessage = exportMessage,
+                                onBack = { closeProfileOverlay() },
                                 onUpdateProfile = { name, bio ->
                                     scope.launch { container.preferencesRepository.updateProfile(name, bio) }
                                 },
@@ -2733,8 +2736,8 @@ fun VinChordApp(
                                     }
                                 }
                             )
+                            }
                         }
-                    
                             }
                         }
 
@@ -2774,6 +2777,15 @@ fun VinChordApp(
                             PushPopOverlayLayer(
                                 progressProvider = { settingsOverlayP.value },
                                 modifier = Modifier.zIndex(910f)
+                            ) {
+                        CompositionLocalProvider(
+                            LocalQuietGlassHazeState provides null,
+                            LocalLiquidGlassBackdrop provides null
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
                             ) {
                         SettingsScreen(
                             settings = settings,
@@ -2902,7 +2914,8 @@ fun VinChordApp(
                                 scope.launch { container.preferencesRepository.setOnboardingCompleted(false) }
                             }
                         )
-                    
+                            }
+                        }
                             }
                         }
                     }
@@ -3480,13 +3493,13 @@ private fun MiniPlayerDockSlot(
     val slotModifier = modifier.layout { measurable, constraints ->
         val startPadPx = when {
             isFlipCover -> 12.dp.roundToPx()
-            useNavRail -> 16.dp.roundToPx()
-            else -> 82.dp.roundToPx()
+            useNavRail -> 14.dp.roundToPx()
+            else -> 80.dp.roundToPx()
         }
         val endPadPx = when {
             isFlipCover -> 12.dp.roundToPx()
-            useNavRail -> 16.dp.roundToPx()
-            else -> 16.dp.roundToPx()
+            useNavRail -> 14.dp.roundToPx()
+            else -> 14.dp.roundToPx()
         }
         val bPadPx = when {
             isFlipCover -> 4.dp.roundToPx()
