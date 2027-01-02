@@ -2153,74 +2153,82 @@ fun VinChordApp(
                                 // 2-Part Floating Bottom Dock: Left expanding Nav Orb + Wider Mini-Player Pill to the right edge
                                 // (Settings orb now lives permanently at Home top-right beside the Profile avatar)
                                 val activeMiniTrack = effectiveMiniPlaybackState.currentTrack
-                                if (activeMiniTrack != null) {
-                                    MiniPlayerDockSlot(
-                                        navHideProgressState = navHideProgressState,
-                                        isFlipCover = adaptiveLayout.isFlipCover,
-                                        useNavRail = adaptiveLayout.useNavRail,
-                                        modifier = Modifier.align(Alignment.BottomCenter)
-                                    ) { compactBetweenOrbs, dockModifier ->
-                                        MiniPlayerBar(
-                                            playbackState = effectiveMiniPlaybackState,
-                                            clockTickFlow = container.playbackController.clockTick,
-                                            spin = discSpin,
-                                            discVisible = {
-                                                val scrubDocking = !settings.reducedMotion &&
-                                                    !songBridgeController.ownsVisualTransition &&
-                                                    anchors.stage != null &&
-                                                    anchors.mini != null &&
-                                                    transition.progress.value > 0.015f &&
-                                                    transition.progress.value < 0.88f
-                                                !(settings.onboardingCompleted && showRegularSplash) &&
-                                                    !songBridgeController.isFlying &&
-                                                    !scrubDocking
-                                            },
-                                            anchors = anchors,
-                                            onExpand = {
-                                                if (currentTrack == null && allTracks.isNotEmpty()) {
-                                                    val idx = allTracks.indexOfFirst { it.id == activeMiniTrack.id }.takeIf { it >= 0 } ?: 0
-                                                    container.playbackController.playQueue(allTracks, idx, false)
-                                                    if (settings.lastPositionMs > 0L) container.playbackController.seekTo(settings.lastPositionMs)
-                                                }
-                                                expandPlayer()
-                                            },
-                                            onExpandDrag = { dy ->
-                                                if (songBridgeController.isFlying || songBridgeController.isClosing) {
-                                                    songBridgeController.cancelFlightOnly()
-                                                }
-                                                transition.dragBy(dy)
-                                                val p = transition.progress.value
-                                                songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
-                                            },
-                                            onExpandDragEnd = { vy ->
-                                                transition.release(vy, settings.reducedMotion)
-                                            },
-                                            onPrevious = { container.playbackController.previous() },
-                                            onTogglePlayPause = {
-                                                if (currentTrack == null && allTracks.isNotEmpty()) {
-                                                    val idx = allTracks.indexOfFirst { it.id == activeMiniTrack.id }.takeIf { it >= 0 } ?: 0
-                                                    container.playbackController.playQueue(allTracks, idx, true)
-                                                    if (settings.lastPositionMs > 0L) container.playbackController.seekTo(settings.lastPositionMs)
-                                                } else {
-                                                    container.playbackController.togglePlayPause()
-                                                }
-                                            },
-                                            onNext = { container.playbackController.next() },
-                                            onSeekTo = { container.playbackController.seekTo(it) },
-                                            compactBetweenOrbs = compactBetweenOrbs,
-                                            landingPulseTrigger = miniLandingPulse,
-                                            stageTheme = settings.playerStageTheme,
-                                            discMaterial = settings.discMaterial,
-                                            modifier = dockModifier
-                                                .graphicsLayer {
-                                                    val p = effectivePlayerVisualProgress()
-                                                    val s = lerp(1f, 1.02f, (p / 0.45f).coerceIn(0f, 1f))
-                                                    scaleX = s
-                                                    scaleY = s
-                                                    translationY = -p * 12.dp.toPx()
-                                                }
-                                        )
-                                    }
+                                MiniPlayerDockSlot(
+                                    navHideProgressState = navHideProgressState,
+                                    isFlipCover = adaptiveLayout.isFlipCover,
+                                    useNavRail = adaptiveLayout.useNavRail,
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                ) { compactBetweenOrbs, dockModifier ->
+                                    MiniPlayerBar(
+                                        playbackState = effectiveMiniPlaybackState,
+                                        clockTickFlow = container.playbackController.clockTick,
+                                        spin = discSpin,
+                                        discVisible = {
+                                            val scrubDocking = !settings.reducedMotion &&
+                                                !songBridgeController.ownsVisualTransition &&
+                                                anchors.stage != null &&
+                                                anchors.mini != null &&
+                                                transition.progress.value > 0.015f &&
+                                                transition.progress.value < 0.88f
+                                            !(settings.onboardingCompleted && showRegularSplash) &&
+                                                !songBridgeController.isFlying &&
+                                                !scrubDocking
+                                        },
+                                        anchors = anchors,
+                                        onExpand = {
+                                            val trackToOpen = activeMiniTrack ?: return@MiniPlayerBar
+                                            if (currentTrack == null && allTracks.isNotEmpty()) {
+                                                val idx = allTracks.indexOfFirst { it.id == trackToOpen.id }.takeIf { it >= 0 } ?: 0
+                                                container.playbackController.playQueue(allTracks, idx, false)
+                                                if (settings.lastPositionMs > 0L) container.playbackController.seekTo(settings.lastPositionMs)
+                                            }
+                                            expandPlayer()
+                                        },
+                                        onExpandDrag = { dy ->
+                                            if (activeMiniTrack == null) return@MiniPlayerBar
+                                            if (songBridgeController.isFlying || songBridgeController.isClosing) {
+                                                songBridgeController.cancelFlightOnly()
+                                            }
+                                            transition.dragBy(dy)
+                                            val p = transition.progress.value
+                                            songBridgeController.scrubDiscReveal(((p - 0.88f) / 0.12f).coerceIn(0f, 1f))
+                                        },
+                                        onExpandDragEnd = { vy ->
+                                            if (activeMiniTrack == null) return@MiniPlayerBar
+                                            transition.release(vy, settings.reducedMotion)
+                                        },
+                                        onPrevious = {
+                                            if (activeMiniTrack != null) container.playbackController.previous()
+                                        },
+                                        onTogglePlayPause = {
+                                            val trackToPlay = activeMiniTrack ?: return@MiniPlayerBar
+                                            if (currentTrack == null && allTracks.isNotEmpty()) {
+                                                val idx = allTracks.indexOfFirst { it.id == trackToPlay.id }.takeIf { it >= 0 } ?: 0
+                                                container.playbackController.playQueue(allTracks, idx, true)
+                                                if (settings.lastPositionMs > 0L) container.playbackController.seekTo(settings.lastPositionMs)
+                                            } else {
+                                                container.playbackController.togglePlayPause()
+                                            }
+                                        },
+                                        onNext = {
+                                            if (activeMiniTrack != null) container.playbackController.next()
+                                        },
+                                        onSeekTo = {
+                                            if (activeMiniTrack != null) container.playbackController.seekTo(it)
+                                        },
+                                        compactBetweenOrbs = compactBetweenOrbs,
+                                        landingPulseTrigger = miniLandingPulse,
+                                        stageTheme = settings.playerStageTheme,
+                                        discMaterial = settings.discMaterial,
+                                        modifier = dockModifier
+                                            .graphicsLayer {
+                                                val p = effectivePlayerVisualProgress()
+                                                val s = lerp(1f, 1.02f, (p / 0.45f).coerceIn(0f, 1f))
+                                                scaleX = s
+                                                scaleY = s
+                                                translationY = -p * 12.dp.toPx()
+                                            }
+                                    )
                                 }
                             }
 

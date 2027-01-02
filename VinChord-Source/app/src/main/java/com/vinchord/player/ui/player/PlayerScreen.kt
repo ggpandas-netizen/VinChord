@@ -201,7 +201,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import com.vinchord.player.ui.components.rememberAppleFling
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.runtime.withFrameNanos
 
@@ -539,13 +538,13 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BoxWithConstraints(
+                    Box(
                         modifier = Modifier
                             .weight(0.46f)
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center
                     ) {
-                        val fitScale = (minOf(maxWidth.value, maxHeight.value) / 290f).coerceIn(0.44f, 0.72f)
+                        val fitScale = (minOf(playerAdaptive.widthDp * 0.44f, playerAdaptive.heightDp * 0.72f) / 290f).coerceIn(0.44f, 0.72f)
                         Box(
                             modifier = Modifier.graphicsLayer {
                                 scaleX = fitScale
@@ -1531,16 +1530,16 @@ fun PlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        BoxWithConstraints(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (playerAdaptive.isShortLandscape) Modifier.fillMaxHeight() else Modifier.weight(1f, fill = false)),
                             contentAlignment = Alignment.Center
                         ) {
                             val stageScale = if (playerAdaptive.isShortLandscape) {
-                                (minOf(maxWidth.value, maxHeight.value) / 310f).coerceIn(0.56f, 0.96f)
+                                (minOf(playerAdaptive.widthDp * 0.44f, playerAdaptive.heightDp * 0.86f) / 310f).coerceIn(0.56f, 0.96f)
                             } else {
-                                (minOf(maxWidth.value, maxHeight.value) / 340f).coerceIn(0.72f, 1.08f)
+                                (minOf(playerAdaptive.widthDp * 0.48f, playerAdaptive.heightDp * 0.78f) / 340f).coerceIn(0.72f, 1.08f)
                             }
                             Box(
                                 modifier = Modifier.graphicsLayer {
