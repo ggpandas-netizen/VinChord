@@ -798,6 +798,8 @@ private fun WideEditorialHeroCarousel(
             .clipToBounds()
     ) {
         val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
+        val heroIsFrosted = heroGlassStyleForBackdrop == GlassSurfaceStyle.FROSTED &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         val heroIsGlassmorphism = heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         val heroBackdropHazeState = remember { HazeState() }
@@ -808,7 +810,7 @@ private fun WideEditorialHeroCarousel(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .hazeSource(state = heroBackdropHazeState)
+                    .then(if (heroIsFrosted) Modifier.hazeSource(state = heroBackdropHazeState) else Modifier)
                     .then(if (heroIsGlassmorphism) Modifier.layerBackdrop(heroLiquidBackdrop) else Modifier)
                     .drawWithCache {
                         val c1 = washColor.value
@@ -878,7 +880,7 @@ private fun WideEditorialHeroCarousel(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .hazeSource(state = heroBackdropHazeState)
+                    .then(if (heroIsFrosted) Modifier.hazeSource(state = heroBackdropHazeState) else Modifier)
                     .then(if (heroIsGlassmorphism) Modifier.layerBackdrop(heroLiquidBackdrop) else Modifier)
             ) {
                 Crossfade(

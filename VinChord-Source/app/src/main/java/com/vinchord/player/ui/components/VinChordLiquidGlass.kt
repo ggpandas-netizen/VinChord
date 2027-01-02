@@ -57,7 +57,7 @@ import com.vinchord.player.ui.theme.vinylBouncyTouch
  */
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
-private const val GLASS_RESOLUTION_SCALE = 0.33f
+private const val GLASS_RESOLUTION_SCALE = 0.25f
 private const val THIN_DP = 56f
 private const val LARGE_DP = 200f
 private const val PRESS_BULGE = 0.35f
@@ -87,6 +87,7 @@ fun Modifier.vinChordLiquidGlass(
     pageBgColor: Color,
     lens: Boolean = true,
     rim: Boolean = true,
+    chromaticAberration: Boolean = false,
     press: (() -> Float)? = null
 ): Modifier {
     val motionPrefs = LocalMotionPrefs.current
@@ -99,7 +100,7 @@ fun Modifier.vinChordLiquidGlass(
     val largeTintAlpha = if (isDarkSurface) 0.60f else 0.56f
     val highlightSpec = if (isDarkSurface) DarkGlassHighlight else LightGlassHighlight
 
-    val effects = remember(bend, press, isDarkSurface) {
+    val effects = remember(bend, chromaticAberration, press, isDarkSurface) {
         val block: BackdropEffectScope.() -> Unit = {
             val k = GLASS_RESOLUTION_SCALE
             val minDp = size.minDimension / k / density
@@ -117,7 +118,7 @@ fun Modifier.vinChordLiquidGlass(
                     refractionHeight = height * density * k,
                     refractionAmount = amount * density * k,
                     depthEffect = true,
-                    chromaticAberration = true
+                    chromaticAberration = chromaticAberration
                 )
             }
         }
