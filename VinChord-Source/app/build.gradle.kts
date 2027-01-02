@@ -16,8 +16,8 @@ android {
         applicationId = "com.vinchord.player"
         minSdk = 29
         targetSdk = 37
-        versionCode = 370
-        versionName = "1.0.0-beta.58"
+        versionCode = 371
+        versionName = "1.0.0-beta.59"
         // Direct GitHub Releases OTA install flag (set false + drop REQUEST_INSTALL_PACKAGES for Play Store builds)
         buildConfigField("Boolean", "ALLOW_IN_APP_OTA_INSTALL", "true")
         // Open-source-only Apple public artist page portrait lookup (set false + delete OpenSourceAppleArtistPortraitProvider.kt for Play Store builds)

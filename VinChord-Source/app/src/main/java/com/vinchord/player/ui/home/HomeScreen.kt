@@ -446,6 +446,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .appleBouncyOverscroll()
                 .verticalScroll(homeScrollState, flingBehavior = rememberAppleFling())
                 .padding(
                     top = 0.dp,
@@ -499,6 +500,7 @@ fun HomeScreen(
                     isDark = isDark,
                     reducedMotion = reducedMotion,
                     isHeroVisible = isHeroVisible,
+                    isParentScrolling = { homeScrollState.isScrollInProgress },
                     profileName = profileName,
                     profileAvatarUri = profileAvatarUri,
                     onOpenProfile = onOpenProfile,
@@ -616,6 +618,7 @@ fun HomeScreen(
                     habitRankedTracks = habitRankedTracks,
                     playlists = playlists,
                     reducedMotion = reducedMotion,
+                    isHomeScrolling = { homeScrollState.isScrollInProgress },
                     onPlayTracks = onPlayTracks,
                     onHoldTracks = { title, list ->
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -655,6 +658,7 @@ private fun WideEditorialHeroCarousel(
     isDark: Boolean,
     reducedMotion: Boolean,
     isHeroVisible: Boolean,
+    isParentScrolling: () -> Boolean = { false },
     profileName: String = "",
     profileAvatarUri: String = "",
     onOpenProfile: () -> Unit = {},
@@ -665,7 +669,8 @@ private fun WideEditorialHeroCarousel(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerPolicy = LocalPowerRenderPolicy.current
-    val minSpinFrameStepNanos = if (!powerPolicy.isLowBatteryMode) 0L else 1_000_000_000L / powerPolicy.discSpinMaxFps.coerceIn(15, 120)
+    val targetSpinFps = powerPolicy.discSpinMaxFps.coerceIn(15, 60)
+    val minSpinFrameStepNanos = (1_000_000_000L / targetSpinFps) - 1_500_000L
     val heroActionLabel = if (heroHeaderTitle.equals("Recently Played", ignoreCase = true)) "Play again" else "Play"
     val fontRoles = LocalVinylFontRoles.current
 
@@ -725,7 +730,7 @@ private fun WideEditorialHeroCarousel(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 delay(4_000L)
-                if (!isUserDragging && !pagerState.isScrollInProgress) {
+                if (!isUserDragging && !pagerState.isScrollInProgress && !isParentScrolling()) {
                     val settled = pagerState.settledPage
                     val nextPage = if (settled + 1 < loopCount - 2) {
                         settled + 1
@@ -760,7 +765,7 @@ private fun WideEditorialHeroCarousel(
                 val elapsed = now - lastTickNanos
                 if (elapsed < minSpinFrameStepNanos) continue
                 lastTickNanos = now
-                if (!pagerState.isScrollInProgress) {
+                if (!pagerState.isScrollInProgress && !isParentScrolling()) {
                     val dtSec = (elapsed / 1_000_000_000f).coerceIn(0f, 0.067f)
                     heroSpinAngle.floatValue = (heroSpinAngle.floatValue + dtSec * 30f) % 360f
                 }
@@ -1933,14 +1938,14 @@ private fun HomeCategoryFullView(
                                 .appleBouncyOverscroll()
                         ) {
                             itemsIndexed(displayedTracks, key = { _, t -> "rev_list_${category.name}_${t.id}" }) { idx, track ->
-                                val artCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(
                                             onClick = {
-                                                songBridge?.prime(track.displaySleeveUri, artCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(), VinylSleeveCornerRadius.value)
+                                                songBridge?.prime(track.displaySleeveUri, artBounds, VinylSleeveCornerRadius.value)
                                                 onPlayTracks(displayedTracks, idx)
                                             },
                                             onLongClick = { onHoldTracks(track.title, listOf(track)) }
@@ -1952,7 +1957,7 @@ private fun HomeCategoryFullView(
                                         modifier = Modifier
                                             .size(50.dp)
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached) artCoordsRef[0] = coords
+                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
                                             }
                                             .clip(VinylSleeveShape)
                                             .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -2021,14 +2026,14 @@ private fun HomeCategoryFullView(
                                 .appleBouncyOverscroll()
                         ) {
                             itemsIndexed(displayedTracks, key = { _, t -> "rev_grid_${category.name}_${t.id}" }) { idx, track ->
-                                val artCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(corner))
                                         .combinedClickable(
                                             onClick = {
-                                                songBridge?.prime(track.displaySleeveUri, artCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(), corner.value)
+                                                songBridge?.prime(track.displaySleeveUri, artBounds, corner.value)
                                                 onPlayTracks(displayedTracks, idx)
                                             },
                                             onLongClick = { onHoldTracks(track.title, listOf(track)) }
@@ -2039,7 +2044,7 @@ private fun HomeCategoryFullView(
                                             .fillMaxWidth()
                                             .aspectRatio(1f)
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached) artCoordsRef[0] = coords
+                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
                                             }
                                             .clip(RoundedCornerShape(corner))
                                             .background(MaterialTheme.colorScheme.surfaceVariant),

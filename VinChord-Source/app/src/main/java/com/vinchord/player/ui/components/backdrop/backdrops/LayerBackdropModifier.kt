@@ -119,6 +119,7 @@ private class LayerBackdropNode(
         }
         val layer = source.layer
         if (layer == null || layer.isReleased) {
+            if (layer != null) android.util.Log.w("VinChordGlass", "backdrop source drawn after release, drawing the page directly")
             return drawContent()
         }
         recordLayer(this@LayerBackdropNode, layer) { backdrop.onDraw(this@draw) }
@@ -186,13 +187,13 @@ private class LayerBackdropNode(
 }
 
 /** How long a page that just arrived keeps redrawing the glass as it fills in. */
-private const val SETTLE_MS = 400L
+private const val SETTLE_MS = 3_000L
 
 /** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
-private const val REFRESH_MS = 350L
+private const val REFRESH_MS = 200L
 
 /** How often at rest (nothing touched for [ACTIVE_MS]). */
 private const val IDLE_REFRESH_MS = 1_000L
 
 /** How long after arriving, or after a touch, the page counts as being used. */
-private const val ACTIVE_MS = 4_000L
+private const val ACTIVE_MS = 15_000L

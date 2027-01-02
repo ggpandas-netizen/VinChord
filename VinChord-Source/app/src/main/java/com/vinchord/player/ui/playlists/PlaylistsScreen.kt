@@ -699,7 +699,7 @@ fun PlaylistsScreen(
                         val itemKey = "pl_${settledPage}_${track.id}"
                         val isBeingDragged = plReorderState.isDragging(itemKey)
                         val plSongBridge = LocalSongBridgeController.current
-                        val plRowBoundsRef = remember(track.id) { arrayOfNulls<Rect>(1) }
+                        var plRowBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
                         val isCloudTrack = CloudTrackHelper.isCloudTrack(track)
                         val isCachedCloud = isCloudTrack && track.id in downloadedCloudIds
                         val isRowPlayable = CloudTrackHelper.isTrackPlayable(
@@ -731,7 +731,7 @@ fun PlaylistsScreen(
                                     if (coords.isAttached) {
                                         val b = coords.boundsInRoot()
                                         val sq = b.height.coerceAtLeast(48f)
-                                        plRowBoundsRef[0] = Rect(b.left, b.top, b.left + sq, b.top + sq)
+                                        plRowBounds = Rect(b.left, b.top, b.left + sq, b.top + sq)
                                     }
                                 }
                                 .clip(RoundedCornerShape(14.dp))
@@ -744,7 +744,7 @@ fun PlaylistsScreen(
                                         isNetworkAvailable = isCloudNetworkAvailable
                                     )
                                     if (filtered != null) {
-                                        plSongBridge?.prime(track.displaySleeveUri, plRowBoundsRef[0], 6f)
+                                        plSongBridge?.prime(track.displaySleeveUri, plRowBounds, 6f)
                                         onPlayTracks(filtered.first, filtered.second)
                                     }
                                 }
