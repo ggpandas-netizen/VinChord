@@ -106,6 +106,7 @@ import com.vinchord.player.ui.components.rememberVinylArtRequest
 import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalContext
 import com.vinchord.player.ui.components.prefetchVinylArt
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.data.repository.LibraryPagingProvider
 import kotlinx.coroutines.Dispatchers
@@ -600,9 +601,9 @@ fun SearchScreen(
                     LazyColumn(
                         state = groupListState,
                         flingBehavior = rememberAppleFling(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 4.dp, bottom = 165.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().appleBouncyOverscroll()
                     ) {
                         items(groupedEntries, key = { "${filter.name}_${it.title}" }) { group ->
                             Row(
@@ -693,9 +694,9 @@ fun SearchScreen(
                     LazyColumn(
                         flingBehavior = rememberAppleFling(),
                         state = trackListState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 4.dp, bottom = 165.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().appleBouncyOverscroll()
                     ) {
                         itemsIndexed(matchedTracks, key = { _, t -> "search_${t.id}" }) { idx, track ->
                             var menuExpanded by remember { mutableStateOf(false) }

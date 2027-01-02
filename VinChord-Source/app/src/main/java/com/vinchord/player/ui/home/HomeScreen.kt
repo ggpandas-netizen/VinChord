@@ -7,7 +7,17 @@ import com.vinchord.player.ui.components.prefetchVinylArt
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.VinylBackButton
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.zIndex
+import com.vinchord.player.ui.components.MinimalDotScrollbar
+import com.vinchord.player.ui.components.QuietGlassDropdownPanel
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.components.RevampGlassBackdropHost
+import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.HazeState
 import com.vinchord.player.ui.components.liquidGlassRimOverlay
@@ -77,6 +87,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
@@ -268,6 +279,7 @@ fun HomeScreen(
     reducedMotion: Boolean,
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
     onOpenPlaylists: () -> Unit,
+    onOpenAlbums: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSettings: ((Offset?) -> Unit)? = null,
     onHoldTracks: (String, List<TrackEntity>) -> Unit = { _, _ -> },
@@ -434,7 +446,8 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(homeScrollState)
+                .appleBouncyOverscroll()
+                .verticalScroll(homeScrollState, flingBehavior = rememberAppleFling())
                 .padding(
                     top = 0.dp,
                     bottom = homeScreenAdaptive.contentBottomPaddingDp
@@ -462,7 +475,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .then(if (heroEmptyAdaptive.useNavRail) Modifier.widthIn(max = 460.dp).fillMaxWidth() else Modifier.fillMaxWidth())
-                        .padding(start = railStartInset + 20.dp, end = 20.dp)
+                        .padding(start = railStartInset + 14.dp, end = 14.dp)
                         .height(if (heroEmptyAdaptive.isShortLandscape) 108.dp else 148.dp)
                 ) {
                     Box(
@@ -533,7 +546,7 @@ fun HomeScreen(
                                 title = category.title,
                                 albums = albums.take(12),
                                 isDark = isDark,
-                                onSeeAllClick = { expandedCategory = HomeCategory.ALBUMS },
+                                onSeeAllClick = { onOpenAlbums() },
                                 onAlbumClick = { album ->
                                     openedAlbum = album
                                 },
@@ -1475,7 +1488,7 @@ private fun WideEditorialHeroCarousel(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .fillMaxWidth()
-                            .padding(start = railStartInset + 20.dp, end = 20.dp, top = 10.dp),
+                            .padding(start = railStartInset + 14.dp, end = 14.dp, top = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1508,7 +1521,7 @@ private fun WideEditorialHeroCarousel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = railStartInset + 20.dp, bottom = 12.dp)
+                            .padding(start = railStartInset + 14.dp, bottom = 12.dp)
                     )
                 }
             }
@@ -1526,14 +1539,14 @@ private fun HomeEmptyCategorySection(title: String) {
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         )
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .then(if (emptyAdaptive.useNavRail) Modifier.widthIn(max = 460.dp).fillMaxWidth() else Modifier.fillMaxWidth())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 14.dp)
         ) {
             Text(
                 text = "Play songs to update this category",
@@ -1560,7 +1573,7 @@ private fun HomeTrackRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(
@@ -1649,7 +1662,7 @@ private fun HomeAlbumRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
@@ -1728,7 +1741,7 @@ private fun HomePlaylistRowSection(
         HomeSectionHeaderRow(title = title, onClick = onSeeAllClick)
         LazyRow(
             flingBehavior = rememberAppleFling(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(
@@ -1862,6 +1875,349 @@ private fun HomeCategoryFullView(
             )
         }
     }
+    if (category != HomeCategory.ALBUMS) {
+        val baseTracks = when (category) {
+            HomeCategory.MOST_PLAYED -> habitRankedTracks
+            HomeCategory.RECENTLY_ADDED -> recentlyAdded
+            HomeCategory.FAVOURITES -> favourites
+            else -> allTracks
+        }
+        // 0 = Newest to Oldest, 1 = Oldest to Newest, 2 = A–Z
+        var sortMode by rememberSaveable(category.name) { mutableStateOf(0) }
+        // 0 = List, 1 = Grid (2-col), 2 = Grid (3-col), 3 = Art-Tile Wall
+        var viewMode by rememberSaveable(category.name) { mutableStateOf(0) }
+        var searchExpanded by remember { mutableStateOf(false) }
+        var searchQuery by remember { mutableStateOf("") }
+        var showOptionsMenu by remember { mutableStateOf(false) }
+        var optionsAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val headerTopPad = statusBarTop + 114.dp
+        val accent = LocalVinylDynamicAccent.current
+
+        val displayedTracks = remember(baseTracks, sortMode, searchQuery) {
+            val filtered = if (searchQuery.isBlank()) baseTracks else {
+                val q = searchQuery.trim().lowercase()
+                baseTracks.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.artist.lowercase().contains(q) ||
+                        it.album.lowercase().contains(q)
+                }
+            }
+            when (sortMode) {
+                1 -> filtered.sortedBy { it.dateAdded }
+                2 -> filtered.sortedBy { it.title.lowercase() }
+                else -> filtered.sortedByDescending { it.dateAdded }
+            }
+        }
+        val sortShort = when (sortMode) {
+            1 -> "Oldest"
+            2 -> "A–Z"
+            else -> "Newest"
+        }
+        val leftSummary = "${displayedTracks.size} ${if (displayedTracks.size == 1) "song" else "songs"} · $sortShort"
+        val listState = rememberLazyListState()
+        val gridState = rememberLazyGridState()
+        val songBridge = LocalSongBridgeController.current
+
+        RevampGlassBackdropHost(
+            modifier = Modifier.fillMaxSize(),
+            backdropContent = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (viewMode == 0) {
+                        LazyColumn(
+                            state = listState,
+                            flingBehavior = rememberAppleFling(),
+                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = headerTopPad, bottom = 165.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .appleBouncyOverscroll()
+                        ) {
+                            itemsIndexed(displayedTracks, key = { _, t -> "rev_list_${category.name}_${t.id}" }) { idx, track ->
+                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                songBridge?.prime(track.displaySleeveUri, artBounds, VinylSleeveCornerRadius.value)
+                                                onPlayTracks(displayedTracks, idx)
+                                            },
+                                            onLongClick = { onHoldTracks(track.title, listOf(track)) }
+                                        )
+                                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(50.dp)
+                                            .onGloballyPositioned { coords ->
+                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
+                                            }
+                                            .clip(VinylSleeveShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (track.displaySleeveUri.isNotBlank()) {
+                                            val req = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.THUMB_160)
+                                            AsyncImage(
+                                                model = req,
+                                                contentDescription = track.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = track.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = track.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (displayedTracks.size > 6) {
+                            MinimalDotScrollbar(
+                                listState = listState,
+                                itemCount = displayedTracks.size,
+                                labelForIndex = if (sortMode == 2) { idx ->
+                                    val ch = displayedTracks.getOrNull(idx)?.title?.trim()?.firstOrNull()?.uppercaseChar()
+                                    if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                                } else null,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(top = headerTopPad + 8.dp, bottom = 148.dp, end = 4.dp)
+                            )
+                        }
+                    } else {
+                        val cols = if (viewMode == 1) 2 else 3
+                        val isArtWall = viewMode == 3
+                        val hPad = if (isArtWall) 1.dp else 14.dp
+                        val gap = if (isArtWall) 1.dp else 10.dp
+                        val corner = if (isArtWall) 0.dp else VinylSleeveCornerRadius
+                        LazyVerticalGrid(
+                            state = gridState,
+                            flingBehavior = rememberAppleFling(),
+                            columns = GridCells.Fixed(cols),
+                            contentPadding = PaddingValues(start = hPad, end = hPad, top = headerTopPad, bottom = 165.dp),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                            verticalArrangement = Arrangement.spacedBy(if (isArtWall) 1.dp else 12.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .appleBouncyOverscroll()
+                        ) {
+                            itemsIndexed(displayedTracks, key = { _, t -> "rev_grid_${category.name}_${t.id}" }) { idx, track ->
+                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(corner))
+                                        .combinedClickable(
+                                            onClick = {
+                                                songBridge?.prime(track.displaySleeveUri, artBounds, corner.value)
+                                                onPlayTracks(displayedTracks, idx)
+                                            },
+                                            onLongClick = { onHoldTracks(track.title, listOf(track)) }
+                                        )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .onGloballyPositioned { coords ->
+                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
+                                            }
+                                            .clip(RoundedCornerShape(corner))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (track.displaySleeveUri.isNotBlank()) {
+                                            val req = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160)
+                                            AsyncImage(
+                                                model = req,
+                                                contentDescription = track.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+                                        }
+                                    }
+                                    if (!isArtWall) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = track.title,
+                                            style = if (cols >= 3) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = track.artist,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (displayedTracks.size > 6) {
+                            MinimalDotScrollbar(
+                                gridState = gridState,
+                                itemCount = displayedTracks.size,
+                                columns = cols,
+                                labelForIndex = if (sortMode == 2) { idx ->
+                                    val ch = displayedTracks.getOrNull(idx)?.title?.trim()?.firstOrNull()?.uppercaseChar()
+                                    if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                                } else null,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(top = headerTopPad + 8.dp, bottom = 148.dp, end = 4.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            overlayContent = {
+                RevampSectionTopChrome(
+                    title = category.title,
+                    onBack = {
+                        if (searchExpanded) {
+                            searchExpanded = false
+                            searchQuery = ""
+                        } else {
+                            onBack()
+                        }
+                    },
+                    showSearch = true,
+                    searchExpanded = searchExpanded,
+                    searchQuery = searchQuery,
+                    searchPlaceholder = "Find in ${category.title}...",
+                    onExpandSearch = { searchExpanded = true },
+                    onCollapseSearch = {
+                        searchExpanded = false
+                        searchQuery = ""
+                    },
+                    onQueryChange = { searchQuery = it },
+                    showActionRow = true,
+                    showPlayShuffle = true,
+                    leftPillText = leftSummary,
+                    hasTracks = displayedTracks.isNotEmpty(),
+                    onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
+                    onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
+                    showMoreButton = true,
+                    onMoreClick = { showOptionsMenu = true },
+                    onMoreAnchorPositioned = { optionsAnchorBounds = it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .zIndex(4f)
+                        .statusBarsPadding()
+                        .padding(top = 6.dp)
+                )
+
+                QuietGlassDropdownPanel(
+                    expanded = showOptionsMenu,
+                    anchorBounds = optionsAnchorBounds,
+                    onDismissRequest = { showOptionsMenu = false },
+                    menuWidth = 224.dp,
+                    alignEnd = false
+                ) {
+                    Text(
+                        text = "VIEW",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                    listOf(
+                        0 to "List",
+                        1 to "Grid (2 Columns)",
+                        2 to "Grid (3 Columns)",
+                        3 to "Art-Tile Wall"
+                    ).forEach { (id, label) ->
+                        val selected = viewMode == id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewMode = id
+                                    showOptionsMenu = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "SORT BY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                    listOf(
+                        0 to "Newest to Oldest",
+                        1 to "Oldest to Newest",
+                        2 to "A–Z (Title)"
+                    ).forEach { (id, label) ->
+                        val selected = sortMode == id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    sortMode = id
+                                    showOptionsMenu = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        )
+        return
+    }
+
     Surface(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -1978,7 +2334,7 @@ private fun HomeCategoryFullView(
                 } else if (targetAlbumMode == 1) {
                     LazyColumn(
                         flingBehavior = rememberAppleFling(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 165.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -2045,7 +2401,7 @@ private fun HomeCategoryFullView(
                 LazyVerticalGrid(
                     flingBehavior = rememberAppleFling(),
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 165.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
@@ -2110,97 +2466,6 @@ private fun HomeCategoryFullView(
                     }
                 }
                 }
-                }
-            } else {
-                val tracks = when (category) {
-                    HomeCategory.MOST_PLAYED -> habitRankedTracks
-                    HomeCategory.RECENTLY_ADDED -> recentlyAdded
-                    HomeCategory.FAVOURITES -> favourites
-                    else -> allTracks
-                }
-                val fullListState = rememberLazyListState()
-                val prefetchCtx = LocalContext.current
-                LaunchedEffect(fullListState, tracks) {
-                    snapshotFlow {
-                        val lastVis = fullListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                        lastVis
-                    }.collect { lastVis ->
-                        val start = (lastVis + 1).coerceAtMost(tracks.size)
-                        val end = (lastVis + 18).coerceAtMost(tracks.size)
-                        if (start < end) {
-                            prefetchVinylArt(
-                                prefetchCtx,
-                                tracks.subList(start, end).map { it.displaySleeveUri },
-                                VinylArtBucket.THUMB_160
-                            )
-                        }
-                    }
-                }
-                LazyColumn(
-                    state = fullListState,
-                    flingBehavior = rememberAppleFling(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 165.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    itemsIndexed(tracks, key = { _, t -> "full_${category.name}_${t.id}" }) { idx, track ->
-                        val songBridge = LocalSongBridgeController.current
-                        var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .combinedClickable(
-                                    onClick = {
-                                        songBridge?.prime(track.displaySleeveUri, artBounds, VinylSleeveCornerRadius.value)
-                                        onPlayTracks(tracks, idx)
-                                    },
-                                    onLongClick = { onHoldTracks(track.title, listOf(track)) }
-                                )
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .onGloballyPositioned { coords ->
-                                        if (coords.isAttached) artBounds = coords.boundsInRoot()
-                                    }
-                                    .clip(VinylSleeveShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (track.displaySleeveUri.isNotBlank()) {
-                                    val req = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.THUMB_160)
-                                    AsyncImage(
-                                        model = req,
-                                        contentDescription = track.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = LocalVinylDynamicAccent.current, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = track.artist,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }

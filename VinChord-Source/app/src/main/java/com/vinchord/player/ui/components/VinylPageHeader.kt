@@ -78,7 +78,7 @@ object VinylPageHeaderSpec {
     val RowHeight: Dp = 44.dp
     val PillSize: Dp = 36.dp
     val ActionGap: Dp = 8.dp
-    val HorizontalPadding: Dp = 20.dp
+    val HorizontalPadding: Dp = 14.dp
     val TopPadding: Dp = 12.dp
 }
 
@@ -145,7 +145,7 @@ fun VinylUnifiedPageHeader(
 
         val animatedSearchWidth by animateDpAsState(
             targetValue = if (showSearch && searchExpanded) expandedSearchWidth else pillSize,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 310f),
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
             label = "searchPillWidth"
         )
 

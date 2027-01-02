@@ -194,6 +194,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.RevampGlassBackdropHost
+import com.vinchord.player.ui.components.appleBouncyOverscroll
+import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.VinylUnifiedPageHeader
@@ -538,10 +540,11 @@ fun SettingsScreen(
                                     else -> Modifier.fillMaxSize()
                                 }
                             )
-                            .verticalScroll(pageScrollState)
+                            .appleBouncyOverscroll()
+                            .verticalScroll(pageScrollState, flingBehavior = rememberAppleFling())
                             .padding(
-                                start = 20.dp,
-                                end = 20.dp,
+                                start = 14.dp,
+                                end = 14.dp,
                                 top = settingsStatusTop + 62.dp,
                                 bottom = if (settingsAdaptive.useNavRail) 124.dp else 175.dp
                             ),

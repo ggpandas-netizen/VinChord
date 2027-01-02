@@ -4,6 +4,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.components.ToggleSquashSwitch
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -1226,7 +1227,7 @@ fun CloudLibraryView(
                     onShuffleAll = { if (sortedAllSongs.isNotEmpty()) onPlayTracks(sortedAllSongs.shuffled(), 0) },
                     onLookUpdated = {}
                 )
-                Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)) {
+                Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding).appleBouncyOverscroll()) {
                 CloudTracksAdaptiveList(
                     tracks = sortedAllSongs,
                     cols = cols,
@@ -1267,7 +1268,7 @@ fun CloudLibraryView(
                 }
             }
             CloudBrowseTab.ALBUMS -> {
-                Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)) {
+                Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding).appleBouncyOverscroll()) {
                 CloudAlbumsAdaptiveList(
                     albums = sortedAlbums,
                     cols = if (cloudAlbumListMode) 1 else cols.coerceAtLeast(2),
@@ -1527,7 +1528,7 @@ fun CloudLibraryView(
                             VinylSpinLoader(size = 34.dp, accentColor = accent)
                         }
                     } else {
-                        Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding)) {
+                        Box(modifier = Modifier.fillMaxSize().padding(horizontal = VinylPageHeaderSpec.HorizontalPadding).appleBouncyOverscroll()) {
                             CloudTracksAdaptiveList(
                                 tracks = activePlTracks,
                                 cols = 1,

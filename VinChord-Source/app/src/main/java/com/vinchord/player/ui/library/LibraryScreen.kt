@@ -176,6 +176,7 @@ import com.vinchord.player.data.local.PlaylistEntity
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.player.AudioInfoDialog
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -1634,6 +1635,7 @@ fun LibraryScreen(
                         query = searchQuery,
                         allTracks = allTracks,
                         bottomPaddingDp = libSearchAdaptive.contentBottomPaddingDp,
+                        topPaddingDp = floatingHeaderTopPadding,
                         onPlayTracks = onPlayTracks,
                         onHoldTrack = { track ->
                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2273,7 +2275,9 @@ fun LibraryScreen(
                                                 contentPadding = PaddingValues(start = gridPadStart, end = gridPadEnd, top = floatingHeaderTopPadding, bottom = if (LocalVinylAdaptiveLayout.current.useNavRail) 124.dp else 165.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(tileHGap),
                                                 verticalArrangement = Arrangement.spacedBy(tileVGap),
-                                                modifier = Modifier.fillMaxSize()
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .appleBouncyOverscroll()
                                             ) {
                                                 val gridCount = if (usePagedList) pagedTracks.itemCount else displayedTracks.size
                                                 val gridKey: (Int) -> Any = if (usePagedList) {
@@ -2540,7 +2544,9 @@ fun LibraryScreen(
                                                     top = floatingHeaderTopPadding,
                                                     bottom = 165.dp
                                                 ),
-                                                modifier = Modifier.fillMaxSize()
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .appleBouncyOverscroll()
                                             ) {
 
                                                 if (splitArtistSections && firstCollabIndex > 0) {
@@ -2684,12 +2690,8 @@ fun LibraryScreen(
                     libraryHeaderBlock(activeRootCategory)
                 }
             }
-            }
-        )
-        }
-        }
 
-        // Build 240 Bottom Dock Morph: Frosted Selection Pill under the user's thumb
+        // Floating Glass Multi-Select Action Pill cleanly lifted above the floating Mini-Player dock (Haze & Kyant0 compatible)
         val selectAllPool = if (filteredSubset == null && selectedSection in setOf(
                 LibrarySection.ALBUMS, LibrarySection.ARTISTS, LibrarySection.GENRES, LibrarySection.FOLDERS
             )
@@ -2713,9 +2715,9 @@ fun LibraryScreen(
                 .zIndex(300f)
                 .navigationBarsPadding()
                 .padding(
-                    start = 16.dp + railStartInset,
-                    end = 16.dp,
-                    bottom = if (selAdaptive.isShortLandscape) 8.dp else 12.dp
+                    start = 14.dp + railStartInset,
+                    end = 14.dp,
+                    bottom = if (selAdaptive.isShortLandscape) 72.dp else 82.dp
                 )
         ) {
             QuietGlassSurface(
@@ -2827,6 +2829,10 @@ fun LibraryScreen(
                 }
             }
 
+        }
+            }
+        )
+        }
         }
         }
     }

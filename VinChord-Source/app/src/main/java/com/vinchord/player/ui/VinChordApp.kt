@@ -126,6 +126,7 @@ import com.vinchord.player.ui.components.FloatingNavOrb
 import com.vinchord.player.ui.components.UsbDacWarmupOverlay
 import com.vinchord.player.playback.UsbWarmupUiState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -750,6 +751,7 @@ fun VinChordApp(
             LocalParallaxTilt provides parallaxState,
             LocalQuietGlassHazeState provides quietGlassHazeState,
             LocalLiquidGlassBackdrop provides liquidGlassBackdrop,
+            LocalOverscrollFactory provides null,
             LocalGlassSurfaceStyle provides settings.glassSurfaceStyle,
             LocalFrostedOverlayHost provides frostedOverlayHost,
             LocalSongBridgeController provides songBridgeController,
@@ -1386,6 +1388,9 @@ fun VinChordApp(
                                                 },
                                                 onOpenPlaylists = {
                                                     switchTabWithWave(NavTabType.PLAYLISTS)
+                                                },
+                                                onOpenAlbums = {
+                                                    switchTabWithWave(NavTabType.ALBUMS)
                                                 },
                                                 onOpenProfile = { showProfileOverlay = true },
                                                 onOpenSettings = { origin ->

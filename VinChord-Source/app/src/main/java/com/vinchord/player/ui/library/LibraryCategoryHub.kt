@@ -3,6 +3,7 @@ package com.vinchord.player.ui.library
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.ui.layout.boundsInRoot
@@ -177,7 +178,7 @@ fun LibraryCategoryHubView(
 
     LazyColumn(
         flingBehavior = rememberAppleFling(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 165.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 165.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxSize()
     ) {
@@ -336,7 +337,7 @@ fun VinylSubPageTopBar(
         val expandedW = (maxWidth - pillSize - 10.dp).coerceAtLeast(pillSize)
         val searchW by animateDpAsState(
             targetValue = if (showSearch && searchExpanded) expandedW else pillSize,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 310f),
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
             label = "subPageSearchWidth"
         )
 
@@ -357,7 +358,7 @@ fun VinylSubPageTopBar(
                 val isSubGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
                 val searchBarInner: @Composable () -> Unit = {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().appleBouncyOverscroll(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -499,7 +500,7 @@ fun LocalFolderPlaylistActionBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
