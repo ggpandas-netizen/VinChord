@@ -1278,7 +1278,7 @@ fun LibraryScreen(
                             filteredSubset == null && selectedSection == LibrarySection.FOLDERS ->
                                 "${folders.size} folders · $sortShortLabel"
                             filteredSubset == null && selectedSection == LibrarySection.GENRES ->
-                                "${genres.size} genres · $sortShortLabel"
+                                "${canonicalGenres.size} genres · $sortShortLabel"
                             else -> "${displayedTracks.size} songs · $sortShortLabel"
                         }
                         val sourcePickerOptions = if (isLocalSongsRoot) {

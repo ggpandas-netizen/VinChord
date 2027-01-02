@@ -490,6 +490,7 @@ fun HomeScreen(
                     profileName = profileName,
                     profileAvatarUri = profileAvatarUri,
                     onOpenProfile = onOpenProfile,
+                    onOpenSettings = onOpenSettings,
                     onPlayIndex = { idx -> onPlayTracks(heroSourceTracks, idx) },
                     onHoldTrack = { track ->
                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -645,6 +646,7 @@ private fun WideEditorialHeroCarousel(
     profileName: String = "",
     profileAvatarUri: String = "",
     onOpenProfile: () -> Unit = {},
+    onOpenSettings: ((Offset?) -> Unit)? = null,
     onPlayIndex: (Int) -> Unit,
     onHoldTrack: (TrackEntity) -> Unit
 ) {

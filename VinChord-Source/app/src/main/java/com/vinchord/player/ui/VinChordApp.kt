@@ -1421,6 +1421,7 @@ fun VinChordApp(
                                             NavTabType.FOLDERS,
                                             NavTabType.ARTISTS -> LibraryScreen(
                                                 libraryPagingProvider = container.libraryPagingProvider,
+                                                onNavigateHome = { switchTabWithWave(NavTabType.HOME) },
                                                 allTracks = allTracks,
                                                 isOverlayCovering = isPlayerVisible || showLyricsOverlay || showSettingsOverlay || showProfileOverlay,
                                                 albums = albums,
@@ -1730,7 +1731,6 @@ fun VinChordApp(
                                                 onAddCloudTrackToPlaylist = handleAddCloudTrackToPlaylist,
                                                 onDownloadCloudTrack = handleDownloadCloudTrack,
                                                 onRemoveCloudDownload = handleRemoveCloudDownload,
-                                                onNavigateHome = { switchTabWithWave(NavTabType.HOME) },
                                                 libraryPagingProvider = container.libraryPagingProvider
                                             )
 
