@@ -291,8 +291,13 @@ internal fun OpenPlatterStage(
                     armAngVelDeg = 0f
                     armLift = desiredLift
                 } else {
-                    val kAng = if (armMode == TonearmMode.TRACKING && latestScratching) 180f else 64f
-                    val dAng = if (armMode == TonearmMode.TRACKING && latestScratching) 24f else 14.5f
+                    val kAng = if (armMode == TonearmMode.TRACKING && latestScratching) 180f else 52f
+                    val dAng = if (armMode == TonearmMode.TRACKING && latestScratching) 24f else 13.4f
+                    // Subtle organic groove eccentricity micro-sway when tracking a spinning vinyl record
+                    val grooveMicroSway = if (armMode == TonearmMode.TRACKING && latestPlay && !latestScratching) {
+                        kotlin.math.sin((nowNs / 1_000_000_000.0) * 3.49).toFloat() * 0.18f
+                    } else 0f
+                    targetAng += grooveMicroSway
                     val accel = (desiredDeg - armAngleDeg) * kAng - armAngVelDeg * dAng
                     armAngVelDeg += accel * dt
                     armAngleDeg += armAngVelDeg * dt
@@ -597,60 +602,107 @@ internal fun OpenPlatterStage(
 
                 rotate(degrees = armAngleDeg, pivot = Offset.Zero) {
                     scale(scale = liftScale, pivot = Offset.Zero) {
-                        // Graduated Brushed Tracking-Force Counterweight
+                        // Machined Knurled Stainless-Steel Counterweight
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF2C2C36), Color(0xFF71717F), Color(0xFF3A3A46)),
-                                startX = -7.5.dp.toPx(),
-                                endX = 7.5.dp.toPx()
+                                colorStops = arrayOf(
+                                    0.00f to Color(0xFF23262E),
+                                    0.22f to Color(0xFF6B7280),
+                                    0.46f to Color(0xFFBCC3CF),
+                                    0.72f to Color(0xFF525866),
+                                    1.00f to Color(0xFF1E2027)
+                                ),
+                                startX = -8.dp.toPx(),
+                                endX = 8.dp.toPx()
                             ),
-                            topLeft = Offset(-7.5.dp.toPx(), -32.dp.toPx()),
-                            size = Size(15.dp.toPx(), 17.dp.toPx()),
+                            topLeft = Offset(-8.dp.toPx(), -33.dp.toPx()),
+                            size = Size(16.dp.toPx(), 18.dp.toPx()),
                             cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                         )
-                        // Fine calibrated gauge ring on counterweight
-                        drawLine(
-                            color = Color(0xFF18181D),
-                            start = Offset(-7.dp.toPx(), -19.dp.toPx()),
-                            end = Offset(7.dp.toPx(), -19.dp.toPx()),
-                            strokeWidth = 1.4.dp.toPx()
-                        )
+                        // Fine knurled steel rings on counterweight
+                        for (ringIdx in 0..3) {
+                            val ry = (-30f + ringIdx * 3.8f).dp.toPx()
+                            drawLine(
+                                color = Color(0xFF15171C).copy(alpha = 0.65f),
+                                start = Offset(-7.4.dp.toPx(), ry),
+                                end = Offset(7.4.dp.toPx(), ry),
+                                strokeWidth = 0.9.dp.toPx()
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.22f),
+                                start = Offset(-7.4.dp.toPx(), ry + 0.8.dp.toPx()),
+                                end = Offset(7.4.dp.toPx(), ry + 0.8.dp.toPx()),
+                                strokeWidth = 0.6.dp.toPx()
+                            )
+                        }
                         drawRoundRect(
-                            color = Color.White.copy(alpha = 0.28f),
-                            topLeft = Offset(-7.5.dp.toPx(), -32.dp.toPx()),
-                            size = Size(15.dp.toPx(), 17.dp.toPx()),
+                            color = Color.White.copy(alpha = 0.26f),
+                            topLeft = Offset(-8.dp.toPx(), -33.dp.toPx()),
+                            size = Size(16.dp.toPx(), 18.dp.toPx()),
                             cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                            style = Stroke(width = 0.9.dp.toPx())
+                            style = Stroke(width = 0.85.dp.toPx())
                         )
 
-                        // 3-Pass 3D Metallic Chrome S-Tube (high contrast on both Light Ivory & Dark themes)
-                        // Pass 1: Dark brushed metallic edge contour
-                        drawPath(
-                            path = tubePath,
-                            color = Color(0xFF3E3E48),
-                            style = Stroke(
-                                width = 5.0.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
+                        // 4-Pass Machined Brushed Stainless-Steel S-Tube (anisotropic metallic sheen)
+                        val steelGradient = Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color(0xFF59606D),
+                                0.18f to Color(0xFFB5BDC9),
+                                0.36f to Color(0xFFEDF1F7),
+                                0.56f to Color(0xFF8C94A2),
+                                0.78f to Color(0xFFD2D8E2),
+                                1.00f to Color(0xFF4B515E)
+                            ),
+                            start = Offset(-18.dp.toPx(), 0f),
+                            end = Offset(18.dp.toPx(), bendY + 8.dp.toPx())
                         )
-                        // Pass 2: Satin silver chrome tube body
-                        drawPath(
-                            path = tubePath,
-                            color = Color(0xFFD6D6DE),
-                            style = Stroke(
-                                width = 3.4.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                        )
-                        // Pass 3: Crisp upper-left specular chrome highlight ridge
-                        translate(left = -0.6.dp.toPx(), top = -0.4.dp.toPx()) {
+                        // Pass 1: Deep gunmetal shadow underside contour
+                        translate(left = 0.65.dp.toPx(), top = 0.55.dp.toPx()) {
                             drawPath(
                                 path = tubePath,
-                                color = Color.White.copy(alpha = 0.82f),
+                                color = Color(0xFF1F222A),
                                 style = Stroke(
-                                    width = 1.15.dp.toPx(),
+                                    width = 5.4.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                        // Pass 2: Dark brushed steel rim
+                        drawPath(
+                            path = tubePath,
+                            color = Color(0xFF3A3F4B),
+                            style = Stroke(
+                                width = 4.9.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                        // Pass 3: Anisotropic brushed stainless-steel cylindrical body
+                        drawPath(
+                            path = tubePath,
+                            brush = steelGradient,
+                            style = Stroke(
+                                width = 3.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                        // Pass 4: Razor-sharp brushed steel specular highlight ridge
+                        translate(left = -0.65.dp.toPx(), top = -0.45.dp.toPx()) {
+                            drawPath(
+                                path = tubePath,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.85f),
+                                        Color(0xFFDCE4F0).copy(alpha = 0.52f),
+                                        Color.White.copy(alpha = 0.90f)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(0f, bendY)
+                                ),
+                                style = Stroke(
+                                    width = 1.05.dp.toPx(),
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round
                                 )

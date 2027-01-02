@@ -2,6 +2,10 @@ package com.vinchord.player.ui.lyrics
 import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
 import com.vinchord.player.ui.theme.rememberSmoothContrastColor
 import com.vinchord.player.ui.components.QuietGlassSurface
+import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawWithCache
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.FrostedGlassDialog
@@ -17,6 +21,7 @@ import android.content.ContextWrapper
 import android.app.Activity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.vinchord.player.ui.components.rememberAppleFling
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberLyricsFling
 import com.vinchord.player.ui.theme.RefreshRateManager
 
@@ -378,6 +383,7 @@ fun LyricsScreen(
     val hostView = androidx.compose.ui.platform.LocalView.current
     val isUserScrolling by listState.interactionSource.collectIsDraggedAsState()
     var manualScrollHold by remember { mutableStateOf(false) }
+    var returnToCurrentTrigger by remember { mutableIntStateOf(0) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var lastAutoScrolledIndex by remember(timeline) { mutableStateOf(-1) }
     val scrollScope = rememberCoroutineScope()
@@ -403,7 +409,8 @@ fun LyricsScreen(
         if (targetIndex !in timeline.lines.indices) return
         val layoutInfo = listState.layoutInfo
         val viewportH = layoutInfo.viewportSize.height
-        val readingAnchorPx = (viewportH * 0.26f).toInt().coerceAtLeast(84)
+        // Center horizontal focal band so live lyrics stay effortlessly anchored for focus & readability
+        val readingAnchorPx = (viewportH * 0.42f).toInt().coerceAtLeast(116)
 
         isProgrammaticScroll = true
         try {
@@ -430,11 +437,13 @@ fun LyricsScreen(
         }
     }
 
-    LaunchedEffect(scrollActiveIndex, manualScrollHold, timeline) {
-        if (!manualScrollHold && scrollActiveIndex in timeline.lines.indices) {
+    LaunchedEffect(scrollActiveIndex, manualScrollHold, returnToCurrentTrigger, timeline) {
+        val target = if (scrollActiveIndex in timeline.lines.indices) scrollActiveIndex else activeIndex
+        if (!manualScrollHold && target in timeline.lines.indices) {
             autoScrollJob?.cancel()
+            isProgrammaticScroll = true
             autoScrollJob = scrollScope.launch {
-                scrollToReadingZone(scrollActiveIndex, instantIfFar = true)
+                scrollToReadingZone(target, instantIfFar = returnToCurrentTrigger == 0)
             }
         }
     }
@@ -458,6 +467,18 @@ fun LyricsScreen(
         }
     }
 
+    // Dedicated Lyrics-local backdrop sources provided to ALL Lyrics children & dialogs
+    // (portrait, dual-pane, and Select Matching Lyrics dialog) so Library never bleeds through.
+    val lyricsHazeState = rememberHazeState()
+    val lyricsLiquidBackdrop = rememberLayerBackdrop()
+    val lyricsGlassStyle = LocalGlassSurfaceStyle.current
+    val lyricsIsGlassmorphism = lyricsGlassStyle == GlassSurfaceStyle.GLASSMORPHISM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val lyricsIsFrosted = lyricsGlassStyle == GlassSurfaceStyle.FROSTED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    CompositionLocalProvider(
+        LocalQuietGlassHazeState provides if (lyricsIsFrosted) lyricsHazeState else null,
+        LocalLiquidGlassBackdrop provides if (lyricsIsGlassmorphism) lyricsLiquidBackdrop else null
+    ) {
     if (rootLyricsAdaptive.useDualPaneLyrics) {
         val safeDuration = playbackState.durationMs.coerceAtLeast(1L)
         val liveFraction = (playbackState.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
@@ -481,7 +502,13 @@ fun LyricsScreen(
         val dualPillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
         val dualPillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
         val dualPillBorder = if (isCleanWhite) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
-        Box(modifier = Modifier.fillMaxSize().background(dualStageBg)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(dualStageBg)
+                .then(if (lyricsIsFrosted) Modifier.hazeSource(state = lyricsHazeState) else Modifier)
+                .then(if (lyricsIsGlassmorphism) Modifier.layerBackdrop(lyricsLiquidBackdrop) else Modifier)
+        ) {
             if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
                 if (artUri.isNotBlank()) {
@@ -869,20 +896,24 @@ fun LyricsScreen(
                         exit = fadeOut(tween(180)),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                     ) {
-                        Surface(
-                            onClick = {
-                                manualScrollHold = false
-                                scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
-                            },
+                        QuietGlassSurface(
                             shape = RoundedCornerShape(50),
-                            color = dualPillBgStrong,
-                            contentColor = dualInk
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .vinylBouncyTouch(pressedScale = 0.94f)
+                                .clickable {
+                                    isProgrammaticScroll = true
+                                    manualScrollHold = false
+                                    returnToCurrentTrigger += 1
+                                }
                         ) {
                             Text(
                                 text = "Return to current line",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                fontWeight = FontWeight.SemiBold,
+                                color = LocalVinylDynamicAccent.current,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
                     }
@@ -1019,12 +1050,24 @@ fun LyricsScreen(
         val stagePillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.11f)
         val stagePillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
         val stageScrim = if (isCleanWhite) cleanWhiteCanvas else Color.Black
-        // Dedicated Lyrics-local backdrop sources so the top glass header ONLY blurs/refracts
-        // live lyrics, particles, or lyrics artwork — never the Player/Home screen behind the overlay.
-        val lyricsHazeState = rememberHazeState()
-        val lyricsLiquidBackdrop = rememberLayerBackdrop()
+        val lyricsIsDark = !isCleanWhite
+        val lyricsRawAccent = LocalVinylDynamicAccent.current
+        val lyricsPrimaryWash by animateColorAsState(
+            targetValue = lyricsRawAccent,
+            animationSpec = tween(durationMillis = 520),
+            label = "lyricsPrimaryWash"
+        )
+        val lyricsSecondaryTarget = remember(lyricsRawAccent, lyricsIsDark) {
+            val companion = if (lyricsIsDark) Color(0xFF1F2A3C) else Color(0xFFDCE4F2)
+            androidx.compose.ui.graphics.lerp(lyricsRawAccent, companion, if (lyricsIsDark) 0.42f else 0.52f)
+        }
+        val lyricsSecondaryWash by animateColorAsState(
+            targetValue = lyricsSecondaryTarget,
+            animationSpec = tween(durationMillis = 560),
+            label = "lyricsSecondaryWash"
+        )
 
-        // Full-screen lyrics stage (Original black default, Blurred Artwork, or Simple Clean)
+        // Full-screen lyrics stage with 2-panel song-reactive accent blur
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1034,15 +1077,51 @@ fun LyricsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(stageBgColor)
-                    .hazeSource(state = lyricsHazeState)
-                    .then(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            Modifier.layerBackdrop(lyricsLiquidBackdrop)
-                        } else {
-                            Modifier
+                    .then(if (lyricsIsFrosted) Modifier.hazeSource(state = lyricsHazeState) else Modifier)
+                    .then(if (lyricsIsGlassmorphism) Modifier.layerBackdrop(lyricsLiquidBackdrop) else Modifier)
+                    .drawWithCache {
+                        val gradHeight = (size.height * 0.62f).coerceAtLeast(420.dp.toPx())
+                        val topAlpha = if (lyricsIsDark) 0.44f else 0.20f
+                        val midPeakAlpha = if (lyricsIsDark) 0.50f else 0.26f
+                        val panePrimaryAlpha = if (lyricsIsDark) 0.34f else 0.16f
+                        val paneSecondaryAlpha = if (lyricsIsDark) 0.28f else 0.14f
+                        val maxDim = maxOf(size.width, gradHeight).coerceAtLeast(1f)
+                        val studioWash = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to lyricsPrimaryWash.copy(alpha = topAlpha),
+                                0.28f to lyricsPrimaryWash.copy(alpha = midPeakAlpha * 0.86f),
+                                0.56f to lyricsSecondaryWash.copy(alpha = midPeakAlpha * 0.68f),
+                                0.84f to lyricsSecondaryWash.copy(alpha = midPeakAlpha * 0.22f),
+                                1.00f to Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = gradHeight
+                        )
+                        val leftPaneGlow = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to lyricsPrimaryWash.copy(alpha = panePrimaryAlpha),
+                                0.52f to lyricsPrimaryWash.copy(alpha = panePrimaryAlpha * 0.36f),
+                                1.00f to Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.18f, gradHeight * 0.28f),
+                            radius = maxDim * 0.78f
+                        )
+                        val rightPaneGlow = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.00f to lyricsSecondaryWash.copy(alpha = paneSecondaryAlpha),
+                                0.52f to lyricsSecondaryWash.copy(alpha = paneSecondaryAlpha * 0.36f),
+                                1.00f to Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.84f, gradHeight * 0.44f),
+                            radius = maxDim * 0.74f
+                        )
+                        onDrawBehind {
+                            drawRect(color = stageBgColor)
+                            drawRect(brush = studioWash, size = size.copy(height = gradHeight))
+                            drawRect(brush = leftPaneGlow, size = size.copy(height = gradHeight))
+                            drawRect(brush = rightPaneGlow, size = size.copy(height = gradHeight))
                         }
-                    )
+                    }
             ) {
                 if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
                     val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
@@ -1221,6 +1300,7 @@ fun LyricsScreen(
                                 verticalArrangement = Arrangement.spacedBy(30.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .appleBouncyOverscroll()
                                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                                     .drawWithContent {
                                         drawContent()
@@ -1329,29 +1409,34 @@ fun LyricsScreen(
                                 )
                             }
 
-                            // Subtle return-to-current-line pill when user manually scrolls away
+                            // Floating Kyant0/Haze glass return-to-current-line pill when user manually scrolls away
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = lyricsDisplayMode == LyricsDisplayMode.CLASSIC && manualScrollHold && activeIndex in timeline.lines.indices,
                                 enter = fadeIn(tween(180)),
                                 exit = fadeOut(tween(180)),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = bottomPaddingDp + 12.dp)
+                                    .zIndex(4f)
+                                    .padding(bottom = bottomPaddingDp + 14.dp)
                             ) {
-                                Surface(
-                                    onClick = {
-                                        manualScrollHold = false
-                                        scrollScope.launch { scrollToReadingZone(activeIndex, instantIfFar = false) }
-                                    },
+                                QuietGlassSurface(
                                     shape = RoundedCornerShape(50),
-                                    color = stagePillBgStrong,
-                                    contentColor = stageInk
+                                    shadowElevation = 6.dp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .vinylBouncyTouch(pressedScale = 0.94f)
+                                        .clickable {
+                                            isProgrammaticScroll = true
+                                            manualScrollHold = false
+                                            returnToCurrentTrigger += 1
+                                        }
                                 ) {
                                     Text(
                                         text = "Return to current line",
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = LocalVinylDynamicAccent.current,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
                                 }
                             }
@@ -1573,13 +1658,13 @@ fun LyricsScreen(
                     }
                 }
 
-                if (isGlassmorphismHeader) {
+                if (LocalGlassSurfaceStyle.current != GlassSurfaceStyle.MATERIAL) {
                     QuietGlassSurface(
                         shape = headerShape,
-                        hazeState = lyricsHazeState,
-                        liquidBackdrop = lyricsLiquidBackdrop,
+                        hazeState = if (lyricsIsFrosted) lyricsHazeState else null,
+                        liquidBackdrop = if (lyricsIsGlassmorphism) lyricsLiquidBackdrop else null,
                         blurRadius = 22.dp,
-                        tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.62f) else Color(0xFFF6F4EE).copy(alpha = 0.78f),
+                        tintColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.52f) else Color(0xFFF6F4EE).copy(alpha = 0.72f),
                         fallbackColor = if (isDarkLyricsHeader) Color(0xFF14161D).copy(alpha = 0.86f) else Color(0xFFF5F3EC).copy(alpha = 0.92f),
                         borderColor = Color.Transparent,
                         borderWidth = 0.dp,
@@ -1901,6 +1986,7 @@ fun LyricsScreen(
                 ) { Text("Close") }
             }
         }
+    }
     }
 }
 

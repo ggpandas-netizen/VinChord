@@ -19,6 +19,10 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
@@ -422,23 +426,92 @@ fun PlayerScreen(
 
     val playerHazeState = remember { HazeState() }
     val playerLiquidBackdrop = rememberLayerBackdrop()
-    val isPlayerGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val playerGlassStyle = LocalGlassSurfaceStyle.current
+    val isPlayerGlassmorphism = playerGlassStyle == GlassSurfaceStyle.GLASSMORPHISM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val isPlayerFrosted = playerGlassStyle == GlassSurfaceStyle.FROSTED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val playerBg = MaterialTheme.colorScheme.background
+    val playerIsDark = playerBg.luminance() < 0.5f
+    val playerRawAccent = LocalVinylDynamicAccent.current
+    val playerPrimaryWash by animateColorAsState(
+        targetValue = playerRawAccent,
+        animationSpec = tween(durationMillis = 520),
+        label = "playerPrimaryWash"
+    )
+    val playerSecondaryTarget = remember(playerRawAccent, playerIsDark) {
+        val companion = if (playerIsDark) Color(0xFF1F2A3C) else Color(0xFFDCE4F2)
+        androidx.compose.ui.graphics.lerp(playerRawAccent, companion, if (playerIsDark) 0.42f else 0.52f)
+    }
+    val playerSecondaryWash by animateColorAsState(
+        targetValue = playerSecondaryTarget,
+        animationSpec = tween(durationMillis = 560),
+        label = "playerSecondaryWash"
+    )
     CompositionLocalProvider(
-        LocalQuietGlassHazeState provides playerHazeState,
-        LocalLiquidGlassBackdrop provides playerLiquidBackdrop
+        LocalQuietGlassHazeState provides if (isPlayerFrosted) playerHazeState else null,
+        LocalLiquidGlassBackdrop provides if (isPlayerGlassmorphism) playerLiquidBackdrop else null
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = playerHazeState)
-                .then(
-                    if (isPlayerGlassmorphism && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.layerBackdrop(playerLiquidBackdrop)
-                    } else Modifier
-                )
+                .then(if (isPlayerFrosted) Modifier.hazeSource(state = playerHazeState) else Modifier)
+                .then(if (isPlayerGlassmorphism) Modifier.layerBackdrop(playerLiquidBackdrop) else Modifier)
+                .drawWithCache {
+                    val gradHeight = (size.height * 0.62f).coerceAtLeast(420.dp.toPx())
+                    val topAlpha = if (playerIsDark) 0.44f else 0.22f
+                    val midPeakAlpha = if (playerIsDark) 0.50f else 0.28f
+                    val panePrimaryAlpha = if (playerIsDark) 0.34f else 0.18f
+                    val paneSecondaryAlpha = if (playerIsDark) 0.28f else 0.15f
+                    val maxDim = maxOf(size.width, gradHeight).coerceAtLeast(1f)
+                    val studioWash = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to playerPrimaryWash.copy(alpha = topAlpha),
+                            0.28f to playerPrimaryWash.copy(alpha = midPeakAlpha * 0.86f),
+                            0.56f to playerSecondaryWash.copy(alpha = midPeakAlpha * 0.68f),
+                            0.84f to playerSecondaryWash.copy(alpha = midPeakAlpha * 0.22f),
+                            1.00f to Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = gradHeight
+                    )
+                    val leftPaneGlow = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to playerPrimaryWash.copy(alpha = panePrimaryAlpha),
+                            0.52f to playerPrimaryWash.copy(alpha = panePrimaryAlpha * 0.36f),
+                            1.00f to Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.18f, gradHeight * 0.28f),
+                        radius = maxDim * 0.78f
+                    )
+                    val rightPaneGlow = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to playerSecondaryWash.copy(alpha = paneSecondaryAlpha),
+                            0.52f to playerSecondaryWash.copy(alpha = paneSecondaryAlpha * 0.36f),
+                            1.00f to Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.84f, gradHeight * 0.44f),
+                        radius = maxDim * 0.74f
+                    )
+                    val bottomFeather = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.64f to Color.Transparent,
+                            0.88f to playerBg.copy(alpha = 0.68f),
+                            1.00f to playerBg
+                        ),
+                        startY = 0f,
+                        endY = gradHeight
+                    )
+                    onDrawBehind {
+                        drawRect(color = playerBg)
+                        drawRect(brush = studioWash, size = size.copy(height = gradHeight))
+                        drawRect(brush = leftPaneGlow, size = size.copy(height = gradHeight))
+                        drawRect(brush = rightPaneGlow, size = size.copy(height = gradHeight))
+                        drawRect(brush = bottomFeather, size = size.copy(height = gradHeight))
+                    }
+                }
         ) {
             val playerAdaptive = LocalVinylAdaptiveLayout.current
             val useAdaptivePlayerLayout = playerAdaptive.isFlipCover ||
