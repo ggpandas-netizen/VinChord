@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.61",
+    "versionCode": 373,
+    "date": "2027-01-02",
+    "title": "Scroll Smoothness Pass 3 (Fast-Scroll Row & Grid Composition Cut)",
+    "notes": "### Scroll Smoothness Pass 3\n- **Eliminated Per-Pixel Row & Grid Recompositions**: Replaced all three `mutableStateOf<Rect?>` bounds states updated in `.onGloballyPositioned` across `TrackRowItem` (artwork + menu button) and Songs grid tiles with non-state `LayoutCoordinates` refs resolved only on tap or long-press.\n- **Lazy-Mounted Row Menus**: `QuietGlassDropdownPanel` in `TrackRowItem` is now composed only after a row's menu button is tapped instead of on every entering track row during fast flings.\n- **Deferred Scrub Tilt to Draw Phase**: Passed `rummageRotProvider: () -> Float` into `TrackRowItem` and `SleeveThumbnail` so scrollbar scrubbing reads `listScrubVelocity` only in `graphicsLayer {}`.\n- **Zero Idle Multi-Select Coroutine Allocations**: Skipped `animateFloatAsState` allocations on entering track rows and grid tiles when multi-select mode is inactive, and removed `.animateItem()` overhead from Songs grid tiles."
+  },
+  {
     "versionName": "1.0.0-beta.60",
     "versionCode": 372,
     "date": "2027-01-02",
