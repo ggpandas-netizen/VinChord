@@ -8,6 +8,9 @@ import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdro
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.VinylBackButton
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.FloatingSleeveSpotlightOverlay
+import com.vinchord.player.ui.components.LocalSleeveSpotlightController
+import com.vinchord.player.ui.components.SleeveSpotlightController
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import android.os.Build
 import androidx.lifecycle.LifecycleEventObserver
@@ -737,6 +740,7 @@ fun VinChordApp(
         val liquidGlassBackdrop = rememberLayerBackdrop()
         val frostedOverlayHost = remember { FrostedOverlayHost() }
         val songBridgeController = remember(scope, context) { SongBridgeController(scope, context.applicationContext) }
+        val sleeveSpotlightController = remember(scope) { SleeveSpotlightController(scope) }
         var playerActiveForParallax by remember { mutableStateOf(false) }
         val parallaxState = rememberDepthParallaxState(
             enabled = settings.parallaxDepthEnabled && !settings.reducedMotion && playerActiveForParallax
@@ -757,6 +761,7 @@ fun VinChordApp(
             LocalGlassSurfaceStyle provides settings.glassSurfaceStyle,
             LocalFrostedOverlayHost provides frostedOverlayHost,
             LocalSongBridgeController provides songBridgeController,
+            LocalSleeveSpotlightController provides sleeveSpotlightController,
             LocalPowerRenderPolicy provides powerRenderPolicy,
             LocalAudioIdentities provides audioIdentities
         ) {
@@ -886,8 +891,10 @@ fun VinChordApp(
                         transition.progress.value.coerceIn(0f, 1f)
                     }
 
-                fun expandPlayer() {
-                    val artUri = (playbackState.currentTrack ?: cachedMiniTrack)?.displaySleeveUri.orEmpty()
+                fun expandPlayer(fallbackArtworkUri: String = "") {
+                    val artUri = (playbackState.currentTrack ?: cachedMiniTrack)?.displaySleeveUri
+                        ?.takeIf { it.isNotBlank() }
+                        ?: fallbackArtworkUri
                     if (artUri.isNotBlank()) {
                         prefetchVinylArt(context, listOf(artUri), VinylArtBucket.HERO_720)
                     }
@@ -2437,6 +2444,33 @@ fun VinChordApp(
                                 stageTheme = settings.playerStageTheme,
                                 discMaterial = settings.discMaterial,
                                 spin = discSpin
+                            )
+
+                            // Build 379 Phase 1: Floating Sleeve Spotlight + Kyant0/Haze Waterfall Glass Pills
+                            FloatingSleeveSpotlightOverlay(
+                                controller = sleeveSpotlightController,
+                                playlists = playlists,
+                                onPlayFromSpotlight = { spotlightReq, liftedRect ->
+                                    songBridgeController.prime(
+                                        artworkUri = spotlightReq.track.displaySleeveUri,
+                                        sourceRect = liftedRect,
+                                        sourceCornerDp = 16f
+                                    )
+                                    val safeQueue = if (spotlightReq.queue.isNotEmpty()) spotlightReq.queue else listOf(spotlightReq.track)
+                                    val safeIdx = spotlightReq.index.coerceIn(0, safeQueue.lastIndex)
+                                    container.playbackController.playQueue(safeQueue, safeIdx, true)
+                                    expandPlayer(fallbackArtworkUri = spotlightReq.track.displaySleeveUri)
+                                },
+                                onPlayNext = { track -> container.playbackController.playNext(track) },
+                                onAddToQueue = { track -> container.playbackController.addToQueue(track) },
+                                onAddToPlaylist = { plId, trackId ->
+                                    scope.launch(Dispatchers.IO) {
+                                        val nextPos = container.database.playlistDao().getMaxPosition(plId) + 1
+                                        container.database.playlistDao().addTrackToPlaylist(
+                                            PlaylistTrackCrossRef(plId, trackId, nextPos)
+                                        )
+                                    }
+                                }
                             )
 
                             // Build 241 Continuous Square Sleeve Dock (derivedStateOf prevents 120Hz root recomposition!)

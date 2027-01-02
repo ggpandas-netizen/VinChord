@@ -64,8 +64,8 @@ class DiscAnchors {
     fun updateMini(coords: LayoutCoordinates) {
         miniCoords = coords
         if (coords.isAttached) {
-            val b = coords.boundsInRoot()
-            if (b.width >= 8f && b.height >= 8f) {
+            val b = runCatching { coords.boundsInRoot() }.getOrNull()
+            if (b != null && b.width >= 8f && b.height >= 8f) {
                 mini = b
             }
         }
@@ -74,8 +74,8 @@ class DiscAnchors {
     fun updateStage(coords: LayoutCoordinates) {
         stageCoords = coords
         if (coords.isAttached) {
-            val b = coords.boundsInRoot()
-            if (b.width >= 8f && b.height >= 8f) {
+            val b = runCatching { coords.boundsInRoot() }.getOrNull()
+            if (b != null && b.width >= 8f && b.height >= 8f) {
                 stage = b
             }
         }
@@ -83,7 +83,8 @@ class DiscAnchors {
 
     /** Always resolves the live attached MiniPlayer bounds first (handles expanded vs. minimized dock positions). */
     fun resolveMiniRect(): Rect? {
-        val live = miniCoords?.takeIf { it.isAttached }?.boundsInRoot()
+        val live = miniCoords?.takeIf { it.isAttached }
+            ?.let { coords -> runCatching { coords.boundsInRoot() }.getOrNull() }
             ?.takeIf { it.width >= 8f && it.height >= 8f }
         if (live != null) {
             mini = live
@@ -93,7 +94,8 @@ class DiscAnchors {
     }
 
     fun resolveStageRect(): Rect? {
-        val live = stageCoords?.takeIf { it.isAttached }?.boundsInRoot()
+        val live = stageCoords?.takeIf { it.isAttached }
+            ?.let { coords -> runCatching { coords.boundsInRoot() }.getOrNull() }
             ?.takeIf { it.width >= 8f && it.height >= 8f }
         if (live != null) {
             stage = live

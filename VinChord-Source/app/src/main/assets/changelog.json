@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.67",
+    "versionCode": 379,
+    "date": "2027-01-02",
+    "title": "Floating Sleeve Spotlight & Kyant/Haze Waterfall Glass Pills (Phase 1)",
+    "notes": "### Floating Sleeve Spotlight (Phase 1)\n- **Lifted Sleeve Spotlight Overlay**: Tapping a song in the Library grid or list now smoothly lifts the sleeve out of its exact tile coordinates while dimming the background, with zero scroll-time overhead.\n- **Kyant0 & Haze Compatible Waterfall Glass Pills**: Added cascading monochrome glass pills (`Play`, `Play Next`, `Add to Queue`, `Add to Playlist`) built on `QuietGlassSurface` so they natively render Kyant0/backdrop Liquid Glass refraction in Glassmorphism mode, Haze 2.3.0 frosted blur in Frosted mode, and tonal Material fallback.\n- **In-Place Playlist Folder Flip & Confirmations**: Tapping `Add to Playlist` flips the existing pill stack in place into your playlist folders (scrollable when many playlists exist), with specific floating glass confirmation pills for non-Play actions.\n- **Interruptible Mid-Flight Return**: Tapping outside at any moment\u2014even mid-lift\u2014smoothly returns the sleeve back to its origin slot.\n### Stability & First-Play Fix\n- **Absent Mini-Player / First-Play Crash Fix**: Guarded `DiscAnchors` `boundsInRoot()` calls against detached/mid-mount layout nodes, removed non-null `!!` assertions in `PlayerScreen` and `SongToPlayerBridge`, added empty-queue fallbacks for paged Library playback, and passed fallback artwork directly to `expandPlayer()` when starting playback before the Mini-Player has mounted."
+  },
+  {
     "versionName": "1.0.0-beta.66",
     "versionCode": 378,
     "date": "2027-01-02",

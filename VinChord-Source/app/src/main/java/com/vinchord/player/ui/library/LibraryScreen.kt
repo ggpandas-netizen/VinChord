@@ -193,6 +193,7 @@ import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
 import com.vinchord.player.ui.theme.formatDurationMs
 import coil3.compose.AsyncImage
 import com.vinchord.player.ui.player.LocalSongBridgeController
+import com.vinchord.player.ui.components.LocalSleeveSpotlightController
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.rememberCoroutineScope
@@ -2358,10 +2359,11 @@ fun LibraryScreen(
                                         val gridRootPosRef = remember { arrayOf(Offset.Zero) }
                                         fun resolveGridTileBounds(trackId: Long): Rect? {
                                             val info = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == trackId } ?: return null
+                                            val side = info.size.width.toFloat()
+                                            if (side < 8f || info.size.height <= 0) return null
                                             val origin = gridRootPosRef[0]
                                             val left = origin.x + info.offset.x
                                             val top = origin.y + info.offset.y
-                                            val side = info.size.width.toFloat()
                                             return Rect(left, top, left + side, top + side)
                                         }
                                         Box(
@@ -2395,6 +2397,7 @@ fun LibraryScreen(
                                                 ) { idx ->
                                                     val track = (if (usePagedList) pagedTracks[idx] else displayedTracks.getOrNull(idx)) ?: return@items
                                                     val songBridge = LocalSongBridgeController.current
+                                                    val sleeveSpotlight = LocalSleeveSpotlightController.current
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -2411,11 +2414,25 @@ fun LibraryScreen(
                                                                             prefetchVinylArt(hubContext, listOf(track.displaySleeveUri), VinylArtBucket.HERO_720)
                                                                         }
                                                                         val bounds = resolveGridTileBounds(track.id)
-                                                                        songBridge?.prime(track.displaySleeveUri, bounds, artCorner.value)
-                                                                        val playIdx = if (usePagedList) {
-                                                                            displayedTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx
-                                                                        } else idx
-                                                                        onPlayTracks(displayedTracks, playIdx)
+                                                                        val safeQueue = if (displayedTracks.isNotEmpty()) displayedTracks else listOf(track)
+                                                                        val playIdx = if (displayedTracks.isNotEmpty()) {
+                                                                            if (usePagedList) {
+                                                                                displayedTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx.coerceIn(0, displayedTracks.lastIndex)
+                                                                            } else idx.coerceIn(0, displayedTracks.lastIndex)
+                                                                        } else 0
+                                                                        if (sleeveSpotlight != null) {
+                                                                            sleeveSpotlight.open(
+                                                                                track = track,
+                                                                                queue = safeQueue,
+                                                                                index = playIdx,
+                                                                                sourceRect = bounds,
+                                                                                sourceCornerDp = tileCorner.value,
+                                                                                reducedMotion = reducedMotion
+                                                                            )
+                                                                        } else {
+                                                                            songBridge?.prime(track.displaySleeveUri, bounds, artCorner.value)
+                                                                            onPlayTracks(safeQueue, playIdx)
+                                                                        }
                                                                     }
                                                                 },
                                                                 onLongClick = {
@@ -2695,6 +2712,7 @@ fun LibraryScreen(
                                                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 4.dp)
                                                         )
                                                     }
+                                                    val listSleeveSpotlight = LocalSleeveSpotlightController.current
                                                     TrackRowItem(
                                                         track = track,
                                                         isPlayingThis = track.id == currentTrackId,
@@ -2709,10 +2727,27 @@ fun LibraryScreen(
                                                                 selectedTrackIds = next
                                                                 if (next.isEmpty()) multiSelectActive = false
                                                             } else {
-                                                                val playIdx = if (usePagedListRows) {
-                                                                    orderedListTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx
-                                                                } else idx
-                                                                onPlayTracks(orderedListTracks, playIdx)
+                                                                val safeListQueue = if (orderedListTracks.isNotEmpty()) orderedListTracks else listOf(track)
+                                                                val playIdx = if (orderedListTracks.isNotEmpty()) {
+                                                                    if (usePagedListRows) {
+                                                                        orderedListTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx.coerceIn(0, orderedListTracks.lastIndex)
+                                                                    } else idx.coerceIn(0, orderedListTracks.lastIndex)
+                                                                } else 0
+                                                                if (listSleeveSpotlight != null) {
+                                                                    if (track.displaySleeveUri.isNotBlank()) {
+                                                                        prefetchVinylArt(hubContext, listOf(track.displaySleeveUri), VinylArtBucket.HERO_720)
+                                                                    }
+                                                                    listSleeveSpotlight.open(
+                                                                        track = track,
+                                                                        queue = safeListQueue,
+                                                                        index = playIdx,
+                                                                        sourceRect = null,
+                                                                        sourceCornerDp = 10f,
+                                                                        reducedMotion = reducedMotion
+                                                                    )
+                                                                } else {
+                                                                    onPlayTracks(safeListQueue, playIdx)
+                                                                }
                                                             }
                                                         },
                                                         onLongClick = {
