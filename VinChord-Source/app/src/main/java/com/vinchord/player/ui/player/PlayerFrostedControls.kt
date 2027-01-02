@@ -221,7 +221,7 @@ fun PlayerFrostedActionRow(
             onClick = onToggleFavourite,
             enabled = hasTrack,
             shape = CircleShape,
-            color = if (isFavourite) activeGlassTint else pillBg,
+            color = pillBg,
             modifier = Modifier
                 .size(40.dp)
                 .then(
@@ -263,7 +263,7 @@ fun PlayerFrostedActionRow(
         Surface(
             onClick = { showDeviceSheet = true },
             shape = RoundedCornerShape(999.dp),
-            color = if (pillExternalActive) activeGlassTint else pillBg,
+            color = pillBg,
             modifier = Modifier
                 .height(40.dp)
                 .widthIn(max = 210.dp)
@@ -310,7 +310,7 @@ fun PlayerFrostedActionRow(
             Surface(
                 onClick = { showMenuCard = true },
                 shape = CircleShape,
-                color = if (menuActive) activeGlassTint else pillBg,
+                color = pillBg,
                 modifier = Modifier
                     .size(40.dp)
                     .then(

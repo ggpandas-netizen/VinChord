@@ -209,8 +209,8 @@ fun GooeyMeltOrbStack(
     onSelect: (item: GooeyOrbItem, orbCenterInRoot: Offset) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    orbSize: Dp = 52.dp,
-    orbSpacing: Dp = 14.dp,
+    orbSize: Dp = 58.dp,
+    orbSpacing: Dp = 12.dp,
     showLabels: Boolean = false
 ) {
     val density = LocalDensity.current
@@ -311,63 +311,10 @@ fun GooeyMeltOrbStack(
                 )
         )
 
-        // Layer A: Gooey metaball liquid bridge — reads expandProgress.value strictly in draw phase (0 recompositions)
-        if (!motionPrefs.reduced) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val p = expandProgress.value
-                if (p <= 0.004f) return@Canvas
-
-                val enterRamp = (p / 0.14f).coerceIn(0f, 1f)
-                val bridgeVisibility = if (surfaceStyle == GlassSurfaceStyle.MATERIAL) {
-                    p.coerceIn(0f, 1f)
-                } else {
-                    val meltEnvelope = (1f - ((p - 0.70f) / 0.30f).coerceIn(0f, 1f))
-                    enterRamp * max(meltEnvelope, 0.20f * p.coerceIn(0f, 1f))
-                }
-                if (bridgeVisibility <= 0.01f) return@Canvas
-
-                val orbCenters = Array(clampedItems.size) { idx ->
-                    val staggerStart = idx * 0.055f
-                    val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
-                    Offset(localAnchor.x, localAnchor.y - stepPx * (idx + 1) * localT)
-                }
-
-                val smoothK = (orbRadiusPx * 0.92f * (1.15f - 0.35f * p.coerceIn(0f, 1f)))
-                    .coerceAtLeast(10f)
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && gooeyShader != null && !lowPower) {
-                    gooeyShader.setFloatUniform("orb0", localAnchor.x, localAnchor.y, orbRadiusPx * 0.96f, 1f)
-                    for (slot in 0 until 5) {
-                        val name = "orb${slot + 1}"
-                        if (slot < orbCenters.size) {
-                            val c = orbCenters[slot]
-                            val rScale = (0.72f + 0.28f * p.coerceIn(0f, 1f))
-                            gooeyShader.setFloatUniform(name, c.x, c.y, orbRadiusPx * rScale, 1f)
-                        } else {
-                            gooeyShader.setFloatUniform(name, -1000f, -1000f, 0f, 0f)
-                        }
-                    }
-                    gooeyShader.setFloatUniform("smoothK", smoothK)
-                    gooeyShader.setFloatUniform("bridgeAlpha", bridgeVisibility)
-                    gooeyShader.setFloatUniform("fillColor", fillColor.red, fillColor.green, fillColor.blue, fillColor.alpha)
-                    gooeyShader.setFloatUniform("rimColor", rimColor.red, rimColor.green, rimColor.blue, rimColor.alpha)
-                    gooeyShaderBrush?.let { drawRect(brush = it) }
-                } else {
-                    drawFallbackMetaballStack(
-                        anchor = localAnchor,
-                        orbs = orbCenters,
-                        radius = orbRadiusPx * 0.94f,
-                        fillColor = fillColor.copy(alpha = fillColor.alpha * bridgeVisibility),
-                        rimColor = rimColor.copy(alpha = rimColor.alpha * bridgeVisibility * 0.55f)
-                    )
-                }
-            }
-        }
-
         // Layer B: Pure floating glass icon orbs (no side label pills for a clean look & locked 60/120fps)
         val liquidBackdrop = LocalLiquidGlassBackdrop.current
         val pageBgColor = MaterialTheme.colorScheme.background
-        val primaryAccent = MaterialTheme.colorScheme.primary
+        val primaryAccent = MaterialTheme.colorScheme.onBackground
         val defaultIconTint = if (isDarkSurface) Color(0xFFF6F7FB) else Color(0xFF141312)
 
         clampedItems.forEachIndexed { idx, item ->
@@ -377,7 +324,7 @@ fun GooeyMeltOrbStack(
             val onOrbClick = {
                 val p = expandProgress.value
                 val staggerStart = idx * 0.055f
-                val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
+                val localT = ((p - staggerStart) / (1f - staggerStart)).coerceIn(0f, 1f)
                 val currentCenter = Offset(localAnchor.x, localAnchor.y - stepPx * (idx + 1) * localT)
                 onSelect(item, currentCenter + overlayRootOffset)
             }
@@ -388,7 +335,7 @@ fun GooeyMeltOrbStack(
                     .offset {
                         val p = expandProgress.value
                         val staggerStart = idx * 0.055f
-                        val localT = ((p - staggerStart) / (1f - staggerStart * 0.65f)).coerceIn(0f, 1.12f)
+                        val localT = ((p - staggerStart) / (1f - staggerStart)).coerceIn(0f, 1f)
                         val cy = localAnchor.y - stepPx * (idx + 1) * localT
                         IntOffset(
                             (localAnchor.x - orbRadiusPx).roundToInt(),
@@ -398,7 +345,7 @@ fun GooeyMeltOrbStack(
                     .graphicsLayer {
                         val p = expandProgress.value
                         val itemAlpha = ((p - idx * 0.04f) / 0.42f).coerceIn(0f, 1f)
-                        val orbScale = (0.68f + 0.32f * itemAlpha).coerceIn(0.68f, 1.04f)
+                        val orbScale = (0.72f + 0.28f * itemAlpha).coerceIn(0.72f, 1f)
                         alpha = itemAlpha
                         scaleX = orbScale
                         scaleY = orbScale

@@ -88,6 +88,7 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.LocalVinylBackdropAccent
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.readableAccentOnGlass
 import com.vinchord.player.ui.theme.vinylBouncyTouch
@@ -121,7 +122,7 @@ fun RevampGlassBackdropHost(
 
     val bgColor = MaterialTheme.colorScheme.background
     val isDark = bgColor.luminance() < 0.5f
-    val rawAccent = LocalVinylDynamicAccent.current
+    val rawAccent = LocalVinylBackdropAccent.current
     val primaryWash by animateColorAsState(
         targetValue = rawAccent,
         animationSpec = tween(durationMillis = 520),

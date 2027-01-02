@@ -159,6 +159,7 @@ import com.vinchord.player.ui.components.VinylUnifiedPageHeader
 import com.vinchord.player.ui.components.QuietGlassMenuRow
 import com.vinchord.player.ui.components.QuietGlassDropdownPanel
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.geometry.Rect
@@ -2354,7 +2355,22 @@ fun LibraryScreen(
                                         val tileVGap = if (isArtTileWall) 1.dp else vGap
                                         val gridPadStart = if (isArtTileWall) 1.dp else 14.dp
                                         val gridPadEnd = if (isArtTileWall) 1.dp else 14.dp
-                                        Box(modifier = Modifier.fillMaxSize()) {
+                                        val gridRootPosRef = remember { arrayOf(Offset.Zero) }
+                                        fun resolveGridTileBounds(trackId: Long): Rect? {
+                                            val info = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == trackId } ?: return null
+                                            val origin = gridRootPosRef[0]
+                                            val left = origin.x + info.offset.x
+                                            val top = origin.y + info.offset.y
+                                            val side = info.size.width.toFloat()
+                                            return Rect(left, top, left + side, top + side)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .onGloballyPositioned { coords ->
+                                                    gridRootPosRef[0] = coords.positionInRoot()
+                                                }
+                                        ) {
                                             LazyVerticalGrid(
                                                 state = gridState,
                                                 flingBehavior = rememberAppleFling(),
@@ -2379,7 +2395,6 @@ fun LibraryScreen(
                                                 ) { idx ->
                                                     val track = (if (usePagedList) pagedTracks[idx] else displayedTracks.getOrNull(idx)) ?: return@items
                                                     val songBridge = LocalSongBridgeController.current
-                                                    val tileCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -2395,7 +2410,7 @@ fun LibraryScreen(
                                                                         if (track.displaySleeveUri.isNotBlank()) {
                                                                             prefetchVinylArt(hubContext, listOf(track.displaySleeveUri), VinylArtBucket.HERO_720)
                                                                         }
-                                                                        val bounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                                                                        val bounds = resolveGridTileBounds(track.id)
                                                                         songBridge?.prime(track.displaySleeveUri, bounds, artCorner.value)
                                                                         val playIdx = if (usePagedList) {
                                                                             displayedTracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: idx
@@ -2405,7 +2420,7 @@ fun LibraryScreen(
                                                                 },
                                                                 onLongClick = {
                                                                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    val bounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                                                                    val bounds = resolveGridTileBounds(track.id)
                                                                     enterSelectionMode(track.id, bounds?.center)
                                                                 }
                                                             )
@@ -2430,11 +2445,10 @@ fun LibraryScreen(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .aspectRatio(1f)
-                                                                .vinylViewWaveIn(idx, targetFamily, reducedMotion = reducedMotion)
                                                                 .then(
                                                                     if (multiSelectActive && selectionRippleEpoch > 0) {
                                                                         Modifier.vinylSelectionRipple(
-                                                                            itemBounds = tileCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(),
+                                                                            itemBounds = resolveGridTileBounds(track.id),
                                                                             originCenter = selectionOriginCenter,
                                                                             rippleEpoch = selectionRippleEpoch,
                                                                             reducedMotion = reducedMotion
@@ -2450,9 +2464,6 @@ fun LibraryScreen(
                                                                         }
                                                                     } else Modifier
                                                                 )
-                                                                .onGloballyPositioned { coords ->
-                                                                    tileCoordsRef[0] = coords
-                                                                }
                                                                 .then(
                                                                     if (!isArtTileWall) {
                                                                         Modifier.floatingAlbumShadow(
@@ -2476,7 +2487,7 @@ fun LibraryScreen(
                                                                 Modifier.fillMaxSize()
                                                             }
                                                             if (track.displaySleeveUri.isNotBlank()) {
-                                                                val gridReq = rememberVinylArtRequest(track.displaySleeveUri, adaptiveGridArtBucket(colCount), VinylArtBucket.THUMB_160)
+                                                                val gridReq = rememberVinylArtRequest(track.displaySleeveUri, adaptiveGridArtBucket(colCount, LocalVinylAdaptiveLayout.current.widthDp), VinylArtBucket.THUMB_160)
                                                                 AsyncImage(
                                                                     model = gridReq,
                                                                     contentDescription = track.title,
@@ -2729,12 +2740,7 @@ fun LibraryScreen(
                                                         },
                                                         modifier = Modifier
                                                             .padding(start = 14.dp, end = 14.dp)
-                                                            .vinylViewWaveIn(idx, targetMode, reducedMotion = reducedMotion)
-                                                            .animateItem(
-                                                                fadeInSpec = null,
-                                                                placementSpec = Motion.snappy(),
-                                                                fadeOutSpec = null
-                                                            ),
+,
                                                         artModifier = Modifier
                                                     )
                                                 }
@@ -3276,7 +3282,6 @@ private fun TrackRowItem(
                 modifier = Modifier
                     .size(34.dp)
                     .onGloballyPositioned { coords -> menuCoordsRef[0] = coords }
-                    .vinylBouncyTouch(pressedScale = 0.88f)
             ) {
                 Icon(Icons.Default.MoreVert, contentDescription = "Track options", modifier = Modifier.size(18.dp))
             }
@@ -3485,7 +3490,7 @@ private fun LibraryCollectionGridOrListView(
             else -> 14.dp
         }
         val colGridState = rememberLazyGridState()
-        val colGridBucket = adaptiveGridArtBucket(colCount)
+        val colGridBucket = adaptiveGridArtBucket(colCount, LocalVinylAdaptiveLayout.current.widthDp)
         LaunchedEffect(colGridState, items, colGridBucket) {
             if (items.isNotEmpty()) {
                 snapshotFlow {

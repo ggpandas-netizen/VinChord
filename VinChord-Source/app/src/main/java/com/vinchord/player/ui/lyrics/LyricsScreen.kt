@@ -186,6 +186,7 @@ import com.vinchord.player.ui.components.FluidTypewriterLyricsText
 import com.vinchord.player.data.local.LyricsAlignment
 import com.vinchord.player.playback.PlaybackUiState
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.LocalVinylBackdropAccent
 import com.vinchord.player.ui.theme.VinylCharcoal
 import com.vinchord.player.ui.theme.VinylIvory
 import com.vinchord.player.ui.theme.VinylMuted
@@ -201,6 +202,7 @@ import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.displayCutoutPadding
 
 @Composable
 fun LyricsScreen(
@@ -502,12 +504,79 @@ fun LyricsScreen(
         val dualPillBg = if (isCleanWhite) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
         val dualPillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
         val dualPillBorder = if (isCleanWhite) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
+        val dualIsDark = !isCleanWhite
+        val dualRawAccent = LocalVinylBackdropAccent.current
+        val dualPrimaryWash by animateColorAsState(
+            targetValue = dualRawAccent,
+            animationSpec = tween(durationMillis = 520),
+            label = "dualLyricsPrimaryWash"
+        )
+        val dualSecondaryTarget = remember(dualRawAccent, dualIsDark) {
+            val companion = if (dualIsDark) Color(0xFF1F2A3C) else Color(0xFFDCE4F2)
+            androidx.compose.ui.graphics.lerp(dualRawAccent, companion, if (dualIsDark) 0.42f else 0.52f)
+        }
+        val dualSecondaryWash by animateColorAsState(
+            targetValue = dualSecondaryTarget,
+            animationSpec = tween(durationMillis = 560),
+            label = "dualLyricsSecondaryWash"
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(dualStageBg)
                 .then(if (lyricsIsFrosted) Modifier.hazeSource(state = lyricsHazeState) else Modifier)
                 .then(if (lyricsIsGlassmorphism) Modifier.layerBackdrop(lyricsLiquidBackdrop) else Modifier)
+                .drawWithCache {
+                    val gradHeight = (size.height * 0.72f).coerceAtLeast(300.dp.toPx())
+                    val topAlpha = if (dualIsDark) 0.42f else 0.18f
+                    val paneAlpha = if (dualIsDark) 0.30f else 0.14f
+                    val maxDim = maxOf(size.width, gradHeight).coerceAtLeast(1f)
+                    val studioWash = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to dualPrimaryWash.copy(alpha = topAlpha),
+                            0.45f to dualSecondaryWash.copy(alpha = topAlpha * 0.72f),
+                            0.85f to dualSecondaryWash.copy(alpha = topAlpha * 0.18f),
+                            1.00f to Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = gradHeight
+                    )
+                    val leftPaneGlow = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to dualPrimaryWash.copy(alpha = paneAlpha),
+                            0.55f to dualPrimaryWash.copy(alpha = paneAlpha * 0.32f),
+                            1.00f to Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.22f, gradHeight * 0.30f),
+                        radius = maxDim * 0.70f
+                    )
+                    val rightPaneGlow = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to dualSecondaryWash.copy(alpha = paneAlpha * 0.85f),
+                            0.55f to dualSecondaryWash.copy(alpha = paneAlpha * 0.28f),
+                            1.00f to Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.80f, gradHeight * 0.42f),
+                        radius = maxDim * 0.68f
+                    )
+                    val bottomFeather = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            0.86f to dualStageBg.copy(alpha = 0.72f),
+                            1.00f to dualStageBg
+                        ),
+                        startY = 0f,
+                        endY = gradHeight
+                    )
+                    onDrawBehind {
+                        drawRect(color = dualStageBg)
+                        drawRect(brush = studioWash, size = size.copy(height = gradHeight))
+                        drawRect(brush = leftPaneGlow, size = size.copy(height = gradHeight))
+                        drawRect(brush = rightPaneGlow, size = size.copy(height = gradHeight))
+                        drawRect(brush = bottomFeather, size = size.copy(height = gradHeight))
+                    }
+                }
         ) {
             if (lyricsBackgroundStyle == LyricsBackgroundStyle.BLURRED_ART) {
                 val artUri = playbackState.currentTrack?.displaySleeveUri.orEmpty()
@@ -529,6 +598,7 @@ fun LyricsScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .displayCutoutPadding()
                 .padding(
                     horizontal = if (isWideDualPane) 24.dp else 16.dp,
                     vertical = if (isWideDualPane) 16.dp else 10.dp
@@ -603,7 +673,7 @@ fun LyricsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(if (isWideDualPane) 96.dp else 74.dp)
+                                .size(when { isWideDualPane -> 112.dp; rootLyricsAdaptive.heightDp < 395 -> 60.dp; else -> 76.dp })
                                 .shadow(10.dp, VinylSleeveShape)
                                 .clip(VinylSleeveShape)
                                 .background(Color(0xFF22201E)),
@@ -611,7 +681,7 @@ fun LyricsScreen(
                         ) {
                             if (!track?.displaySleeveUri.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = rememberVinylArtRequest(track!!.displaySleeveUri, VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160),
+                                    model = rememberVinylArtRequest(track!!.displaySleeveUri, if (isWideDualPane) VinylArtBucket.GRID_440 else VinylArtBucket.GRID_320, VinylArtBucket.THUMB_160),
                                     contentDescription = track.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -949,7 +1019,7 @@ fun LyricsScreen(
 
                 // Right-side vertical circular buttons for Romanization & Translation (keeps lyrics style intact)
                 if (translationManager != null && timeline.lines.isNotEmpty()) {
-                    val trAccent = LocalVinylDynamicAccent.current
+                    val trAccent = if (isCleanWhite) cleanWhiteInk else Color.White
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1051,7 +1121,7 @@ fun LyricsScreen(
         val stagePillBgStrong = if (isCleanWhite) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f)
         val stageScrim = if (isCleanWhite) cleanWhiteCanvas else Color.Black
         val lyricsIsDark = !isCleanWhite
-        val lyricsRawAccent = LocalVinylDynamicAccent.current
+        val lyricsRawAccent = LocalVinylBackdropAccent.current
         val lyricsPrimaryWash by animateColorAsState(
             targetValue = lyricsRawAccent,
             animationSpec = tween(durationMillis = 520),
@@ -1115,11 +1185,22 @@ fun LyricsScreen(
                             center = Offset(size.width * 0.84f, gradHeight * 0.44f),
                             radius = maxDim * 0.74f
                         )
+                        val bottomFeather = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.56f to Color.Transparent,
+                                0.84f to stageBgColor.copy(alpha = 0.70f),
+                                1.00f to stageBgColor
+                            ),
+                            startY = 0f,
+                            endY = gradHeight
+                        )
                         onDrawBehind {
                             drawRect(color = stageBgColor)
                             drawRect(brush = studioWash, size = size.copy(height = gradHeight))
                             drawRect(brush = leftPaneGlow, size = size.copy(height = gradHeight))
                             drawRect(brush = rightPaneGlow, size = size.copy(height = gradHeight))
+                            drawRect(brush = bottomFeather, size = size.copy(height = gradHeight))
                         }
                     }
             ) {
@@ -1478,7 +1559,7 @@ fun LyricsScreen(
                 minContrast = 4.5f
             )
             val headerAccentInk = rememberSmoothReadableAccent(
-                accent = LocalVinylDynamicAccent.current,
+                accent = stageInk,
                 surface = headerRefSurface,
                 isGlass = true
             )
@@ -1700,7 +1781,7 @@ fun LyricsScreen(
                     )
                 }
                 if (betterSyncedCandidate != null) {
-                    val accent = LocalVinylDynamicAccent.current
+                    val accent = if (isCleanWhite) cleanWhiteInk else Color.White
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1768,7 +1849,7 @@ fun LyricsScreen(
                 val displayPosMs = (displayFraction * safeDuration).toLong()
 
                 if (translationManager != null && timeline.lines.isNotEmpty()) {
-                    val trAccent = LocalVinylDynamicAccent.current
+                    val trAccent = if (isCleanWhite) cleanWhiteInk else Color.White
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier

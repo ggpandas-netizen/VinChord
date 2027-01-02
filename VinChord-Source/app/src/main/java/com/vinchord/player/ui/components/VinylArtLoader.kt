@@ -39,10 +39,16 @@ enum class VinylArtBucket(
  * - 3 columns (medium tiles): 240 px RGB_565 (~115 KB)
  * - 2 columns (large tiles): 440 px RGB_565 (~387 KB, crisp detail)
  */
-fun adaptiveGridArtBucket(columns: Int): VinylArtBucket = when {
-    columns >= 4 -> VinylArtBucket.THUMB_160
-    columns == 3 -> VinylArtBucket.GRID_240
-    else -> VinylArtBucket.GRID_440
+fun adaptiveGridArtBucket(columns: Int, screenWidthDp: Int = 390): VinylArtBucket {
+    val safeCols = columns.coerceAtLeast(1)
+    val approxTileDp = ((screenWidthDp - 40).coerceAtLeast(180)) / safeCols
+    return when {
+        approxTileDp >= 240 -> VinylArtBucket.HERO_720
+        approxTileDp >= 165 -> VinylArtBucket.GRID_440
+        approxTileDp >= 125 -> VinylArtBucket.GRID_320
+        approxTileDp >= 95 -> VinylArtBucket.GRID_240
+        else -> VinylArtBucket.THUMB_160
+    }
 }
 
 fun vinylArtCacheKey(uri: String, bucket: VinylArtBucket): String = "$uri::${bucket.px}"

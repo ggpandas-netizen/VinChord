@@ -62,8 +62,8 @@ private const val THIN_DP = 56f
 private const val LARGE_DP = 200f
 private const val PRESS_BULGE = 0.35f
 
-private val DarkGlassThinTint = Color(0xFF1C1C22).copy(alpha = 0.42f)
-private val LightGlassThinTint = Color(0xFFF6F4EE).copy(alpha = 0.30f)
+private val DarkGlassThinTint = Color(0xFF1C1C1C).copy(alpha = 0.36f)
+private val LightGlassThinTint = Color(0xFFF5F5F5).copy(alpha = 0.30f)
 private val GlassShadowSpec = Shadow(radius = 18.dp, color = Color.Black.copy(alpha = 0.22f))
 private val DarkGlassHighlight = Highlight(width = 0.75.dp, alpha = 0.90f)
 private val LightGlassHighlight = Highlight(width = 0.85.dp, alpha = 0.78f)

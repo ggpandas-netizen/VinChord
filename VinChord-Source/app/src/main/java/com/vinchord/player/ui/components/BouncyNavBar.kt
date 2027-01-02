@@ -73,6 +73,8 @@ import com.vinchord.player.ui.theme.tactileIconBounce
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.displayCutoutPadding
+import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 
 data class NavTabItem(
     val id: String,
@@ -548,21 +550,24 @@ fun QuietGlassNavRail(
         animationSpec = Motion.smooth(),
         label = "railActiveAccent"
     )
-    val railWidth = if (compact) 58.dp else 72.dp
+    val railAdaptive = LocalVinylAdaptiveLayout.current
+    val ultraShortRail = compact && railAdaptive.heightDp < 410
+    val railWidth = if (compact) 56.dp else 72.dp
 
     QuietGlassSurface(
         shape = RoundedCornerShape(32.dp),
         shadowElevation = 6.dp,
         glassMode = QuietGlassMode.FROSTED_BLUR,
         modifier = modifier
+            .displayCutoutPadding()
             .width(railWidth)
             .wrapContentHeight()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                .padding(vertical = if (ultraShortRail) 6.dp else 10.dp, horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (ultraShortRail) 3.dp else 6.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             items.forEachIndexed { idx, item ->
@@ -580,7 +585,7 @@ fun QuietGlassNavRail(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compact) 46.dp else 54.dp)
+                        .height(when { ultraShortRail -> 38.dp; compact -> 44.dp; else -> 54.dp })
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,

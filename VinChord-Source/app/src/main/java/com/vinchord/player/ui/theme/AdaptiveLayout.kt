@@ -39,7 +39,17 @@ data class VinylAdaptiveLayout(
     val hingeGapDp: Dp = 0.dp
 ) {
     val isPhonePortrait: Boolean get() = windowClass == VinylWindowClass.COMPACT_PORTRAIT
+    val isSmallPhone: Boolean get() = isPhonePortrait && (widthDp < 360 || heightDp < 680)
     val isShortLandscape: Boolean get() = windowClass == VinylWindowClass.PHONE_LANDSCAPE
+    val isCompactHeight: Boolean get() = heightDp < 440
+    val screenHorizontalPaddingDp: Dp
+        get() = when {
+            isFlipCover || isSmallPhone -> 12.dp
+            isShortLandscape -> 18.dp
+            isTabletExpanded || isLargeTabletPortrait -> 28.dp
+            isTabletPortrait || isFoldableMedium -> 22.dp
+            else -> 16.dp
+        }
     val isTabletPortrait: Boolean get() = windowClass == VinylWindowClass.TABLET_PORTRAIT
     val isLargeTabletPortrait: Boolean get() = isTabletPortrait && widthDp >= 720
     val isFlipCover: Boolean get() = windowClass == VinylWindowClass.FOLDABLE_FLIP_COVER
