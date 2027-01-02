@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.62",
+    "versionCode": 374,
+    "date": "2027-01-02",
+    "title": "Scroll Smoothness Pass 4 (Kyant0 Backdrop & Shader Cost Reduction)",
+    "notes": "### Scroll Smoothness Pass 4\n- **Stopped Unnecessary Kyant0 Backdrop Refreshes**: Cut `LayerBackdropNode` attach settle window from 3 s to 350 ms, paused timed `moves++` invalidations while a finger is dragging, and removed the infinite 1 s idle wakeup timer.\n- **43% Lighter Liquid Glass Pixel Fill**: Lowered `GLASS_RESOLUTION_SCALE` from `0.33f` to `0.25f` and disabled 7-band chromatic dispersion on small pills/buttons while preserving full Kyant0 lens refraction and dispersion on the main floating nav bar and controls.\n- **Eliminated Redundant Home Haze Capture**: Guarded Home hero `.hazeSource(...)` so it only records in Frosted mode instead of double-capturing in Liquid Glass or Material modes."
+  },
+  {
     "versionName": "1.0.0-beta.61",
     "versionCode": 373,
     "date": "2027-01-02",

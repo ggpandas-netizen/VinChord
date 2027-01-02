@@ -73,16 +73,33 @@ private class LayerBackdropNode(
 
     /** Until when the page counts as being used (a touch on it, see [onPointerEvent]): the glass follows it closely. */
     private var activeUntil = 0L
+    private var isPointerDown = false
+    private var refreshJob: kotlinx.coroutines.Job? = null
 
-    // Seen first and never consumed: a scroll, a swipe of a row of cards or a tap is what changes the
-    // page without it redrawing itself, so the glass is refreshed quickly for a while after one.
+    private fun ensureRefreshLoop() {
+        if (refreshJob?.isActive == true || !isAttached) return
+        refreshJob = coroutineScope.launch {
+            while (android.os.SystemClock.uptimeMillis() < activeUntil) {
+                kotlinx.coroutines.delay(REFRESH_MS)
+                if (!isPointerDown) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    (registeredIn ?: backdrop).moves++
+                }
+            }
+        }
+    }
+
+    // Seen first and never consumed: track touch-down so timed refreshes pause during active drags,
+    // and wake a short post-interaction settle window without burning idle frames forever.
     override fun onPointerEvent(
         pointerEvent: androidx.compose.ui.input.pointer.PointerEvent,
         pass: androidx.compose.ui.input.pointer.PointerEventPass,
         bounds: androidx.compose.ui.unit.IntSize,
     ) {
         if (pass == androidx.compose.ui.input.pointer.PointerEventPass.Initial) {
+            isPointerDown = pointerEvent.changes.any { it.pressed }
             activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
+            ensureRefreshLoop()
         }
     }
 
@@ -149,14 +166,12 @@ private class LayerBackdropNode(
             val end = android.os.SystemClock.uptimeMillis() + SETTLE_MS
             while (android.os.SystemClock.uptimeMillis() < end) {
                 androidx.compose.runtime.withFrameNanos { }
-                (registeredIn ?: backdrop).moves++
+                if (!isPointerDown) {
+                    (registeredIn ?: backdrop).moves++
+                }
             }
             activeUntil = android.os.SystemClock.uptimeMillis() + ACTIVE_MS
-            while (true) {
-                kotlinx.coroutines.delay(if (android.os.SystemClock.uptimeMillis() < activeUntil) REFRESH_MS else IDLE_REFRESH_MS)
-                androidx.compose.runtime.withFrameNanos { }
-                (registeredIn ?: backdrop).moves++
-            }
+            ensureRefreshLoop()
         }
     }
 
@@ -178,6 +193,9 @@ private class LayerBackdropNode(
     }
 
     override fun onDetach() {
+        refreshJob?.cancel()
+        refreshJob = null
+        isPointerDown = false
         registeredIn?.retire(source)
         registeredIn = null
         source.coordinates = null
@@ -187,13 +205,10 @@ private class LayerBackdropNode(
 }
 
 /** How long a page that just arrived keeps redrawing the glass as it fills in. */
-private const val SETTLE_MS = 3_000L
+private const val SETTLE_MS = 350L
 
-/** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
-private const val REFRESH_MS = 200L
+/** How often, once settled, the glass is redrawn while a touch/fling recently occurred. */
+private const val REFRESH_MS = 400L
 
-/** How often at rest (nothing touched for [ACTIVE_MS]). */
-private const val IDLE_REFRESH_MS = 1_000L
-
-/** How long after arriving, or after a touch, the page counts as being used. */
-private const val ACTIVE_MS = 15_000L
+/** How long after arriving, or after a touch, the post-interaction refresh window stays active. */
+private const val ACTIVE_MS = 3_500L
