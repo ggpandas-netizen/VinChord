@@ -95,7 +95,7 @@ fun MinimalDotScrollbar(
         }
     }
 
-    val scrollFraction by remember(listState, itemCount) {
+    val scrollFractionState = remember(listState, itemCount) {
         derivedStateOf {
             val info = listState.layoutInfo
             val visible = info.visibleItemsInfo.size.coerceAtLeast(1)
@@ -148,10 +148,8 @@ fun MinimalDotScrollbar(
         }
     }
 
-    val displayFraction = if (isDragging) dragFraction else scrollFraction
-
     MinimalDotScrollbarCore(
-        fraction = displayFraction,
+        fractionProvider = { if (isDragging) dragFraction else scrollFractionState.value },
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = activeLabel,
@@ -209,7 +207,7 @@ fun MinimalDotScrollbar(
         }
     }
 
-    val scrollFraction by remember(gridState, itemCount) {
+    val scrollFractionState = remember(gridState, itemCount) {
         derivedStateOf {
             val visible = gridState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
             val maxFirst = (itemCount - visible).coerceAtLeast(1)
@@ -242,7 +240,7 @@ fun MinimalDotScrollbar(
     }
 
     MinimalDotScrollbarCore(
-        fraction = if (isDragging) dragFraction else scrollFraction,
+        fractionProvider = { if (isDragging) dragFraction else scrollFractionState.value },
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = activeLabel,
@@ -282,7 +280,7 @@ fun MinimalDotScrollbar(
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     var showIdle by remember { mutableStateOf(false) }
 
-    val scrollFraction by remember(scrollState) {
+    val scrollFractionState = remember(scrollState) {
         derivedStateOf {
             val max = scrollState.maxValue.coerceAtLeast(1)
             (scrollState.value.toFloat() / max.toFloat()).coerceIn(0f, 1f)
@@ -299,7 +297,7 @@ fun MinimalDotScrollbar(
     }
 
     MinimalDotScrollbarCore(
-        fraction = if (isDragging) dragFraction else scrollFraction,
+        fractionProvider = { if (isDragging) dragFraction else scrollFractionState.value },
         isDragging = isDragging,
         isVisible = showIdle || isDragging,
         activeLabel = null,
@@ -346,7 +344,7 @@ fun MinimalDotScrollbar(
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
 
     val maxIdx = (itemCount - 1).coerceAtLeast(1)
-    val fraction = if (isDragging) dragFraction else (currentIndex / maxIdx.toFloat()).coerceIn(0f, 1f)
+    val currentIndexState = rememberUpdatedState(currentIndex)
 
     fun seekFraction(frac: Float) {
         val clamped = frac.coerceIn(0f, 1f)
@@ -362,7 +360,7 @@ fun MinimalDotScrollbar(
     }
 
     MinimalDotScrollbarCore(
-        fraction = fraction,
+        fractionProvider = { if (isDragging) dragFraction else (currentIndexState.value / maxIdx.toFloat()).coerceIn(0f, 1f) },
         isDragging = isDragging,
         isVisible = isDragging,
         activeLabel = activeLabel,
@@ -385,7 +383,7 @@ fun MinimalDotScrollbar(
 
 @Composable
 private fun MinimalDotScrollbarCore(
-    fraction: Float,
+    fractionProvider: () -> Float,
     isDragging: Boolean,
     isVisible: Boolean,
     activeLabel: String?,
@@ -451,6 +449,7 @@ private fun MinimalDotScrollbarCore(
                     .width(if (alphabetMode) 18.dp else 10.dp)
                     .align(Alignment.CenterEnd)
             ) {
+                val fraction = fractionProvider()
                 val padY = 10.dp.toPx()
                 val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
 
@@ -514,7 +513,7 @@ private fun MinimalDotScrollbarCore(
                     .offset {
                         val padY = with(density) { 10.dp.toPx() }
                         val usableH = (measuredHeightPx - padY * 2f).coerceAtLeast(1f)
-                        val thumbY = padY + fraction.coerceIn(0f, 1f) * usableH
+                        val thumbY = padY + fractionProvider().coerceIn(0f, 1f) * usableH
                         val bubbleOffsetY = (thumbY - with(density) { 23.dp.toPx() }).roundToInt()
                         IntOffset(with(density) { (-34).dp.roundToPx() }, bubbleOffsetY)
                     }
