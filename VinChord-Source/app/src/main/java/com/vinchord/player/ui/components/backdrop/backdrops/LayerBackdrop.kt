@@ -122,6 +122,7 @@ class LayerBackdrop internal constructor(
             val c = s.coordinates ?: continue
             val layer = s.layer ?: continue
             if (layer.isReleased) {
+                android.util.Log.w("VinChordGlass", "backdrop source sampled after release, skipped")
                 continue
             }
             if (!c.isAttached || layer.size.width <= 0) continue

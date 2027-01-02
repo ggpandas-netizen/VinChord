@@ -57,7 +57,7 @@ import com.vinchord.player.ui.theme.vinylBouncyTouch
  */
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
-private const val GLASS_RESOLUTION_SCALE = 0.25f
+private const val GLASS_RESOLUTION_SCALE = 0.33f
 private const val THIN_DP = 56f
 private const val LARGE_DP = 200f
 private const val PRESS_BULGE = 0.35f

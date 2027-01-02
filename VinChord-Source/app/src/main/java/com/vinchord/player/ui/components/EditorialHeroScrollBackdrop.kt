@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.vinchord.player.data.local.GlassSurfaceStyle
-import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState

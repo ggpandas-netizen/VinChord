@@ -77,6 +77,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 import com.vinchord.player.ui.theme.LocalPowerRenderPolicy
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalContext
 import com.vinchord.player.ui.components.prefetchVinylArt
 
@@ -114,6 +120,7 @@ fun TopPicksForYouSection(
     habitRankedTracks: List<TrackEntity>,
     playlists: List<PlaylistEntity>,
     reducedMotion: Boolean,
+    isHomeScrolling: () -> Boolean = { false },
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
     onHoldTracks: (String, List<TrackEntity>) -> Unit,
     recentEvents: List<ListeningEventEntity> = emptyList(),
@@ -154,25 +161,38 @@ fun TopPicksForYouSection(
         }
     }
 
-    val infinite = if (!reducedMotion) rememberInfiniteTransition(label = "topPicksAbstractMesh") else null
-    val phaseAState = infinite?.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "abstractPhaseA"
-    )
-    val phaseBState = infinite?.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18_500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "abstractPhaseB"
-    )
+    val picksRowState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerPolicy = LocalPowerRenderPolicy.current
+    val targetMeshFps = powerPolicy.discSpinMaxFps.coerceIn(15, 60)
+    val minMeshStepNanos = (1_000_000_000L / targetMeshFps) - 1_500_000L
+    val phaseAState = remember { mutableFloatStateOf(0f) }
+    val phaseBState = remember { mutableFloatStateOf(0f) }
+    val hasAbstractPick = remember(picks) { picks.any { it.useAnimatedAbstract || it.artworkUri.isBlank() } }
+    LaunchedEffect(lifecycleOwner, reducedMotion, hasAbstractPick, minMeshStepNanos) {
+        if (reducedMotion || !hasAbstractPick) return@LaunchedEffect
+        val twoPi = (2.0 * PI).toFloat()
+        val rateA = twoPi / 12.0f
+        val rateB = twoPi / 18.5f
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastTickNanos = 0L
+            while (true) {
+                val now = withFrameNanos { it }
+                if (lastTickNanos == 0L) {
+                    lastTickNanos = now
+                    continue
+                }
+                val elapsed = now - lastTickNanos
+                if (elapsed < minMeshStepNanos) continue
+                lastTickNanos = now
+                if (!isHomeScrolling() && !picksRowState.isScrollInProgress) {
+                    val dtSec = (elapsed / 1_000_000_000f).coerceIn(0f, 0.067f)
+                    phaseAState.floatValue = (phaseAState.floatValue + dtSec * rateA) % twoPi
+                    phaseBState.floatValue = (phaseBState.floatValue + dtSec * rateB) % twoPi
+                }
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -218,6 +238,7 @@ fun TopPicksForYouSection(
         Spacer(modifier = Modifier.height(12.dp))
 
         LazyRow(
+            state = picksRowState,
             flingBehavior = rememberAppleFling(),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -247,8 +268,8 @@ fun TopPicksForYouSection(
                             cardId = pick.id,
                             palette = pick.palette,
                             seedOffset = seedOffset,
-                            phaseA = if (reducedMotion) seedOffset else (phaseAState?.value ?: 0f) + seedOffset,
-                            phaseB = if (reducedMotion) seedOffset * 0.7f else (phaseBState?.value ?: 0f) + seedOffset * 0.7f,
+                            phaseAProvider = { if (reducedMotion) seedOffset else phaseAState.floatValue + seedOffset },
+                            phaseBProvider = { if (reducedMotion) seedOffset * 0.7f else phaseBState.floatValue + seedOffset * 0.7f },
                             cardShape = cardShape,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -424,8 +445,8 @@ private fun AuroraGlassWaveBackdrop(
     cardId: String,
     palette: Triple<Color, Color, Color>,
     seedOffset: Float,
-    phaseA: Float,
-    phaseB: Float,
+    phaseAProvider: () -> Float,
+    phaseBProvider: () -> Float,
     cardShape: RoundedCornerShape,
     modifier: Modifier = Modifier
 ) {
@@ -467,6 +488,8 @@ private fun AuroraGlassWaveBackdrop(
                     }
                 )
         ) {
+            val phaseA = phaseAProvider()
+            val phaseB = phaseBProvider()
             val w = size.width
             val h = size.height
             val steps = 6
@@ -548,6 +571,8 @@ private fun AuroraGlassWaveBackdrop(
                     }
                 )
         ) {
+            val phaseA = phaseAProvider()
+            val phaseB = phaseBProvider()
             val w = size.width
             val h = size.height
             val steps = 6

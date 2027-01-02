@@ -65,14 +65,10 @@ fun rememberDiscSpin(
 ): DiscSpinState {
     val spin = remember { DiscSpinState() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val maxFps = LocalPowerRenderPolicy.current.discSpinMaxFps.coerceIn(15, 120)
-    // Allow native VSync when > 30 fps so 90/120 Hz screens never suffer modulo-beat frame skips;
-    // subtract 2 ms jitter tolerance when capped to 30 fps in low-battery mode.
-    val minFrameStepNanos = if (maxFps <= 30) {
-        (1_000_000_000L / maxFps) - 2_000_000L
-    } else {
-        0L
-    }
+    val maxFps = LocalPowerRenderPolicy.current.discSpinMaxFps.coerceIn(15, 60)
+    // Cap disc spin at 60 fps (30 fps in low-battery mode) with a 1.5 ms jitter tolerance
+    // so 90/120 Hz screens land cleanly on even VSync beats without burning GPU/backdrop passes.
+    val minFrameStepNanos = (1_000_000_000L / maxFps) - 1_500_000L
 
     // Plain non-snapshot clock avoids Compose snapshot invalidation on every positionMs tick
     val posClock = remember { longArrayOf(positionMs, System.nanoTime()) }
