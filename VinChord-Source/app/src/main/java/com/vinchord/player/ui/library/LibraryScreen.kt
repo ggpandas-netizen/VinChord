@@ -1600,8 +1600,11 @@ fun LibraryScreen(
 
         if (showArtistOverviewScroll) {
             val artistCtx = LocalContext.current
-            val overviewArtistBucket = activeArtistFilter?.let { key ->
-                artistBuckets.firstOrNull { it.normalizedKey == key }
+            val overviewArtistBucket = remember(activeArtistFilter, canonicalArtists) {
+                activeArtistFilter?.let { name ->
+                    val key = ArtistMetadataParser.normalizeKey(name)
+                    canonicalArtists.firstOrNull { it.normalizedKey == key }
+                }
             }
             val overviewArtistArtwork = overviewArtistBucket?.let { artistArtworks[it.normalizedKey] }
             val overviewArtistProfile = overviewArtistBucket?.let { artistProfiles[it.normalizedKey] }
