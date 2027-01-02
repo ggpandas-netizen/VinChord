@@ -54,9 +54,9 @@ private class ElasticDrawNode(
             return
         }
         if (orientation == Orientation.Vertical) {
-            translate(top = offset) { drawContent() }
+            translate(top = offset) { this@draw.drawContent() }
         } else {
-            translate(left = offset) { drawContent() }
+            translate(left = offset) { this@draw.drawContent() }
         }
     }
 }
