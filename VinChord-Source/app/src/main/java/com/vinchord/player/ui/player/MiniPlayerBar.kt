@@ -107,7 +107,8 @@ fun MiniPlayerBar(
     discMaterial: DiscMaterial = DiscMaterial.OBSIDIAN_VINYL,
     modifier: Modifier = Modifier
 ) {
-    val track = playbackState.currentTrack ?: return
+    val track = playbackState.currentTrack
+    val hasTrack = track != null
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
     val motionPrefs = LocalMotionPrefs.current
@@ -156,7 +157,7 @@ fun MiniPlayerBar(
     val horizontalThresholdPx = with(density) { 24.dp.toPx() }
     val verticalStartThresholdPx = with(density) { 14.dp.toPx() }
     val sleeveShape = remember { RoundedCornerShape(MINI_SLEEVE_CORNER_DP) }
-    val sleeveReq = rememberVinylArtRequest(track.displaySleeveUri, VinylArtBucket.THUMB_160)
+    val sleeveReq = rememberVinylArtRequest(track?.displaySleeveUri.orEmpty(), VinylArtBucket.THUMB_160)
 
     QuietGlassSurface(
         shape = RoundedCornerShape(MINI_CAPSULE_CORNER_DP),
@@ -177,8 +178,10 @@ fun MiniPlayerBar(
                     translationY = dy.dp.toPx()
                 }
             }
-            .pointerInput(Unit) {
-                detectDragGestures(
+            .then(
+                if (hasTrack) {
+                    Modifier.pointerInput(Unit) {
+                        detectDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
                         gestureLock = MiniGestureLock.NONE
@@ -242,10 +245,15 @@ fun MiniPlayerBar(
                             latestOnExpandDrag(dragAmount.y)
                         }
                     }
-                )
-            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .clip(RoundedCornerShape(MINI_CAPSULE_CORNER_DP))
             .clickable(
+                enabled = hasTrack,
                 interactionSource = clickInteraction,
                 indication = null
             ) { onExpand() }
@@ -257,18 +265,22 @@ fun MiniPlayerBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Stage-aware 38dp MiniPlayer artwork socket (spinning vinyl disc / optical CD case / rounded-square sleeve)
-            val socketShape = when (stageTheme) {
-                PlayerStageTheme.OPEN_PLATTER -> CircleShape
-                PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(3.dp)
-                PlayerStageTheme.VINYL_SLEEVE,
-                PlayerStageTheme.LIQUID_GLASS -> sleeveShape
+            val socketShape = if (track == null) {
+                sleeveShape
+            } else {
+                when (stageTheme) {
+                    PlayerStageTheme.OPEN_PLATTER -> CircleShape
+                    PlayerStageTheme.OPTICAL_DECK -> RoundedCornerShape(3.dp)
+                    PlayerStageTheme.VINYL_SLEEVE,
+                    PlayerStageTheme.LIQUID_GLASS -> sleeveShape
+                }
             }
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(socketShape)
                     .then(
-                        if (stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
+                        if (track == null || stageTheme == PlayerStageTheme.VINYL_SLEEVE || stageTheme == PlayerStageTheme.LIQUID_GLASS) {
                             Modifier
                                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                                 .border(
@@ -283,49 +295,58 @@ fun MiniPlayerBar(
                     .onGloballyPositioned { anchors.updateMini(it) },
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = if (discVisible()) 1f else 0f },
-                    contentAlignment = Alignment.Center
-                ) {
-                    when (stageTheme) {
-                        PlayerStageTheme.OPEN_PLATTER -> {
-                            VinylDiscCanvas(
-                                labelArtworkUri = track.displayLabelUri.ifBlank { track.displaySleeveUri },
-                                rotationProvider = { spin.angle },
-                                discMaterial = discMaterial,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        PlayerStageTheme.OPTICAL_DECK -> {
-                            OpticalJewelCaseSurface(
-                                artworkUri = track.displaySleeveUri,
-                                rotationProvider = { spin.opticalAngle },
-                                discMaterial = discMaterial,
-                                reducedMotion = reducedMotion,
-                                cornerRadiusDp = 3f,
-                                isMini = true,
-                                playWhenReady = playbackState.playWhenReady,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        PlayerStageTheme.VINYL_SLEEVE,
-                        PlayerStageTheme.LIQUID_GLASS -> {
-                            if (track.displaySleeveUri.isNotBlank()) {
-                                AsyncImage(
-                                    model = sleeveReq,
-                                    contentDescription = track.title,
-                                    contentScale = ContentScale.Crop,
+                if (track == null) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = if (discVisible()) 1f else 0f },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (stageTheme) {
+                            PlayerStageTheme.OPEN_PLATTER -> {
+                                VinylDiscCanvas(
+                                    labelArtworkUri = track.displayLabelUri.ifBlank { track.displaySleeveUri },
+                                    rotationProvider = { spin.angle },
+                                    discMaterial = discMaterial,
                                     modifier = Modifier.fillMaxSize()
                                 )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = LocalVinylDynamicAccent.current,
-                                    modifier = Modifier.size(20.dp)
+                            }
+                            PlayerStageTheme.OPTICAL_DECK -> {
+                                OpticalJewelCaseSurface(
+                                    artworkUri = track.displaySleeveUri,
+                                    rotationProvider = { spin.opticalAngle },
+                                    discMaterial = discMaterial,
+                                    reducedMotion = reducedMotion,
+                                    cornerRadiusDp = 3f,
+                                    isMini = true,
+                                    playWhenReady = playbackState.playWhenReady,
+                                    modifier = Modifier.fillMaxSize()
                                 )
+                            }
+                            PlayerStageTheme.VINYL_SLEEVE,
+                            PlayerStageTheme.LIQUID_GLASS -> {
+                                if (track.displaySleeveUri.isNotBlank()) {
+                                    AsyncImage(
+                                        model = sleeveReq,
+                                        contentDescription = track.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = LocalVinylDynamicAccent.current,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -334,61 +355,85 @@ fun MiniPlayerBar(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (previewSeekMs >= 0L) {
+            if (track == null) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Text(
-                        text = "Seek to ${formatDurationMs(previewSeekMs)}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Welcome to VinChord",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = LocalVinylDynamicAccent.current,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                } else {
                     Text(
-                        text = track.artist,
+                        text = "Start playing something",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            val miniAccent = LocalVinylDynamicAccent.current
-            MorphingPlayPauseButton(
-                isPlaying = playbackState.playWhenReady,
-                accentColor = miniAccent,
-                onClick = onTogglePlayPause,
-                buttonSize = 38.dp,
-                iconSize = 18.dp,
-                reducedMotion = reducedMotion,
-                useUnifiedGlassShade = false
-            )
-
-            if (!compactBetweenOrbs) {
-                val isDarkMiniSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val skipTint = if (LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM) {
-                    miniAccent.readableAccentOnGlass(isDarkSurface = isDarkMiniSurface)
-                } else {
-                    miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Next",
-                        tint = skipTint,
-                        modifier = Modifier.size(22.dp)
+            } else {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (previewSeekMs >= 0L) {
+                        Text(
+                            text = "Seek to ${formatDurationMs(previewSeekMs)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = LocalVinylDynamicAccent.current,
+                            maxLines = 1
+                        )
+                    } else {
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                val miniAccent = LocalVinylDynamicAccent.current
+                MorphingPlayPauseButton(
+                    isPlaying = playbackState.playWhenReady,
+                    accentColor = miniAccent,
+                    onClick = onTogglePlayPause,
+                    buttonSize = 38.dp,
+                    iconSize = 18.dp,
+                    reducedMotion = reducedMotion,
+                    useUnifiedGlassShade = false
+                )
+
+                if (!compactBetweenOrbs) {
+                    val isDarkMiniSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val skipTint = if (LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM) {
+                        miniAccent.readableAccentOnGlass(isDarkSurface = isDarkMiniSurface)
+                    } else {
+                        miniAccent.readableAccentOn(MaterialTheme.colorScheme.surface)
+                    }
+                    IconButton(onClick = onNext, modifier = Modifier.size(36.dp).vinylBouncyTouch(pressedScale = 0.88f)) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = "Next",
+                            tint = skipTint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
