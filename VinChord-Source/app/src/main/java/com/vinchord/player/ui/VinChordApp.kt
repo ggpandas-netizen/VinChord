@@ -1388,6 +1388,10 @@ fun VinChordApp(
                                                     switchTabWithWave(NavTabType.PLAYLISTS)
                                                 },
                                                 onOpenProfile = { showProfileOverlay = true },
+                                                onOpenSettings = { origin ->
+                                                    navOrbMenuExpanded = false
+                                                    switchTabWithWave(NavTabType.SETTINGS, origin)
+                                                },
                                                 onHoldTracks = { holdTitle, tracks ->
                                                     homeHoldTitle = holdTitle
                                                     homeHoldTracks = tracks
@@ -1726,6 +1730,7 @@ fun VinChordApp(
                                                 onAddCloudTrackToPlaylist = handleAddCloudTrackToPlaylist,
                                                 onDownloadCloudTrack = handleDownloadCloudTrack,
                                                 onRemoveCloudDownload = handleRemoveCloudDownload,
+                                                onNavigateHome = { switchTabWithWave(NavTabType.HOME) },
                                                 libraryPagingProvider = container.libraryPagingProvider
                                             )
 
@@ -1794,6 +1799,7 @@ fun VinChordApp(
                                                 profileName = settings.profileName,
                                                 profileAvatarUri = settings.profileAvatarUri,
                                                 onOpenProfile = { showProfileOverlay = true },
+                                                onBack = { switchTabWithWave(NavTabType.HOME) },
                                                 onPlayTracks = { list, idx ->
                                                     container.playbackController.playQueue(list, idx, true)
                                                     expandPlayer()
@@ -2111,41 +2117,8 @@ fun VinChordApp(
                                     )
                                 }
 
-                                // Single Stationary Right Settings Orb (58.dp): unmounts during multi-select so it never blocks touches
-                                if (!adaptiveLayout.useNavRail && !adaptiveLayout.isFlipCover && showDockChrome) {
-                                    FloatingNavOrb(
-                                        icon = Icons.Default.Settings,
-                                        contentDescription = "Settings",
-                                        highlighted = activeTab == NavTabType.SETTINGS,
-                                        onClick = {
-                                            if (navBarInteractive) {
-                                                navOrbMenuExpanded = false
-                                                switchTabWithWave(
-                                                    NavTabType.SETTINGS,
-                                                    rightSettingsOrbCenterInRoot.takeIf { it != Offset.Unspecified }
-                                                )
-                                            }
-                                        },
-                                        onCenterPositioned = { center ->
-                                            rightSettingsOrbCenterInRoot = center
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(end = 16.dp, bottom = 0.dp)
-                                            .graphicsLayer {
-                                                val msHide = multiSelectDockHideState.value.coerceIn(0f, 1f)
-                                                val playerP = effectivePlayerVisualProgress()
-                                                val s = lerp(1f, 0.88f, msHide)
-                                                scaleX = s
-                                                scaleY = s
-                                                alpha = ((1f - msHide * 1.55f) * (1f - playerP * 1.45f)).coerceIn(0f, 1f)
-                                                translationY = playerP * 36.dp.toPx() + msHide * 22.dp.toPx()
-                                            }
-                                    )
-                                }
-
-                                // Mini-Player Pill: smoothly shifts from above navbar (bottom=70dp, hPad=16dp)
-                                // down between the two glass orbs (bottom=1dp, hPad=78dp)
+                                // 2-Part Floating Bottom Dock: Left expanding Nav Orb + Wider Mini-Player Pill to the right edge
+                                // (Settings orb now lives permanently at Home top-right beside the Profile avatar)
                                 val activeMiniTrack = effectiveMiniPlaybackState.currentTrack
                                 if (activeMiniTrack != null) {
                                     MiniPlayerDockSlot(
@@ -3501,29 +3474,35 @@ private fun MiniPlayerDockSlot(
     modifier: Modifier = Modifier,
     content: @Composable (compactBetweenOrbs: Boolean, dockModifier: Modifier) -> Unit
 ) {
-    // Phase 2 Revamp: Mini-player is permanently squeezed compactly between the left nav orb
-    // and right Settings orb on phone portrait (expanded mini-player state retired).
-    val compactBetweenOrbs = !isFlipCover && !useNavRail
+    // 2-Part Floating Dock: Left Nav Orb (58.dp at start=16.dp) + wider Mini-Player Pill spanning to end=16.dp
+    // (gives generous room for Play/Pause + Next track on phone portrait).
+    val compactBetweenOrbs = false
     val slotModifier = modifier.layout { measurable, constraints ->
-        val hPadPx = when {
+        val startPadPx = when {
             isFlipCover -> 12.dp.roundToPx()
             useNavRail -> 16.dp.roundToPx()
             else -> 82.dp.roundToPx()
+        }
+        val endPadPx = when {
+            isFlipCover -> 12.dp.roundToPx()
+            useNavRail -> 16.dp.roundToPx()
+            else -> 16.dp.roundToPx()
         }
         val bPadPx = when {
             isFlipCover -> 4.dp.roundToPx()
             useNavRail -> 4.dp.roundToPx()
             else -> 0
         }
-        val maxW = (constraints.maxWidth - hPadPx * 2).coerceAtLeast(0)
-        val minW = (constraints.minWidth - hPadPx * 2).coerceIn(0, maxW)
+        val totalHPadPx = startPadPx + endPadPx
+        val maxW = (constraints.maxWidth - totalHPadPx).coerceAtLeast(0)
+        val minW = (constraints.minWidth - totalHPadPx).coerceIn(0, maxW)
         val maxH = (constraints.maxHeight - bPadPx).coerceAtLeast(0)
         val minH = (constraints.minHeight - bPadPx).coerceIn(0, maxH)
         val placeable = measurable.measure(
             constraints.copy(minWidth = minW, maxWidth = maxW, minHeight = minH, maxHeight = maxH)
         )
-        layout(placeable.width + hPadPx * 2, placeable.height + bPadPx) {
-            placeable.placeRelative(hPadPx, 0)
+        layout(placeable.width + totalHPadPx, placeable.height + bPadPx) {
+            placeable.placeRelative(startPadPx, 0)
         }
     }
     content(compactBetweenOrbs, slotModifier)

@@ -1,5 +1,8 @@
 package com.vinchord.player.ui.home
 
+import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
+import com.vinchord.player.ui.components.LocalQuietGlassHazeState
+import androidx.compose.runtime.CompositionLocalProvider
 import com.vinchord.player.ui.components.prefetchVinylArt
 import com.vinchord.player.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.vinchord.player.ui.components.backdrop.backdrops.layerBackdrop
@@ -266,6 +269,7 @@ fun HomeScreen(
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
     onOpenPlaylists: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenSettings: ((Offset?) -> Unit)? = null,
     onHoldTracks: (String, List<TrackEntity>) -> Unit = { _, _ -> },
     currentTrack: TrackEntity? = null,
     heroCarouselMode: HeroCarouselMode = HeroCarouselMode.RECENTLY_PLAYED,
@@ -444,6 +448,7 @@ fun HomeScreen(
                         profileName = profileName,
                         profileAvatarUri = profileAvatarUri,
                         onOpenProfile = onOpenProfile,
+                        onOpenSettings = onOpenSettings,
                         modifier = Modifier.padding(
                             start = railStartInset + VinylPageHeaderSpec.HorizontalPadding,
                             end = VinylPageHeaderSpec.HorizontalPadding
@@ -772,9 +777,21 @@ private fun WideEditorialHeroCarousel(
         modifier = Modifier
             .fillMaxWidth()
             .clipToBounds()
-            .then(
-                if (heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
-                    Modifier.drawWithCache {
+    ) {
+        val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
+        val heroIsGlassmorphism = heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val heroBackdropHazeState = remember { HazeState() }
+        val heroLiquidBackdrop = rememberLayerBackdrop()
+
+        // Sibling 1a: Ambient Wash 2-panel gradient captured into live Haze + Kyant0 backdrop for floating Home header orbs
+        if (heroCarouselStyle == HeroCarouselStyle.AMBIENT_WASH) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .hazeSource(state = heroBackdropHazeState)
+                    .then(if (heroIsGlassmorphism) Modifier.layerBackdrop(heroLiquidBackdrop) else Modifier)
+                    .drawWithCache {
                         val c1 = washColor.value
                         val c2 = secondaryWashColor.value
                         val topAlpha = if (isDark) 0.68f else 0.26f
@@ -834,31 +851,16 @@ private fun WideEditorialHeroCarousel(
                             drawRect(brush = bottomFeather)
                         }
                     }
-                } else {
-                    Modifier
-                }
             )
-    ) {
-        val heroGlassStyleForBackdrop = LocalGlassSurfaceStyle.current
-        val heroBackdropHazeState = remember { HazeState() }
-        val heroLiquidBackdrop = rememberLayerBackdrop()
+        }
 
-        // Blurred Album Art full-bleed backdrop (spans softly behind header + hero and dissolves into background)
+        // Sibling 1b: Blurred Album Art full-bleed backdrop (spans softly behind header + hero and dissolves into background)
         if (heroCarouselStyle == HeroCarouselStyle.BLURRED_ART) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .then(
-                        if (heroGlassStyleForBackdrop == GlassSurfaceStyle.GLASSMORPHISM) {
-                            Modifier
-                                .hazeSource(state = heroBackdropHazeState)
-                                .then(
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        Modifier.layerBackdrop(heroLiquidBackdrop)
-                                    } else Modifier
-                                )
-                        } else Modifier
-                    )
+                    .hazeSource(state = heroBackdropHazeState)
+                    .then(if (heroIsGlassmorphism) Modifier.layerBackdrop(heroLiquidBackdrop) else Modifier)
             ) {
                 Crossfade(
                     targetState = activeTrack.displaySleeveUri,
@@ -921,16 +923,22 @@ private fun WideEditorialHeroCarousel(
             // Integrated top header so Ambient Wash & Blurred Album Art flow continuously behind it and the status bar
             if (!heroAdaptive.isShortLandscape) {
                 Spacer(modifier = Modifier.height(12.dp))
-                VinylUnifiedPageHeader(
-                    title = heroHeaderTitle,
-                    profileName = profileName,
-                    profileAvatarUri = profileAvatarUri,
-                    onOpenProfile = onOpenProfile,
-                    modifier = Modifier.padding(
-                        start = railStartInset + VinylPageHeaderSpec.HorizontalPadding,
-                        end = VinylPageHeaderSpec.HorizontalPadding
+                CompositionLocalProvider(
+                    LocalQuietGlassHazeState provides if (showAtmosphericBackdrop) heroBackdropHazeState else LocalQuietGlassHazeState.current,
+                    LocalLiquidGlassBackdrop provides if (showAtmosphericBackdrop && heroIsGlassmorphism) heroLiquidBackdrop else LocalLiquidGlassBackdrop.current
+                ) {
+                    VinylUnifiedPageHeader(
+                        title = heroHeaderTitle,
+                        profileName = profileName,
+                        profileAvatarUri = profileAvatarUri,
+                        onOpenProfile = onOpenProfile,
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier.padding(
+                            start = railStartInset + VinylPageHeaderSpec.HorizontalPadding,
+                            end = VinylPageHeaderSpec.HorizontalPadding
+                        )
                     )
-                )
+                }
                 Spacer(modifier = Modifier.height(if (showAtmosphericBackdrop) 8.dp else 10.dp))
             }
 

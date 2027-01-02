@@ -284,7 +284,7 @@ private enum class SettingsPage(
     APPEARANCE_TYPOGRAPHY("Typography", CAT_APPEARANCE),
     APPEARANCE_MOTION("Motion & Player Visuals", CAT_APPEARANCE),
     APPEARANCE_HOME("Home Screen", CAT_APPEARANCE),
-    APPEARANCE_NAV_STARTUP("Navigation & Startup", CAT_APPEARANCE),
+    APPEARANCE_NAV_STARTUP("Startup Screen", CAT_APPEARANCE),
 
     // Category 4 — Music Library
     CAT_LIBRARY("Music Library", HUB, isHubLayout = true),
@@ -451,7 +451,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Typography", "Appearance & Experience", "Satoshi & multi-font roles for titles, songs, UI and lyrics", "typography font fonts satoshi lora poppins serif song title subtitle ui lyrics", Icons.Default.FontDownload, SettingsPage.APPEARANCE_TYPOGRAPHY),
             SettingsSearchEntry("Motion & Player Visuals", "Appearance & Experience", "Reduced motion, animation intensity, 3D depth parallax & pause sleeve", "reduced motion animation intensity 3d parallax pause sleeve insert exposed vinyl visuals", Icons.Default.Vibration, SettingsPage.APPEARANCE_MOTION),
             SettingsSearchEntry("Home Screen", "Appearance & Experience", "Hero carousel look, source, auto-slide & home shelves", "home screen hero carousel look style backdrop blurred album art ambient wash floating card spotlight minimal auto slide pinned playlist categories shelves customize reorder banners", Icons.Default.Home, SettingsPage.APPEARANCE_HOME),
-            SettingsSearchEntry("Navigation & Startup", "Appearance & Experience", "Auto-hide nav bar, bottom tabs reorder & default startup screen", "navigation navbar bottom tabs auto hide reorder startup launch screen", Icons.Default.ViewCarousel, SettingsPage.APPEARANCE_NAV_STARTUP),
+            SettingsSearchEntry("Startup Screen", "Appearance & Experience", "Choose which screen VinChord opens on launch", "startup launch screen default opening tab home library playlists", Icons.Default.ViewCarousel, SettingsPage.APPEARANCE_NAV_STARTUP),
 
             // 4 — Music Library
             SettingsSearchEntry("Local Folders & Scanning", "Music Library", "SAF folders, scan selected or whole storage & skip short tracks", "music sources saf folders add remove scan rescan whole storage filter skip short tracks 60 seconds ringtone", Icons.Default.Folder, SettingsPage.LIBRARY_LOCAL),
@@ -1445,7 +1445,7 @@ fun SettingsScreen(
                                     SettingsNavItem(Icons.Default.FontDownload, "Typography", "Title: ${settings.titleFont.label} · Body: ${settings.uiTextFont.label}") { currentPage = SettingsPage.APPEARANCE_TYPOGRAPHY },
                                     SettingsNavItem(Icons.Default.Vibration, "Motion & Player Visuals", "${if (settings.reducedMotion) "Reduced Motion" else "${(settings.animationIntensity.coerceIn(0f, 1f) * 100).roundToInt()}% intensity"} · Sleeve behavior") { currentPage = SettingsPage.APPEARANCE_MOTION },
                                     SettingsNavItem(Icons.Default.Home, "Home Screen", "${settings.heroCarouselStyle.title} · ${settings.heroCarouselMode.title}") { currentPage = SettingsPage.APPEARANCE_HOME },
-                                    SettingsNavItem(Icons.Default.ViewCarousel, "Navigation & Startup", "${settings.navBarTabs.size} tabs · Opens on ${settings.startupScreen.title}") { currentPage = SettingsPage.APPEARANCE_NAV_STARTUP }
+                                    SettingsNavItem(Icons.Default.ViewCarousel, "Startup Screen", "Opens on ${settings.startupScreen.title}") { currentPage = SettingsPage.APPEARANCE_NAV_STARTUP }
                                 )
                                 SettingsCategoryMenu(
                                     items = items,
@@ -1928,141 +1928,8 @@ fun SettingsScreen(
 
                             }
 
-                            // 3.5 Navigation & Startup
+                            // 3.5 Startup Screen (legacy Auto-hide & Bottom Navigation Tabs retired with 2-part floating dock)
                             SettingsPage.APPEARANCE_NAV_STARTUP -> {
-                                ToggleRow(
-                                    title = "Auto-hide Navigation Bar",
-                                    subtitle = "Slide the navigation bar off-screen while scrolling down",
-                                    checked = settings.autoHideNavBar,
-                                    onCheckedChange = onAutoHideNavBarChanged
-                                )
-                                SettingsSectionHeading("Bottom Navigation Tabs")
-                                Text(
-                                    text = "Home (first) and Settings (last) stay pinned. Drag handles to reorder middle tabs.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                val rowPitchPx = with(LocalDensity.current) { 64.dp.toPx() }
-                                val middleEnabled = remember(settings.navBarTabs) {
-                                    settings.navBarTabs.filter { it != NavTabType.HOME && it != NavTabType.SETTINGS }
-                                }
-                                val liveMiddleTabs = remember { mutableStateListOf<NavTabType>() }
-                                val navReorderState = rememberVinylColumnReorderState(
-                                    itemCount = liveMiddleTabs.size,
-                                    rowPitchPx = rowPitchPx,
-                                    onMove = { from, to ->
-                                        if (from in liveMiddleTabs.indices && to in liveMiddleTabs.indices && from != to) {
-                                            val moved = liveMiddleTabs.removeAt(from)
-                                            liveMiddleTabs.add(to, moved)
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        onNavBarTabsChanged(listOf(NavTabType.HOME) + liveMiddleTabs.toList() + listOf(NavTabType.SETTINGS))
-                                    }
-                                )
-                                LaunchedEffect(middleEnabled, navReorderState.draggingKey) {
-                                    if (navReorderState.draggingKey == null) {
-                                        liveMiddleTabs.clear()
-                                        liveMiddleTabs.addAll(middleEnabled)
-                                    }
-                                }
-                                val disabledMiddleTabs = remember(middleEnabled) {
-                                    NavTabType.entries.filter { it != NavTabType.HOME && it != NavTabType.SETTINGS && it != NavTabType.SEARCH && it !in middleEnabled }
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(checked = true, enabled = false, onCheckedChange = {})
-                                            Text("${NavTabType.HOME.title} (Pinned)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                    liveMiddleTabs.forEachIndexed { midIdx, tab ->
-                                        key("nav_mid_${tab.name}") {
-                                            val itemKey = "nav_mid_${tab.name}"
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .vinylColumnReorderableRow(navReorderState, itemKey)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Checkbox(
-                                                        checked = true,
-                                                        onCheckedChange = { checked ->
-                                                            if (!checked) {
-                                                                val nextMid = liveMiddleTabs.toMutableList().apply { remove(tab) }
-                                                                onNavBarTabsChanged(listOf(NavTabType.HOME) + nextMid + listOf(NavTabType.SETTINGS))
-                                                            }
-                                                        }
-                                                    )
-                                                    Text(tab.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                                    if (liveMiddleTabs.size > 1) {
-                                                        VinylColumnDragHandle(
-                                                            state = navReorderState,
-                                                            itemKey = itemKey,
-                                                            currentIndex = midIdx
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    disabledMiddleTabs.forEach { tab ->
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.60f),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Checkbox(
-                                                    checked = false,
-                                                    enabled = middleEnabled.size < 3,
-                                                    onCheckedChange = { checked ->
-                                                        if (checked && middleEnabled.size < 3) {
-                                                            val nextMid = middleEnabled + tab
-                                                            onNavBarTabsChanged(listOf(NavTabType.HOME) + nextMid + listOf(NavTabType.SETTINGS))
-                                                        }
-                                                    }
-                                                )
-                                                Text(
-                                                    text = tab.title,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Checkbox(checked = true, enabled = false, onCheckedChange = {})
-                                            Text("${NavTabType.SETTINGS.title} (Pinned)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 SettingsSectionHeading("Default Startup Screen")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
