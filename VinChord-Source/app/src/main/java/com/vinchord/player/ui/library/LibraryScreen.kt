@@ -1,5 +1,7 @@
 package com.vinchord.player.ui.library
 
+import com.vinchord.player.ui.components.DistortionWaveTransitionHost
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.graphics.luminance
 import com.vinchord.player.ui.components.FrostedGlassDialog
@@ -295,6 +297,7 @@ fun LibraryScreen(
     onDeleteFromLibrary: (List<TrackEntity>) -> Unit = {},
     onDeletePermanently: (List<TrackEntity>) -> Unit = {},
     playlistsContent: (@Composable (onBack: () -> Unit) -> Unit)? = null,
+    onNavigateHome: () -> Unit = {},
     libraryPagingProvider: LibraryPagingProvider? = null
 ) {
     var selectedSectionName by rememberSaveable(initialSection) { mutableStateOf(initialSection.name) }
@@ -766,6 +769,7 @@ fun LibraryScreen(
     var showCategoryDropdown by remember { mutableStateOf(false) }
     var categoryAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var sourcePillAnchorCenter by remember { mutableStateOf<Offset?>(null) }
     var overflowAnchorBounds by remember { mutableStateOf<Rect?>(null) }
 
     val libraryHeaderBlock: @Composable (LibraryRootCategory?) -> Unit = { activeRootCategory ->
@@ -1253,7 +1257,31 @@ fun LibraryScreen(
                             LibraryViewMode.GRID_4 -> LibraryViewMode.CARDS
                             LibraryViewMode.CARDS -> LibraryViewMode.LIST
                         }
-                        val sourcePickerOptions = if (filteredSubset == null && selectedSection == LibrarySection.ALL_SONGS) {
+                        val isLocalSongsRoot = filteredSubset == null && selectedSection == LibrarySection.ALL_SONGS
+                        val isArtistsRoot = filteredSubset == null && selectedSection == LibrarySection.ARTISTS
+                        val totalFolderCount = folders.size
+                        val activeFolderCount = folders.count { (path, _) -> path !in hiddenFolders }
+                        val folderPeekLabel = if (isLocalSongsRoot && totalFolderCount > 0) {
+                            "$activeFolderCount/$totalFolderCount folders"
+                        } else {
+                            null
+                        }
+                        val sortShortLabel = when (currentSort) {
+                            LibrarySort.TITLE, LibrarySort.ARTIST, LibrarySort.ALBUM ->
+                                if (currentSortAscending) "A–Z" else "Z–A"
+                            else -> currentSort.label
+                        }
+                        val leftPillSummary = when {
+                            isArtistsRoot -> if (currentSortAscending) "A–Z" else "Z–A"
+                            filteredSubset == null && selectedSection == LibrarySection.ALBUMS ->
+                                "${albums.size} albums · $sortShortLabel"
+                            filteredSubset == null && selectedSection == LibrarySection.FOLDERS ->
+                                "${folders.size} folders · $sortShortLabel"
+                            filteredSubset == null && selectedSection == LibrarySection.GENRES ->
+                                "${canonicalGenres.size} genres · $sortShortLabel"
+                            else -> "${displayedTracks.size} songs · $sortShortLabel"
+                        }
+                        val sourcePickerOptions = if (isLocalSongsRoot) {
                             listOf(
                                 RevampSourceOption(
                                     id = "local",
@@ -1265,7 +1293,10 @@ fun LibraryScreen(
                                             selectedSectionName = LibrarySection.ALL_SONGS.name
                                         }
                                         rootCategory = LibraryRootCategory.LOCAL_STORAGE
-                                    }
+                                    },
+                                    accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    accessoryContentDescription = "Folder view & filters",
+                                    onAccessoryClick = { showFolderFilterSheet = true }
                                 ),
                                 RevampSourceOption(
                                     id = "cloud",
@@ -1284,15 +1315,30 @@ fun LibraryScreen(
                         RevampSectionTopChrome(
                             title = sectionHeaderTitle,
                             onBack = {
-                                if (filteredSubset != null) {
-                                    filteredSubset = null
-                                    activeFilterTitle = null
-                                    activeArtistFilter = null
-                                } else {
-                                    rootCategory = null
+                                when {
+                                    searchExpanded -> {
+                                        searchExpanded = false
+                                        searchQuery = ""
+                                    }
+                                    multiSelectActive -> {
+                                        multiSelectActive = false
+                                        selectedTrackIds = emptySet()
+                                    }
+                                    filteredSubset != null -> {
+                                        filteredSubset = null
+                                        activeFilterTitle = null
+                                        activeArtistFilter = null
+                                    }
+                                    else -> onNavigateHome()
                                 }
                             },
+                            onTitleAccessoryClick = if (isLocalSongsRoot) {
+                                { showFolderFilterSheet = true }
+                            } else null,
+                            titleAccessoryContentDescription = "Folder view & filters",
+                            peekSubtitle = folderPeekLabel,
                             sourceOptions = sourcePickerOptions,
+                            onTitleAnchorPositioned = { sourcePillAnchorCenter = it.center },
                             showSearch = true,
                             searchExpanded = searchExpanded,
                             searchQuery = searchQuery,
@@ -1304,6 +1350,8 @@ fun LibraryScreen(
                             },
                             onQueryChange = { searchQuery = it },
                             showActionRow = true,
+                            showPlayShuffle = !isArtistsRoot,
+                            leftPillText = leftPillSummary,
                             hasTracks = displayedTracks.isNotEmpty(),
                             onPlayAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks, 0) },
                             onShuffleAll = { if (displayedTracks.isNotEmpty()) onPlayTracks(displayedTracks.shuffled(), 0) },
@@ -1360,13 +1408,13 @@ fun LibraryScreen(
                 }
             }
 
-            // Frosted 3-Dot Overflow Menu (View Modes, Multi-Select, Sort)
+            // Floating Glass Menu anchored to Left Sort/Count Pill (Folders, View Modes, Multi-Select, Sort)
             QuietGlassDropdownPanel(
                 expanded = showOverflowMenu,
                 anchorBounds = overflowAnchorBounds,
                 onDismissRequest = { showOverflowMenu = false },
                 menuWidth = 236.dp,
-                alignEnd = true
+                alignEnd = false
             ) {
                 QuietGlassMenuRow(
                     label = "Folders & Filters",
@@ -1501,12 +1549,9 @@ fun LibraryScreen(
     ) {
         val railStartInset = LocalVinylRailStartInset.current
         Box(modifier = Modifier.fillMaxSize()) {
-        PushPopPageHost(
-            targetState = rootCategory,
-            depthOf = { if (it == null) 0 else 1 },
-            onPop = { rootCategory = it },
-            predictiveBackEnabled = !isOverlayCovering && !searchExpanded && openedAlbumDetail == null && filteredSubset == null && !multiSelectActive && !artistShowAllSongs,
-            reducedMotion = reducedMotion,
+        DistortionWaveTransitionHost(
+            targetState = rootCategory ?: LibraryRootCategory.LOCAL_STORAGE,
+            waveOriginInRoot = sourcePillAnchorCenter,
             modifier = Modifier.fillMaxSize()
         ) { activeRootCategory ->
         val outerAdaptive = LocalVinylAdaptiveLayout.current
@@ -1667,7 +1712,7 @@ fun LibraryScreen(
                     else -> if (effectiveMode == LibraryViewMode.GRID || effectiveMode == LibraryViewMode.GRID_3 || effectiveMode == LibraryViewMode.GRID_4) effectiveMode else LibraryViewMode.GRID_3
                 }
                 when {
-                    filteredSubset == null && selectedSection == LibrarySection.CLOUD -> {
+                    activeRootCategory == LibraryRootCategory.CLOUD -> {
                         if (cloudMusicManager != null) {
                             CloudLibraryView(
                                 servers = cloudServers,
@@ -1681,7 +1726,17 @@ fun LibraryScreen(
                                 downloadingIds = downloadingCloudIds,
                                 cloudStorageLabel = cloudStorageLabel,
                                 onEditCloudLabel = { editStorageKey = "cloud_storage" to "Cloud" },
-                                onBackToLibraryRoot = { rootCategory = null },
+                                onBackToLibraryRoot = {
+                                    selectedSectionName = LibrarySection.ALL_SONGS.name
+                                    rootCategory = LibraryRootCategory.LOCAL_STORAGE
+                                },
+                                onNavigateHome = onNavigateHome,
+                                onOpenLocalFolders = {
+                                    selectedSectionName = LibrarySection.ALL_SONGS.name
+                                    rootCategory = LibraryRootCategory.LOCAL_STORAGE
+                                    showFolderFilterSheet = true
+                                },
+                                onSourcePillAnchorPositioned = { sourcePillAnchorCenter = it.center },
                                 onTriggerCloudRefresh = { cloudRefreshNonce++ },
                                 onSaveCloudServers = onSaveCloudServers,
                                 onPlayTracks = onPlayTracks,

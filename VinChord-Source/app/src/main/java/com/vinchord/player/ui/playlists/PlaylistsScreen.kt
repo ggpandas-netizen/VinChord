@@ -982,10 +982,14 @@ fun PlaylistsScreen(
             onTitlePillClick = { showSmartPlaylistsDialog = true },
             showSearch = false,
             showActionRow = true,
+            showPlayShuffle = true,
+            leftPillText = "${activeTracks.size} songs",
             hasTracks = activeTracks.isNotEmpty(),
             onPlayAll = { if (activeTracks.isNotEmpty()) onPlayTracks(activeTracks, 0) },
             onShuffleAll = { if (activeTracks.isNotEmpty()) onShuffleTracks(activeTracks) },
-            showMoreButton = false,
+            showMoreButton = true,
+            moreContentDescription = "Smart Playlists",
+            onMoreClick = { showSmartPlaylistsDialog = true },
             extraRowActions = {
                 VinylTopBarCircleButton(
                     onClick = { showSmartPlaylistsDialog = true },

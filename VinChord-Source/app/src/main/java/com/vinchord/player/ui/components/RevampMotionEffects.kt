@@ -1,5 +1,8 @@
 package com.vinchord.player.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -148,9 +151,13 @@ uniform float crestGlow;
 half4 main(float2 coord) {
     float2 delta = coord - origin;
     float dist = length(delta);
-    float2 dir = dist > 1e-4 ? (delta / dist) : float2(0.0, -1.0);
-
     float ringDist = dist - waveRadius;
+    // Fast-path outside the active optical wavefront (identical pixels, ~80% less GPU texture bandwidth)
+    if (abs(ringDist) > bandWidth * 2.25) {
+        return content.eval(coord);
+    }
+
+    float2 dir = dist > 1e-4 ? (delta / dist) : float2(0.0, -1.0);
     float normDist = ringDist / max(bandWidth, 1.0);
     float envelope = exp(-normDist * normDist * 2.2);
 
@@ -178,6 +185,9 @@ half4 main(float2 coord) {
 """
 
 private val DistortionWaveEasing = CubicBezierEasing(0.18f, 0.88f, 0.24f, 1.0f)
+
+/** True while a DistortionWaveTransitionHost is actively running a page wave. */
+val LocalWaveTransitionActive = compositionLocalOf { false }
 
 /**
  * Vertically expanding Gooey Melt navigation orb stack (Effect #1).
@@ -276,18 +286,27 @@ fun GooeyMeltOrbStack(
                 overlayRootOffset = coords.positionInRoot()
             }
     ) {
-        // Scrim tap catcher to dismiss when tapping outside the orb stack
-        if (expanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-            )
-        }
+        // Smooth full-screen dim scrim giving the expanded orbs crisp focus across all pages & themes
+        val maxScrimAlpha = if (isDarkSurface) 0.56f else 0.42f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val dimAlpha = expandProgress.value.coerceIn(0f, 1f) * maxScrimAlpha
+                    if (dimAlpha > 0.002f) {
+                        drawRect(Color.Black.copy(alpha = dimAlpha))
+                    }
+                }
+                .then(
+                    if (expanded) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
+                    } else Modifier
+                )
+        )
 
         // Layer A: Gooey metaball liquid bridge — reads expandProgress.value strictly in draw phase (0 recompositions)
         if (!motionPrefs.reduced) {
@@ -514,7 +533,7 @@ fun <T> DistortionWaveTransitionHost(
     targetState: T,
     waveOriginInRoot: Offset?,
     modifier: Modifier = Modifier,
-    durationMillis: Int = 520,
+    durationMillis: Int = 440,
     content: @Composable (T) -> Unit
 ) {
     val motionPrefs = LocalMotionPrefs.current
@@ -542,8 +561,9 @@ fun <T> DistortionWaveTransitionHost(
             displayedState = targetState
             activeOriginInRoot = waveOriginInRoot
             waveProgress.snapTo(0f)
-            // Let the incoming screen (e.g., Settings) complete its initial composition/layout
-            // invisibly at r=0 before launching the GPU wavefront — eliminates frame-1 hitch.
+            // Let the incoming screen (e.g., Settings, Library, Cloud) finish its initial
+            // composition, layout, and GPU texture upload before frame 0 of the wavefront.
+            withFrameNanos { }
             withFrameNanos { }
             waveProgress.animateTo(
                 targetValue = 1f,
@@ -600,22 +620,26 @@ fun <T> DistortionWaveTransitionHost(
                 ) {
                     val currentRadius = maxRadius * p
                     val envelope = sin(p.coerceIn(0f, 1f) * PI).toFloat()
-                    val bandWidth = (hostSize.width * 0.16f).coerceIn(72f, 220f)
-                    val amplitude = (26f * envelope).coerceAtLeast(0f)
-                    val chromatic = (8f * envelope).coerceAtLeast(0f)
-                    val crest = (0.22f * envelope).coerceAtLeast(0f)
+                    if (envelope > 0.002f) {
+                        val bandWidth = (hostSize.width * 0.16f).coerceIn(72f, 220f)
+                        val amplitude = (26f * envelope).coerceAtLeast(0f)
+                        val chromatic = (8f * envelope).coerceAtLeast(0f)
+                        val crest = (0.22f * envelope).coerceAtLeast(0f)
 
-                    distortionShader.setFloatUniform("resolution", hostSize.width.toFloat(), hostSize.height.toFloat())
-                    distortionShader.setFloatUniform("origin", localOrigin.x, localOrigin.y)
-                    distortionShader.setFloatUniform("waveRadius", currentRadius)
-                    distortionShader.setFloatUniform("bandWidth", bandWidth)
-                    distortionShader.setFloatUniform("amplitude", amplitude)
-                    distortionShader.setFloatUniform("chromaticShift", chromatic)
-                    distortionShader.setFloatUniform("crestGlow", crest)
+                        distortionShader.setFloatUniform("resolution", hostSize.width.toFloat(), hostSize.height.toFloat())
+                        distortionShader.setFloatUniform("origin", localOrigin.x, localOrigin.y)
+                        distortionShader.setFloatUniform("waveRadius", currentRadius)
+                        distortionShader.setFloatUniform("bandWidth", bandWidth)
+                        distortionShader.setFloatUniform("amplitude", amplitude)
+                        distortionShader.setFloatUniform("chromaticShift", chromatic)
+                        distortionShader.setFloatUniform("crestGlow", crest)
 
-                    renderEffect = RenderEffect
-                        .createRuntimeShaderEffect(distortionShader, "content")
-                        .asComposeRenderEffect()
+                        renderEffect = RenderEffect
+                            .createRuntimeShaderEffect(distortionShader, "content")
+                            .asComposeRenderEffect()
+                    } else {
+                        renderEffect = null
+                    }
                 } else {
                     renderEffect = null
                 }
@@ -628,6 +652,7 @@ fun <T> DistortionWaveTransitionHost(
             listOf(displayedState)
         }
 
+        CompositionLocalProvider(LocalWaveTransitionActive provides isTransitioning) {
         activeStates.forEach { pageState ->
             val isIncoming = isTransitioning && pageState == displayedState
             key(pageState) {
@@ -684,6 +709,7 @@ fun <T> DistortionWaveTransitionHost(
                     content(pageState)
                 }
             }
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.vinchord.player.ui.library
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.components.ToggleSquashSwitch
@@ -205,6 +206,9 @@ fun CloudLibraryView(
     cloudStorageLabel: String = "Cloud",
     onEditCloudLabel: () -> Unit = {},
     onBackToLibraryRoot: () -> Unit = {},
+    onNavigateHome: () -> Unit = {},
+    onOpenLocalFolders: () -> Unit = {},
+    onSourcePillAnchorPositioned: ((Rect) -> Unit)? = null,
     onTriggerCloudRefresh: () -> Unit = {},
     onSaveCloudServers: (List<CloudServerConfig>) -> Unit = {},
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
@@ -222,14 +226,17 @@ fun CloudLibraryView(
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalVinylHapticsEnabled.current
 
-    val rootCloudSourceOptions = remember(onBackToLibraryRoot) {
+    val rootCloudSourceOptions = remember(onBackToLibraryRoot, onOpenLocalFolders) {
         listOf(
             RevampSourceOption(
                 id = "local",
                 label = "Local Storage",
                 icon = Icons.Default.Folder,
                 isSelected = false,
-                onSelect = onBackToLibraryRoot
+                onSelect = onBackToLibraryRoot,
+                accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                accessoryContentDescription = "Folder view & filters",
+                onAccessoryClick = onOpenLocalFolders
             ),
             RevampSourceOption(
                 id = "cloud",
@@ -288,10 +295,13 @@ fun CloudLibraryView(
             overlayContent = {
                 RevampSectionTopChrome(
                     title = "Cloud",
-                    onBack = onBackToLibraryRoot,
+                    onBack = onNavigateHome,
                     sourceOptions = rootCloudSourceOptions,
+                    onTitleAnchorPositioned = onSourcePillAnchorPositioned,
                     showSearch = false,
                     showActionRow = true,
+                    showPlayShuffle = false,
+                    leftPillText = "Manage servers",
                     hasTracks = false,
                     onPlayAll = {},
                     onShuffleAll = {},
@@ -584,10 +594,13 @@ fun CloudLibraryView(
             overlayContent = {
                 RevampSectionTopChrome(
                     title = "Cloud",
-                    onBack = onBackToLibraryRoot,
+                    onBack = onNavigateHome,
                     sourceOptions = rootCloudSourceOptions,
+                    onTitleAnchorPositioned = onSourcePillAnchorPositioned,
                     showSearch = false,
                     showActionRow = true,
+                    showPlayShuffle = false,
+                    leftPillText = "${servers.size} servers",
                     hasTracks = false,
                     onPlayAll = {},
                     onShuffleAll = {},
@@ -1553,7 +1566,10 @@ fun CloudLibraryView(
                         label = "Local Storage",
                         icon = Icons.Default.Folder,
                         isSelected = false,
-                        onSelect = onBackToLibraryRoot
+                        onSelect = onBackToLibraryRoot,
+                        accessoryIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        accessoryContentDescription = "Folder view & filters",
+                        onAccessoryClick = onOpenLocalFolders
                     ),
                     RevampSourceOption(
                         id = "cloud",
@@ -1565,6 +1581,17 @@ fun CloudLibraryView(
                 )
             } else {
                 emptyList()
+            }
+            val isCloudArtistsRoot = openedTitle == null && openedArtistName == null && activeTab == CloudBrowseTab.ARTISTS
+            val cloudSortShort = when (sortMode) {
+                CloudSortMode.TITLE_ASC -> "A–Z"
+                CloudSortMode.ARTIST_ASC -> "Artist"
+                CloudSortMode.DEFAULT -> "Default"
+            }
+            val cloudLeftPillText = if (isCloudArtistsRoot) {
+                "A–Z"
+            } else {
+                "${currentVisibleTracks.size} songs · $cloudSortShort"
             }
             RevampSectionTopChrome(
                 title = dynamicCloudTitle,
@@ -1592,6 +1619,7 @@ fun CloudLibraryView(
                     }
                 },
                 sourceOptions = cloudSourceOptions,
+                onTitleAnchorPositioned = onSourcePillAnchorPositioned,
                 showSearch = activeServer.type != CloudProviderType.WEBDAV,
                 searchExpanded = searchExpanded,
                 searchQuery = searchQuery,
@@ -1604,6 +1632,8 @@ fun CloudLibraryView(
                 },
                 onQueryChange = { searchQuery = it },
                 showActionRow = true,
+                showPlayShuffle = !isCloudArtistsRoot,
+                leftPillText = cloudLeftPillText,
                 hasTracks = currentVisibleTracks.isNotEmpty(),
                 onPlayAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks, 0) },
                 onShuffleAll = { if (currentVisibleTracks.isNotEmpty()) onPlayTracks(currentVisibleTracks.shuffled(), 0) },

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,8 +59,14 @@ import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.tactileIconBounce
 import com.vinchord.player.ui.theme.rememberSmoothReadableAccent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.vinchord.player.ui.theme.vinylBouncyTouch
 
 /**
  * Shared top-level page header geometry across Home, Library, and Settings.
@@ -90,7 +97,8 @@ fun VinylUnifiedPageHeader(
     onCollapseSearch: () -> Unit = {},
     onQueryChange: (String) -> Unit = {},
     showAddButton: Boolean = false,
-    onAddAction: () -> Unit = {}
+    onAddAction: () -> Unit = {},
+    onOpenSettings: ((Offset?) -> Unit)? = null
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -120,12 +128,10 @@ fun VinylUnifiedPageHeader(
         val pillSize = VinylPageHeaderSpec.PillSize
         val gap = VinylPageHeaderSpec.ActionGap
 
-        // Right-side stationary width occupied by Profile Avatar (+ optional Add button)
-        val stationaryRightWidth = if (showAddButton) {
-            pillSize + gap + pillSize + gap // (+) + gap + Avatar + gap
-        } else {
-            pillSize + gap // Avatar + gap
-        }
+        // Right-side stationary width occupied by Profile Avatar (+ optional Settings & Add orbs)
+        val orbSize = 40.dp
+        val rightButtonCount = 1 + (if (showAddButton) 1 else 0) + (if (onOpenSettings != null) 1 else 0)
+        val stationaryRightWidth = orbSize * rightButtonCount + gap * rightButtonCount
 
         // Maximum leftward stretch width for the search pill while keeping + and Avatar stationary
         val expandedSearchWidth = (maxWidth - stationaryRightWidth).coerceAtLeast(pillSize)
@@ -338,6 +344,34 @@ fun VinylUnifiedPageHeader(
                 }
             }
 
+            if (onOpenSettings != null) {
+                var settingsOrbCenter by remember { mutableStateOf<Offset?>(null) }
+                QuietGlassSurface(
+                    shape = CircleShape,
+                    shadowElevation = 6.dp,
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .onGloballyPositioned { coords ->
+                            settingsOrbCenter = coords.boundsInRoot().center
+                        }
+                        .vinylBouncyTouch(pressedScale = 0.90f)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onOpenSettings(settingsOrbCenter) }
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             VinylProfileAvatarButton(
                 profileName = profileName,
                 profileAvatarUri = profileAvatarUri,
@@ -354,20 +388,35 @@ fun VinylProfileAvatarButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    QuietGlassSurface(
+        shape = CircleShape,
+        shadowElevation = 6.dp,
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(VinylPageHeaderSpec.PillSize)
+            .size(40.dp)
+            .vinylBouncyTouch(pressedScale = 0.90f)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
     ) {
-        VinylProfileAvatarContent(
-            profileAvatarUri = profileAvatarUri,
-            profileName = profileName,
-            fallbackFontSize = 15.sp,
-            fallbackIconSize = 19.dp
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(2.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center
+        ) {
+            VinylProfileAvatarContent(
+                profileAvatarUri = profileAvatarUri,
+                profileName = profileName,
+                fallbackFontSize = 15.sp,
+                fallbackIconSize = 19.dp
+            )
+        }
     }
 }
 
