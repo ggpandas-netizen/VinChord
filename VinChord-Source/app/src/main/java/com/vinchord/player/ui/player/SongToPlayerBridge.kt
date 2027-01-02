@@ -400,9 +400,10 @@ fun SleeveFlightBridgeOverlay(
         val stageLift = if (isPlaying) 1f else 0f
         val stageLiftScale = stageSleeveScale(stageLift)
         val stageRect = anchors.stage
-        val useDirectStageRect = stageTheme != PlayerStageTheme.VINYL_SLEEVE && stageRect != null && stageRect.width >= 8f
-        val stageSidePx = if (useDirectStageRect) {
-            minOf(stageRect!!.width, stageRect.height)
+        val validStageRect = stageRect?.takeIf { stageTheme != PlayerStageTheme.VINYL_SLEEVE && it.width >= 8f && it.height >= 8f }
+        val useDirectStageRect = validStageRect != null
+        val stageSidePx = if (validStageRect != null) {
+            minOf(validStageRect.width, validStageRect.height)
         } else {
             sleeveSizePx * stageLiftScale
         }

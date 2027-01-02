@@ -2928,7 +2928,7 @@ fun PlayerScreen(
                             indication = null
                         ) {}
                 ) {
-                    val activeTrack = track!!
+                    val activeTrack = track ?: return@Surface
                     Column(
                         modifier = Modifier
                             .padding(20.dp)
