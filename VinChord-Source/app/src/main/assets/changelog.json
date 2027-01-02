@@ -1,5 +1,19 @@
 [
   {
+    "versionCode": 367,
+    "versionName": "1.0.0-beta.55",
+    "date": "2027-01-02",
+    "title": "Lifted Glass Multi-Select Bar, Revamped Recently Added, Full-Height Sleeves & Apple Bouncy Scroll",
+    "notes": [
+      "**Lifted Glass Multi-Select Bar**: Moved the multi-select action pill into the live glass overlay layer right above the floating mini-player dock so it is never hidden behind playback controls and renders cleanly in both Kyant0 Liquid Glass and Haze Frosted Glass.",
+      "**Revamped Recently Added Page**: Upgraded Recently Added to the full floating glass header with song-reactive 2-panel ambient gradient, live search, Shuffle & Play orbs, View switcher (List, 2-col Grid, 3-col Grid, Art-Tile Wall), and Sort options (Newest to Oldest, Oldest to Newest, A–Z).",
+      "**Direct Home Albums Navigation**: Tapping the Albums category on Home now navigates directly to the dedicated Albums page with the Liquid-Lens Distortion Wave and nested Back to Home.",
+      "**Full-Height 3D Vinyl Crate Sleeves**: Extended the 3D sleeve stack from the bottom edge (passing smoothly behind the floating glass bottom dock) all the way up toward the top edge, eliminating the empty bottom gap.",
+      "**Fixed Library Search Results Offset**: Applied the floating header top inset to directory search results so matched songs and folder headers always start cleanly below the search bar and are immediately tappable.",
+      "**Apple-Style Smooth & Bouncy Scrolling Everywhere**: Tuned iOS-style inertial deceleration (`rememberAppleFling`) and added a custom logarithmic rubber-band bouncy overscroll (`appleBouncyOverscroll`) across Home, Library, Recently Added, Playlists, Cloud, Settings, Profile, Search, and 3D Crate while disabling Android's stiff native edge stretch."
+    ]
+  },
+  {
     "versionCode": 366,
     "versionName": "1.0.0-beta.54",
     "date": "2027-01-01",

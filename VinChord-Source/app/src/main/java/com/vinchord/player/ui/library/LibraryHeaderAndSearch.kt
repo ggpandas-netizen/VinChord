@@ -3,6 +3,7 @@ package com.vinchord.player.ui.library
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.theme.VinylSleeveShape
 import com.vinchord.player.ui.components.ToggleSquashSwitch
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -78,6 +79,7 @@ fun LibraryDirectorySearchResults(
     bottomPaddingDp: androidx.compose.ui.unit.Dp,
     onPlayTracks: (List<TrackEntity>, Int) -> Unit,
     onHoldTrack: (TrackEntity) -> Unit,
+    topPaddingDp: androidx.compose.ui.unit.Dp = 8.dp,
     currentTrackId: Long? = null,
     isPlaying: Boolean = false
 ) {
@@ -120,9 +122,11 @@ fun LibraryDirectorySearchResults(
 
     LazyColumn(
         flingBehavior = rememberAppleFling(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPaddingDp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = topPaddingDp, bottom = bottomPaddingDp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .appleBouncyOverscroll()
     ) {
         grouped.forEach { (directoryPath, tracksInDir) ->
             item(key = "dir_hdr_$directoryPath") {

@@ -347,10 +347,10 @@ fun VinylCrateView(
             }
             val rawNext = scrollPos.value - (deltaY / dragPixelsPerCard)
             val dampedNext = when {
-                rawNext < 0f -> rawNext * 0.35f
-                rawNext > maxScroll -> maxScroll + (rawNext - maxScroll) * 0.35f
+                rawNext < 0f -> rawNext * 0.42f
+                rawNext > maxScroll -> maxScroll + (rawNext - maxScroll) * 0.42f
                 else -> rawNext
-            }.coerceIn(-0.35f, maxScroll + 0.35f)
+            }.coerceIn(-0.55f, maxScroll + 0.55f)
             pushVelocity((deltaY / dragPixelsPerCard) * 10f)
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 scrollPos.snapTo(dampedNext)
@@ -361,8 +361,8 @@ fun VinylCrateView(
         val visibleRange by remember(items.size) {
             derivedStateOf {
                 val anchor = selectedIndex?.toFloat() ?: scrollPos.value
-                val start = (floor(anchor).toInt() - 5).coerceAtLeast(0)
-                val end = (ceil(anchor).toInt() + 2).coerceAtMost(items.lastIndex)
+                val start = (floor(anchor).toInt() - 6).coerceAtLeast(0)
+                val end = (ceil(anchor).toInt() + 4).coerceAtMost(items.lastIndex)
                 start..end
             }
         }
@@ -396,7 +396,7 @@ fun VinylCrateView(
                             } else {
                                 val clamped = scrollPos.value.coerceIn(0f, maxScroll)
                                 if (clamped != scrollPos.value) {
-                                    scrollPos.animateTo(clamped, spring(dampingRatio = 0.86f, stiffness = 210f))
+                                    scrollPos.animateTo(clamped, spring(dampingRatio = 0.66f, stiffness = 250f))
                                 }
                             }
                             scrollPos.updateBounds(lowerBound = null, upperBound = null)
@@ -431,25 +431,27 @@ fun VinylCrateView(
                                 val p = morphProgress.value.coerceIn(0f, 1f)
                                 val sel = selectedIndex
 
-                                // Curved standing-to-falling 3D crate geometry from continuous scrollPos
-                                val rel = idx - scrollPos.value // -5 = standing back, 0 = active slot, +1 = gentle front fall
-                                val u = rel + 5f
+                                // Full-height curved 3D crate geometry filling from bottom edge up toward top edge
+                                val rel = idx - scrollPos.value // -6 = standing top back, 0 = lower focal slot, +2..+3 = bottom edge under glass dock
+                                val u = rel + 6f
                                 val uPos = u.coerceAtLeast(0f)
 
-                                // Continuous curved Y trajectory (zero gaps between sleeves)
-                                val restY = with(density) {
-                                    (42f + 13f * u + 4.8f * uPos * uPos + 0.42f * uPos * uPos * uPos).dp.toPx()
-                                } * hScale
-                                // Progressive scale from back (0.71) to front (1.01)
-                                val restScale = (0.945f + rel * 0.047f + rel.coerceAtLeast(0f) * 0.018f).coerceIn(0.68f, 1.05f)
-                                // Subtle curved pitch arc: -2 deg upright at back -> -28 deg active -> -40 deg gentle fall at front lip
-                                val tCurve = (u / 6f).coerceIn(0f, 1.35f)
+                                // Span cleanly from top lip down past the bottom edge so sleeves sit right behind the floating bottom dock
+                                val topAnchorPx = with(density) { 26.dp.toPx() }
+                                val bottomFocalY = (vpHeightPx - sleeveSizePx * 0.84f).coerceAtLeast(topAnchorPx + sleeveSizePx * 0.95f)
+                                val normalizedArc = (uPos / 6f).pow(1.62f)
+                                val restY = topAnchorPx + (bottomFocalY - topAnchorPx) * normalizedArc +
+                                    if (rel > 0f) rel * sleeveSizePx * 0.44f else 0f
+                                // Progressive scale from top back (0.68) to bottom front (1.06)
+                                val restScale = (0.95f + rel * 0.044f + rel.coerceAtLeast(0f) * 0.022f).coerceIn(0.66f, 1.08f)
+                                // Subtle curved pitch arc: -2 deg upright at top -> -26 deg active -> -42 deg flowing under bottom edge
+                                val tCurve = (u / 7.2f).coerceIn(0f, 1.35f)
                                 val velTilt = if (p <= 0.01f) smoothVelocity.value.coerceIn(-5f, 5f) else 0f
-                                val restRotX = if (reducedMotion) 0f else -(2f + 38f * tCurve.pow(2.1f)) + velTilt
+                                val restRotX = if (reducedMotion) 0f else -(2f + 38f * tCurve.pow(2.05f)) + velTilt
 
                                 val restAlpha = when {
-                                    rel < -4.15f -> (1f + (rel + 4.15f) * 0.95f).coerceIn(0f, 1f)
-                                    rel > 1.35f -> (1f - (rel - 1.35f) * 1.9f).coerceIn(0f, 1f)
+                                    rel < -5.2f -> (1f + (rel + 5.2f) * 0.95f).coerceIn(0f, 1f)
+                                    rel > 2.35f -> (1f - (rel - 2.35f) * 1.45f).coerceIn(0f, 1f)
                                     else -> 1f
                                 }
 

@@ -3,6 +3,7 @@ package com.vinchord.player.ui.library
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.vinchord.player.ui.components.VinylBackButton
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 
 import androidx.compose.ui.layout.boundsInRoot
@@ -357,7 +358,7 @@ fun VinylSubPageTopBar(
                 val isSubGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
                 val searchBarInner: @Composable () -> Unit = {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().appleBouncyOverscroll(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(

@@ -3,6 +3,7 @@ package com.vinchord.player.ui.playlists
 import com.vinchord.player.ui.theme.vinylBouncyTouch
 import com.vinchord.player.ui.components.FrostedAlertDialog
 import com.vinchord.player.ui.player.StageShadowTextures
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.player.drawCachedSleeveShadow
 import androidx.compose.animation.AnimatedVisibility
@@ -661,7 +662,9 @@ fun PlaylistsScreen(
                     end = 14.dp,
                     bottom = if (playlistsAdaptive.useNavRail) 124.dp else 165.dp
                 ),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .appleBouncyOverscroll()
             ) {
                 if (livePlaylistTracks.isEmpty()) {
                     item(key = "pl_empty_$settledPage") {
@@ -852,7 +855,7 @@ fun PlaylistsScreen(
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 168.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier.weight(1f).fillMaxWidth().appleBouncyOverscroll()
                     ) {
                         gridItemsIndexed(activeTracks, key = { idx, t -> "tp_${settledPage}_${idx}_${t.id}" }) { idx, track ->
                             Row(

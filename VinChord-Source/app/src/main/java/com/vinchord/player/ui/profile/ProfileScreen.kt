@@ -56,6 +56,8 @@ import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
 import com.vinchord.player.ui.components.LocalLiquidGlassBackdrop
 import com.vinchord.player.ui.components.LocalQuietGlassHazeState
 import com.vinchord.player.ui.components.RevampGlassBackdropHost
+import com.vinchord.player.ui.components.appleBouncyOverscroll
+import com.vinchord.player.ui.components.rememberAppleFling
 import com.vinchord.player.ui.components.RevampSectionTopChrome
 import com.vinchord.player.ui.components.VinylAvatarPickerDialog
 import com.vinchord.player.ui.components.VinylProfileAvatarContent
@@ -85,7 +87,10 @@ fun ProfileScreen(
         modifier = Modifier.fillMaxSize(),
         backdropContent = {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                flingBehavior = rememberAppleFling(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .appleBouncyOverscroll(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
