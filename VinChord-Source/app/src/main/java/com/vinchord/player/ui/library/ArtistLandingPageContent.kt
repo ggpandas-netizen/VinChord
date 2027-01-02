@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -51,10 +53,12 @@ import coil3.compose.AsyncImage
 import com.vinchord.player.data.local.GlassSurfaceStyle
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.ui.components.LocalGlassSurfaceStyle
+import com.vinchord.player.ui.components.EditorialHeroScrollContainer
 import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.VinylArtBucket
 import com.vinchord.player.ui.components.VinylPageHeaderSpec
 import com.vinchord.player.ui.components.rememberAppleFling
+import com.vinchord.player.ui.components.appleBouncyOverscroll
 import com.vinchord.player.ui.components.rememberVinylArtRequest
 import com.vinchord.player.ui.theme.LocalVinylAdaptiveLayout
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
@@ -87,6 +91,9 @@ fun ArtistLandingPageScrollView(
     currentTrackId: Long?,
     isPlaying: Boolean,
     headerContent: @Composable () -> Unit,
+    heroBackdropUri: String = "",
+    heroDisplayName: String = artistKey,
+    overlayTopChrome: (@Composable BoxScope.() -> Unit)? = null,
     onPlaySongs: (List<TrackEntity>, Int) -> Unit,
     onHoldTrack: (TrackEntity) -> Unit,
     onSeeMoreSongs: () -> Unit,
@@ -94,7 +101,7 @@ fun ArtistLandingPageScrollView(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
-    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isGlassmorphism = LocalGlassSurfaceStyle.current != GlassSurfaceStyle.MATERIAL
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val readableAccent = if (isGlassmorphism) {
         accent.readableAccentOnGlass(isDarkSurface = isDark)
@@ -148,10 +155,56 @@ fun ArtistLandingPageScrollView(
         ).firstOrNull()
     }
 
+    val artistListState = rememberLazyListState()
+    val surfaceBg = MaterialTheme.colorScheme.background
+    EditorialHeroScrollContainer(
+        listState = artistListState,
+        heroArtworkUri = heroBackdropUri,
+        heroContentDescription = heroDisplayName,
+        heroAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize(),
+        heroFallbackContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                surfaceBg
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                val initials = heroDisplayName
+                    .split(" ", "-", "&", ",")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercase() }
+                    .ifBlank { heroDisplayName.take(2).uppercase() }
+                Text(
+                    text = initials,
+                    fontFamily = LocalVinylFontRoles.current.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 84.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f),
+                    modifier = Modifier.padding(top = 138.dp)
+                )
+            }
+        },
+        overlayTopChrome = {
+            overlayTopChrome?.invoke(this)
+        },
+        scrollingContent = {
     LazyColumn(
+        state = artistListState,
         flingBehavior = rememberAppleFling(),
         contentPadding = PaddingValues(bottom = if (adaptive.useNavRail) 128.dp else 172.dp),
-        modifier = modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .appleBouncyOverscroll()
     ) {
         item(key = "artist_hero_header") {
             headerContent()
@@ -485,6 +538,8 @@ fun ArtistLandingPageScrollView(
             }
         }
     }
+        }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

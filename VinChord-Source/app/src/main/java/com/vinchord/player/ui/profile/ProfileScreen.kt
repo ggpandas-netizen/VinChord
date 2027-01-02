@@ -90,7 +90,6 @@ fun ProfileScreen(
                 flingBehavior = rememberAppleFling(),
                 modifier = Modifier
                     .fillMaxSize()
-                    .appleBouncyOverscroll(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,

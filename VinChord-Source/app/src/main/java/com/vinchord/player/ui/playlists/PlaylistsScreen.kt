@@ -57,7 +57,10 @@ import androidx.compose.ui.draw.alpha
 import com.vinchord.player.cloud.CloudTrackHelper
 import androidx.compose.material.icons.filled.AutoAwesome
 import com.vinchord.player.ui.components.RevampSectionTopChrome
+import com.vinchord.player.ui.components.EditorialHeroScrollContainer
+import com.vinchord.player.ui.components.QuietGlassSurface
 import com.vinchord.player.ui.components.RevampGlassBackdropHost
+import com.vinchord.player.ui.components.RevampSourceOption
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -80,6 +83,8 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -112,6 +117,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
 import com.vinchord.player.data.local.PlaylistDao
 import com.vinchord.player.data.local.PlaylistEntity
 import androidx.compose.animation.core.Spring
@@ -122,6 +130,7 @@ import com.vinchord.player.ui.components.vinylReorderableRow
 import com.vinchord.player.data.local.TrackEntity
 import com.vinchord.player.ui.components.MinimalDotScrollbar
 import com.vinchord.player.ui.theme.LocalVinylDynamicAccent
+import com.vinchord.player.ui.theme.LocalVinylFontRoles
 import com.vinchord.player.ui.theme.VinylCardboard
 import com.vinchord.player.ui.theme.formatDurationMs
 import coil3.compose.AsyncImage
@@ -628,12 +637,13 @@ fun PlaylistsScreen(
         }
     }
 
-    val trackListContent: @Composable (Modifier) -> Unit = { listBoxMod ->
+    val trackListContent: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { listBoxMod, heroHeader ->
         Box(modifier = listBoxMod) {
             val livePlaylistTracks = remember { mutableStateListOf<TrackEntity>() }
             val plReorderState = rememberVinylReorderState(
                 listState = listState,
                 itemCount = livePlaylistTracks.size,
+                indexOffset = if (heroHeader != null) 1 else 0,
                 onMove = { from, to ->
                     if (from in livePlaylistTracks.indices && to in livePlaylistTracks.indices && from != to) {
                         val moved = livePlaylistTracks.removeAt(from)
@@ -666,6 +676,11 @@ fun PlaylistsScreen(
                     .fillMaxSize()
                     .appleBouncyOverscroll()
             ) {
+                if (heroHeader != null) {
+                    item(key = "pl_hero_header_$settledPage") {
+                        heroHeader()
+                    }
+                }
                 if (livePlaylistTracks.isEmpty()) {
                     item(key = "pl_empty_$settledPage") {
                         Text(
@@ -684,7 +699,7 @@ fun PlaylistsScreen(
                         val itemKey = "pl_${settledPage}_${track.id}"
                         val isBeingDragged = plReorderState.isDragging(itemKey)
                         val plSongBridge = LocalSongBridgeController.current
-                        var plRowBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                        val plRowBoundsRef = remember(track.id) { arrayOfNulls<Rect>(1) }
                         val isCloudTrack = CloudTrackHelper.isCloudTrack(track)
                         val isCachedCloud = isCloudTrack && track.id in downloadedCloudIds
                         val isRowPlayable = CloudTrackHelper.isTrackPlayable(
@@ -716,7 +731,7 @@ fun PlaylistsScreen(
                                     if (coords.isAttached) {
                                         val b = coords.boundsInRoot()
                                         val sq = b.height.coerceAtLeast(48f)
-                                        plRowBounds = Rect(b.left, b.top, b.left + sq, b.top + sq)
+                                        plRowBoundsRef[0] = Rect(b.left, b.top, b.left + sq, b.top + sq)
                                     }
                                 }
                                 .clip(RoundedCornerShape(14.dp))
@@ -729,7 +744,7 @@ fun PlaylistsScreen(
                                         isNetworkAvailable = isCloudNetworkAvailable
                                     )
                                     if (filtered != null) {
-                                        plSongBridge?.prime(track.displaySleeveUri, plRowBounds, 6f)
+                                        plSongBridge?.prime(track.displaySleeveUri, plRowBoundsRef[0], 6f)
                                         onPlayTracks(filtered.first, filtered.second)
                                     }
                                 }
@@ -802,7 +817,247 @@ fun PlaylistsScreen(
     ) {
         val railStartInset = LocalVinylRailStartInset.current
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        RevampGlassBackdropHost(
+        val activePlaylistTitle = if (isFavouritesSelected) "Favourites" else selectedUserPlaylist?.name?.ifBlank { "Playlists" } ?: "Playlists"
+        val playlistHeroArtworkUri = remember(isFavouritesSelected, selectedUserPlaylist?.customCoverUri, activeTracks) {
+            if (selectedUserPlaylist != null) {
+                selectedUserPlaylist.customCoverUri.ifBlank {
+                    activeTracks.firstOrNull { it.displaySleeveUri.isNotBlank() }?.displaySleeveUri.orEmpty()
+                }
+            } else {
+                activeTracks.firstOrNull { it.displaySleeveUri.isNotBlank() }?.displaySleeveUri.orEmpty()
+            }
+        }
+        val playlistSourceOptions = remember(playlists, settledPage) {
+            buildList {
+                add(
+                    RevampSourceOption(
+                        id = "fav_0",
+                        label = "Favourites",
+                        icon = Icons.Default.Favorite,
+                        isSelected = settledPage == 0,
+                        onSelect = { mixScope.launch { pagerState.animateScrollToPage(0) } }
+                    )
+                )
+                playlists.forEachIndexed { idx, pl ->
+                    val pageIdx = idx + 1
+                    add(
+                        RevampSourceOption(
+                            id = "pl_${pl.id}",
+                            label = pl.name.ifBlank { "Playlist ${idx + 1}" },
+                            icon = Icons.Default.QueueMusic,
+                            isSelected = settledPage == pageIdx,
+                            onSelect = { mixScope.launch { pagerState.animateScrollToPage(pageIdx) } }
+                        )
+                    )
+                }
+            }
+        }
+        val usePhoneHeroView = !playlistsAdaptive.isTabletPortrait && !playlistsAdaptive.useDualPanePlaylists
+        if (usePhoneHeroView) {
+            val heroSurfaceBg = MaterialTheme.colorScheme.background
+            val heroAccent = LocalVinylDynamicAccent.current
+            val playIconOnAccent = if (heroAccent.luminance() > 0.48f) Color(0xFF101014) else Color.White
+            EditorialHeroScrollContainer(
+                listState = listState,
+                heroArtworkUri = playlistHeroArtworkUri,
+                heroContentDescription = activePlaylistTitle,
+                heroAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = railStartInset),
+                heroFallbackContent = {
+                    if (isFavouritesSelected) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xFF8C2528),
+                                            Color(0xFF471216),
+                                            heroSurfaceBg
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.86f),
+                                modifier = Modifier
+                                    .padding(top = 152.dp)
+                                    .size(76.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            heroAccent.copy(alpha = 0.30f),
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            heroSurfaceBg
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = heroAccent.copy(alpha = 0.78f),
+                                modifier = Modifier
+                                    .padding(top = 152.dp)
+                                    .size(76.dp)
+                            )
+                        }
+                    }
+                },
+                overlayTopChrome = {
+                    // Only Back + centered Playlist Name switcher pill at the top
+                    RevampSectionTopChrome(
+                        title = activePlaylistTitle,
+                        onBack = onBack,
+                        sourceOptions = playlistSourceOptions,
+                        showSearch = false,
+                        showActionRow = false,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(4f)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp)
+                    )
+                },
+                scrollingContent = {
+                    trackListContent(
+                        Modifier.fillMaxSize(),
+                        {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Spacer(modifier = Modifier.height(312.dp))
+                                Text(
+                                    text = activePlaylistTitle,
+                                    fontFamily = LocalVinylFontRoles.current.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 26.sp,
+                                    lineHeight = 31.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${activeTracks.size} ${if (activeTracks.size == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                // Center-aligned playlist action buttons directly under the hero in live glass
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    QuietGlassSurface(
+                                        shape = CircleShape,
+                                        shadowElevation = 5.dp,
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .vinylBouncyTouch(pressedScale = 0.90f)
+                                            .clickable { showSmartPlaylistsDialog = true }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = "Smart Playlists",
+                                            tint = heroAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    QuietGlassSurface(
+                                        shape = CircleShape,
+                                        shadowElevation = 5.dp,
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .vinylBouncyTouch(pressedScale = 0.90f)
+                                            .clickable { showCreateDialog = true }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "New Playlist",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                    QuietGlassSurface(
+                                        shape = CircleShape,
+                                        shadowElevation = 5.dp,
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .vinylBouncyTouch(pressedScale = 0.90f)
+                                            .clickable(enabled = activeTracks.isNotEmpty()) {
+                                                if (activeTracks.isNotEmpty()) onShuffleTracks(activeTracks)
+                                            }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Shuffle,
+                                            contentDescription = "Shuffle playlist",
+                                            tint = if (activeTracks.isNotEmpty()) heroAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    QuietGlassSurface(
+                                        shape = CircleShape,
+                                        shadowElevation = 6.dp,
+                                        tintColor = heroAccent.copy(alpha = if (activeTracks.isNotEmpty()) 0.84f else 0.34f),
+                                        fallbackColor = heroAccent.copy(alpha = if (activeTracks.isNotEmpty()) 0.92f else 0.38f),
+                                        borderColor = Color.White.copy(alpha = if (activeTracks.isNotEmpty()) 0.32f else 0.14f),
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .vinylBouncyTouch(pressedScale = 0.90f)
+                                            .clickable(enabled = activeTracks.isNotEmpty()) {
+                                                if (activeTracks.isNotEmpty()) onPlayTracks(activeTracks, 0)
+                                            }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = "Play playlist",
+                                            tint = playIconOnAccent.copy(alpha = if (activeTracks.isNotEmpty()) 1f else 0.5f),
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                    }
+                                }
+                                if (selectedUserPlaylist != null || activeTracks.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    sleeveActionsRow(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            )
+        } else RevampGlassBackdropHost(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = railStartInset),
@@ -885,7 +1140,8 @@ fun PlaylistsScreen(
                     trackListContent(
                         Modifier
                             .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
+                        null
                     )
                 }
             } else if (playlistsAdaptive.useDualPanePlaylists) {
@@ -954,7 +1210,8 @@ fun PlaylistsScreen(
                         trackListContent(
                             Modifier
                                 .weight(if (playlistsAdaptive.isHorizontalFoldable) 0.56f else 0.64f)
-                                .fillMaxHeight()
+                                .fillMaxHeight(),
+                            null
                         )
                     }
                 }
@@ -972,7 +1229,8 @@ fun PlaylistsScreen(
                 trackListContent(
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    null
                 )
             }
         }

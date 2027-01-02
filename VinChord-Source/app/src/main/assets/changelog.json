@@ -1,5 +1,19 @@
 [
   {
+    "versionName": "1.0.0-beta.58",
+    "versionCode": 370,
+    "date": "2026-04-20",
+    "title": "120Hz Scroll Optimization, Single-Arc iOS Bounce & Release Log Stripping",
+    "notes": "### Scroll Performance & LazyColumn / Glass Optimizations\n- **Eliminated Per-Frame Row Recompositions**: Replaced `mutableStateOf<Rect?>` inside `onGloballyPositioned` on every Library list row, grid tile, Recently Added item, and Playlist row with non-observable coordinate refs—cutting out thousands of redundant recompositions per second during scrolling.\n- **Zero Idle Selection Animations**: Gated per-row `animateFloatAsState` and `vinylSelectionRipple` strictly to active multi-select mode and removed heavy `animateItem` placement tracking on high-volume track lists/grids.\n- **Liquid Glass & Frosted Glass Layer Tuning**: Lowered Kyant0 `GLASS_RESOLUTION_SCALE` from `0.33x` to `0.25x` (43% fewer GPU shader pixels), shortened `LayerBackdropNode`'s forced VSYNC settle loop (`3000ms → 400ms`), and wired `LocalQuietGlassInteractiveMotion` during active Library scrolling so Haze Frosted Glass switches to downsampled `Performance` mode while flinging.\n\n### Bouncy Overscroll Polish\n- **Fixed Double Bounce**: Consumed release velocity in `onPreFling` and tuned spring damping to critically-damped iOS physics (`dampingRatio = 0.92f`) so pulling and releasing at an edge returns in one clean arc with zero secondary bounce.\n- **Lists-Only Scope**: Removed bouncy overscroll from Home and Profile screens so only list/grid/lyrics/detail views bounce.\n\n### Release Build Hardening\n- **Stripped All Release Logging**: Removed hot-path `Log.w` calls from `LayerBackdrop` and updated R8 ProGuard rules (`-assumenosideeffects`) to strip all `android.util.Log` and `println` calls from release APKs."
+  },
+  {
+    "versionName": "1.0.0-beta.57",
+    "versionCode": 369,
+    "date": "2026-04-20",
+    "title": "Seamless Hero Scroll-Blur, Playlists Hero View & Live Artist/Album Glass",
+    "notes": "### Seamless Hero Scroll-Blur (Albums, Artists & Playlists)\n- **Unified `EditorialHeroScrollContainer`**: Eliminated the hard bottom artwork cutoff on Albums, Artists, and Playlists. Hero artwork now stays full-bleed behind the viewport while the title, metadata, action buttons, and tracks scroll upward together—smoothly blurring (`RenderEffect` 0→28dp) and dimming the artwork behind them.\n\n### Playlists Hero View\n- **Ditched Square Sleeve Card**: Playlists now use the same editorial Hero View as Albums and Artists, keeping only the Back orb and centered Playlist Name switcher pill (`Favourites ⌄` / custom playlists with circular tick) at the top.\n- **Center-Aligned Live Glass Controls Below Hero**: Placed Smart Playlists, New Playlist (`+`), Shuffle, and accent-filled Play buttons center-aligned directly below the hero in live Kyant0 Liquid Glass / Haze Frosted Glass.\n\n### Live Glass Consistency & Stability\n- **Artist & Album Glass Audit**: Wrapped the Artist landing page in the dual-layer glass hero host so its floating top pills and `Play`/`Shuffle`/`Bio`/`See More`/sort buttons render live Kyant0 and Haze glass instead of flat dark fallbacks, and upgraded Album `Play`/`Shuffle` pills to `QuietGlassSurface`.\n- **Backdrop Coordinate Stability**: Hardened `LayerBackdropNode` (`onPlaced` + `draw()` coordinate fallback) and kept root/section backdrop sources attached across tab and overlay transitions."
+  },
+  {
     "versionName": "1.0.0-beta.56",
     "versionCode": 368,
     "date": "2026-04-20",

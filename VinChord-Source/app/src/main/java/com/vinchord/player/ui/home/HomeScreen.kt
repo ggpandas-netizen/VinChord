@@ -446,7 +446,6 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .appleBouncyOverscroll()
                 .verticalScroll(homeScrollState, flingBehavior = rememberAppleFling())
                 .padding(
                     top = 0.dp,
@@ -1934,14 +1933,14 @@ private fun HomeCategoryFullView(
                                 .appleBouncyOverscroll()
                         ) {
                             itemsIndexed(displayedTracks, key = { _, t -> "rev_list_${category.name}_${t.id}" }) { idx, track ->
-                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                                val artCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(
                                             onClick = {
-                                                songBridge?.prime(track.displaySleeveUri, artBounds, VinylSleeveCornerRadius.value)
+                                                songBridge?.prime(track.displaySleeveUri, artCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(), VinylSleeveCornerRadius.value)
                                                 onPlayTracks(displayedTracks, idx)
                                             },
                                             onLongClick = { onHoldTracks(track.title, listOf(track)) }
@@ -1953,7 +1952,7 @@ private fun HomeCategoryFullView(
                                         modifier = Modifier
                                             .size(50.dp)
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
+                                                if (coords.isAttached) artCoordsRef[0] = coords
                                             }
                                             .clip(VinylSleeveShape)
                                             .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -2022,14 +2021,14 @@ private fun HomeCategoryFullView(
                                 .appleBouncyOverscroll()
                         ) {
                             itemsIndexed(displayedTracks, key = { _, t -> "rev_grid_${category.name}_${t.id}" }) { idx, track ->
-                                var artBounds by remember(track.id) { mutableStateOf<Rect?>(null) }
+                                val artCoordsRef = remember(track.id) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(corner))
                                         .combinedClickable(
                                             onClick = {
-                                                songBridge?.prime(track.displaySleeveUri, artBounds, corner.value)
+                                                songBridge?.prime(track.displaySleeveUri, artCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot(), corner.value)
                                                 onPlayTracks(displayedTracks, idx)
                                             },
                                             onLongClick = { onHoldTracks(track.title, listOf(track)) }
@@ -2040,7 +2039,7 @@ private fun HomeCategoryFullView(
                                             .fillMaxWidth()
                                             .aspectRatio(1f)
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached) artBounds = coords.boundsInRoot()
+                                                if (coords.isAttached) artCoordsRef[0] = coords
                                             }
                                             .clip(RoundedCornerShape(corner))
                                             .background(MaterialTheme.colorScheme.surfaceVariant),

@@ -113,14 +113,11 @@ fun RevampGlassBackdropHost(
 ) {
     val localHazeState = remember { HazeState() }
     val localLiquidBackdrop = rememberLayerBackdrop()
-    val isWaveTransitionActive = LocalWaveTransitionActive.current
     val activeGlassStyle = LocalGlassSurfaceStyle.current
     val isGlassmorphism = activeGlassStyle == GlassSurfaceStyle.GLASSMORPHISM &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        !isWaveTransitionActive
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val isFrosted = activeGlassStyle == GlassSurfaceStyle.FROSTED &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        !isWaveTransitionActive
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val bgColor = MaterialTheme.colorScheme.background
     val isDark = bgColor.luminance() < 0.5f

@@ -123,27 +123,29 @@ fun Modifier.appleBouncyOverscroll(
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (abs(overscroll.value) > 0.25f) {
+                    // Single crisp iOS critically-damped return; consume release velocity
+                    // so onPostFling never triggers a second bounce after finger lift.
                     overscroll.animateTo(
                         targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 250f)
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f)
                     )
+                    return available
                 }
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                // Only apply a single boundary-impact bounce when flinging from mid-list into an edge
                 val axisVel = if (orientation == Orientation.Vertical) available.y else available.x
-                if (abs(axisVel) > 180f) {
-                    val kick = (axisVel * 0.022f).coerceIn(-maxPullPx * 0.42f, maxPullPx * 0.42f)
+                if (abs(overscroll.value) < 0.25f && abs(axisVel) > 420f) {
+                    val kick = (axisVel * 0.016f).coerceIn(-maxPullPx * 0.34f, maxPullPx * 0.34f)
                     overscroll.animateTo(
-                        targetValue = (overscroll.value + kick).coerceIn(-maxPullPx * 0.55f, maxPullPx * 0.55f),
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 620f)
+                        targetValue = kick,
+                        animationSpec = spring(dampingRatio = 0.95f, stiffness = 560f)
                     )
-                }
-                if (abs(overscroll.value) > 0.25f) {
                     overscroll.animateTo(
                         targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 250f)
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f)
                     )
                 }
                 return Velocity.Zero

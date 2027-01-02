@@ -482,7 +482,7 @@ fun LocalFolderPlaylistActionBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalVinylDynamicAccent.current
-    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM
+    val isGlassmorphism = LocalGlassSurfaceStyle.current != GlassSurfaceStyle.MATERIAL
     val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val playAccentFg = rememberSmoothReadableAccent(
         accent = accent,

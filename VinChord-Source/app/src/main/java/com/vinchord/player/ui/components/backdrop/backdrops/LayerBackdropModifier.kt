@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
@@ -66,7 +68,7 @@ private class LayerBackdropElement(
 
 private class LayerBackdropNode(
     var backdrop: LayerBackdrop
-) : DrawModifierNode, GlobalPositionAwareModifierNode, androidx.compose.ui.node.CompositionLocalConsumerModifierNode,
+) : DrawModifierNode, GlobalPositionAwareModifierNode, LayoutAwareModifierNode, androidx.compose.ui.node.CompositionLocalConsumerModifierNode,
     androidx.compose.ui.node.PointerInputModifierNode, Modifier.Node() {
 
     /** Until when the page counts as being used (a touch on it, see [onPointerEvent]): the glass follows it closely. */
@@ -108,9 +110,15 @@ private class LayerBackdropNode(
             return
         }
         // One recording per source, read in the draw phase so every frame of a transition redraws it.
+        if (source.coordinates == null && isAttached) {
+            val coords = requireLayoutCoordinates()
+            if (coords.isAttached) {
+                source.coordinates = coords
+                backdrop.publish(source)
+            }
+        }
         val layer = source.layer
         if (layer == null || layer.isReleased) {
-            if (layer != null) android.util.Log.w("VinChordGlass", "backdrop source drawn after release, drawing the page directly")
             return drawContent()
         }
         recordLayer(this@LayerBackdropNode, layer) { backdrop.onDraw(this@draw) }
@@ -151,6 +159,10 @@ private class LayerBackdropNode(
         }
     }
 
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        onGloballyPositioned(coordinates)
+    }
+
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (coordinates.isAttached) {
             source.coordinates = coordinates
@@ -174,13 +186,13 @@ private class LayerBackdropNode(
 }
 
 /** How long a page that just arrived keeps redrawing the glass as it fills in. */
-private const val SETTLE_MS = 3_000L
+private const val SETTLE_MS = 400L
 
 /** How often, once settled, the glass is redrawn over what the page shows now while it is used. */
-private const val REFRESH_MS = 200L
+private const val REFRESH_MS = 350L
 
 /** How often at rest (nothing touched for [ACTIVE_MS]). */
 private const val IDLE_REFRESH_MS = 1_000L
 
 /** How long after arriving, or after a touch, the page counts as being used. */
-private const val ACTIVE_MS = 15_000L
+private const val ACTIVE_MS = 4_000L
