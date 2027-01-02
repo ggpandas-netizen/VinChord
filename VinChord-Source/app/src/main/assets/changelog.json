@@ -1,5 +1,12 @@
 [
   {
+    "versionName": "1.0.0-beta.56",
+    "versionCode": 368,
+    "date": "2026-04-20",
+    "title": "Glass Frame-Pacing, Brushed-Steel Tonearm & Lyrics Overhaul",
+    "notes": "### Performance\n- **Eliminated Dual-Pass Glass Scroll Jitter**: Gated offscreen backdrop recording strictly to the active glass engine (`Haze` for Frosted Glass, `Kyant0` for Liquid Glass) across `VinChordApp` and `RevampGlassBackdropHost`, and paused root backdrop capture while full-screen Player or Lyrics overlays are open.\n\n### Player Screen\n- **2-Panel Song-Reactive Accent Blur**: Added the dual-lobe ambient accent wash behind the turntable and controls, matching the Library and section screens.\n- **Brushed Stainless-Steel Tonearm & Realistic Movement**: Upgraded the S-tube tonearm to a 4-pass anisotropic brushed stainless-steel metallic gradient with knurled counterweight rings, weighted spring drop/lift kinematics, and subtle organic groove eccentricity micro-sway during playback.\n\n### Lyrics Screen\n- **Fixed Library Bleed-Through**: Isolated the Lyrics screen and its *Select Matching Lyrics* dialog inside a dedicated Lyrics-local glass backdrop provider so the Library never bleeds through.\n- **2-Panel Accent Blur & Dual-Engine Glass Strip**: Added the matching song-reactive 2-panel accent blur to Lyrics and upgraded the floating top lyrics strip and *Return to current line* pill to support both Kyant0 Liquid Glass and Haze Frosted Glass.\n- **Full-Bleed Scroll, Centered Focal Band & Fixed Jump Button**: Lyrics now scroll smoothly from bottom edge to top edge under the glass strip with Apple-style bouncy overscroll while keeping the active line locked in the center horizontal focal band, and fixed the *Return to current line* button race condition."
+  },
+  {
     "versionCode": 367,
     "versionName": "1.0.0-beta.55",
     "date": "2027-01-02",

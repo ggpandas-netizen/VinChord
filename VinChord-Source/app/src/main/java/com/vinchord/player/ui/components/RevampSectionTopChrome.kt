@@ -114,7 +114,11 @@ fun RevampGlassBackdropHost(
     val localHazeState = remember { HazeState() }
     val localLiquidBackdrop = rememberLayerBackdrop()
     val isWaveTransitionActive = LocalWaveTransitionActive.current
-    val isGlassmorphism = LocalGlassSurfaceStyle.current == GlassSurfaceStyle.GLASSMORPHISM &&
+    val activeGlassStyle = LocalGlassSurfaceStyle.current
+    val isGlassmorphism = activeGlassStyle == GlassSurfaceStyle.GLASSMORPHISM &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        !isWaveTransitionActive
+    val isFrosted = activeGlassStyle == GlassSurfaceStyle.FROSTED &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         !isWaveTransitionActive
 
@@ -141,7 +145,7 @@ fun RevampGlassBackdropHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = localHazeState)
+                .then(if (isFrosted) Modifier.hazeSource(state = localHazeState) else Modifier)
                 .then(if (isGlassmorphism) Modifier.layerBackdrop(localLiquidBackdrop) else Modifier)
                 .then(
                     if (showAmbientGradient) {
@@ -214,7 +218,7 @@ fun RevampGlassBackdropHost(
 
         // Sibling 2: Floating pills, circular orbs & popovers sampling live Haze / Kyant0 glass
         CompositionLocalProvider(
-            LocalQuietGlassHazeState provides localHazeState,
+            LocalQuietGlassHazeState provides if (isFrosted) localHazeState else null,
             LocalLiquidGlassBackdrop provides if (isGlassmorphism) localLiquidBackdrop else null
         ) {
             overlayContent()

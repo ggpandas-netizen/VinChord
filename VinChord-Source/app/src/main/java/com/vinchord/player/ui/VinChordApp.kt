@@ -1337,9 +1337,19 @@ fun VinChordApp(
                                             }
                                         }
                                     }
-                                    .hazeSource(state = quietGlassHazeState)
                                     .then(
-                                        if (settings.glassSurfaceStyle == GlassSurfaceStyle.GLASSMORPHISM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        if (settings.glassSurfaceStyle == GlassSurfaceStyle.FROSTED &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                            !isPlayerOpen && !isLyricsVisible
+                                        ) {
+                                            Modifier.hazeSource(state = quietGlassHazeState)
+                                        } else Modifier
+                                    )
+                                    .then(
+                                        if (settings.glassSurfaceStyle == GlassSurfaceStyle.GLASSMORPHISM &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                            !isPlayerOpen && !isLyricsVisible
+                                        ) {
                                             Modifier.layerBackdrop(liquidGlassBackdrop)
                                         } else Modifier
                                     )
@@ -2484,6 +2494,10 @@ fun VinChordApp(
                                     BackHandler(enabled = showLyricsOverlay) {
                                         closeLyrics()
                                     }
+                                    CompositionLocalProvider(
+                                        LocalQuietGlassHazeState provides null,
+                                        LocalLiquidGlassBackdrop provides null
+                                    ) {
                                     LyricsScreen(
                                         playbackState = playbackState,
                                         clockTickFlow = container.playbackController.clockTick,
@@ -2641,6 +2655,7 @@ fun VinChordApp(
                                             }
                                         }
                                     )
+                                    }
                                 }
                             }
                         }
